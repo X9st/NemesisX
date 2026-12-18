@@ -13,7 +13,7 @@ export function ToolCallNode({ data, selected, showHandles }: WorkbenchNodeProps
     >
       {data.blocked ? (
         <p className="mt-1 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger">
-          网关已拦截该请求
+          安全护栏已拦截该请求
         </p>
       ) : null}
     </NodeShell>

@@ -12,13 +12,15 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/SectionHeader'
 import { CenteredSpinner } from '@/components/ui/Spinner'
+import { ShortId } from '@/components/ui/ShortId'
 import { StatusPill } from '@/components/ui/StatusPill'
 import { CreateEngagementDialog } from '@/features/engagements/CreateEngagementDialog'
 import { RestoreArchiveDialog } from '@/features/engagements/RestoreArchiveDialog'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
-import { formatRelativeTime, shortId, summarizeTokens } from '@/lib/format'
+import { operationModeLabel, operationModeTone } from '@/lib/labels'
+import { formatRelativeTime, summarizeTokens } from '@/lib/format'
 import { toast } from '@/stores/toastStore'
 
 function readSearchFlag(value: unknown): boolean {
@@ -58,9 +60,9 @@ export function EngagementsPage() {
     setExportingId(engagement.id)
     try {
       await downloadEngagementArchive(engagement.id, `${engagement.name || engagement.id}.nmx`)
-      toast.success('归档导出已开始下载')
+      toast.success('任务包导出已开始下载')
     } catch (err) {
-      toast.error(errorMessage(err, '导出归档失败'))
+      toast.error(errorMessage(err, '导出任务包失败'))
     } finally {
       setExportingId(null)
     }
@@ -70,11 +72,10 @@ export function EngagementsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-6">
+      <div className="flex w-full flex-col gap-5 px-6 py-6 lg:px-8">
         <PageHeader
-          eyebrow="Engagements"
-          title="评估战役"
-          description="每个战役对应一次可回溯、可分叉的授权评估工程，进入工作台查看实时攻击路径。"
+          title="渗透任务"
+          description="每个渗透任务对应一次可回溯、可分叉的授权测试，进入工作台即可查看实时攻击路径与每一步推理。"
           actions={
             <>
               <RequirePermission permission="engagement:create_and_run" fallback={null}>
@@ -82,14 +83,14 @@ export function EngagementsPage() {
                   icon={<FolderOpen className="size-3.5" aria-hidden="true" />}
                   onClick={() => setRestoreOpen(true)}
                 >
-                  恢复归档
+                  导入任务包
                 </Button>
                 <Button
                   variant="primary"
                   icon={<Plus className="size-3.5" aria-hidden="true" />}
                   onClick={() => setCreateOpen(true)}
                 >
-                  新建战役
+                  新建渗透任务
                 </Button>
               </RequirePermission>
             </>
@@ -108,23 +109,23 @@ export function EngagementsPage() {
 
         {engagementsQuery.isError ? (
           <Notice tone="danger">
-            战役列表加载失败：{errorMessage(engagementsQuery.error)}
+            渗透任务列表加载失败：{errorMessage(engagementsQuery.error)}
           </Notice>
         ) : null}
 
         {workspaceId && engagementsQuery.isPending ? (
-          <CenteredSpinner label="正在加载战役…" />
+          <CenteredSpinner label="正在加载渗透任务…" />
         ) : null}
 
         {engagementsQuery.isSuccess && engagements.length === 0 ? (
           <EmptyState
             icon={<Swords className="size-4" aria-hidden="true" />}
-            title="还没有评估战役"
-            description="新建战役并选择只读或主动验证模式，随后进入安全 IDE 工作台观察 AI 的每一步推理与工具调用。"
+            title="还没有渗透任务"
+            description="新建渗透任务并选择「仅信息收集」或「允许漏洞验证」模式，随后进入安全工作台观察 AI 的每一步推理与工具调用。"
             action={
               <RequirePermission permission="engagement:create_and_run" fallback={null}>
                 <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-                  新建战役
+                  新建渗透任务
                 </Button>
               </RequirePermission>
             }
@@ -137,9 +138,9 @@ export function EngagementsPage() {
               <table className="w-full min-w-[760px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-line text-[11px] tracking-wide text-ink-subtle">
-                    <th className="px-4 py-2.5 font-medium">战役</th>
+                    <th className="px-4 py-2.5 font-medium">任务</th>
                     <th className="px-3 py-2.5 font-medium">状态</th>
-                    <th className="px-3 py-2.5 font-medium">模式</th>
+                    <th className="px-3 py-2.5 font-medium">验证模式</th>
                     <th className="px-3 py-2.5 text-right font-medium">Token 用量</th>
                     <th className="px-3 py-2.5 font-medium">更新时间</th>
                     <th className="px-4 py-2.5 text-right font-medium">操作</th>
@@ -157,17 +158,17 @@ export function EngagementsPage() {
                           <span className="block truncate font-medium text-ink hover:text-accent">
                             {engagement.name}
                           </span>
-                          <span className="mt-0.5 block font-mono text-[11px] text-ink-subtle">
-                            {shortId(engagement.id, 12)}
-                          </span>
                         </Link>
+                        <div className="mt-0.5">
+                          <ShortId id={engagement.id} label="任务 ID" className="text-[11px]" />
+                        </div>
                       </td>
                       <td className="px-3 py-3">
                         <StatusPill status={engagement.status} />
                       </td>
                       <td className="px-3 py-3">
-                        <Badge tone={engagement.operation_mode === 'ACTIVE_VERIFY' ? 'warn' : 'neutral'}>
-                          {engagement.operation_mode}
+                        <Badge tone={operationModeTone(engagement.operation_mode)}>
+                          {operationModeLabel(engagement.operation_mode)}
                         </Badge>
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[11px] text-ink-muted tabular-nums">
@@ -185,10 +186,10 @@ export function EngagementsPage() {
                               loading={exportingId === engagement.id}
                               icon={<Download className="size-3" aria-hidden="true" />}
                               onClick={() => void onExport(engagement)}
-                              title="导出 .nmx 归档"
-                              aria-label={`导出 ${engagement.name} 归档`}
+                              title="导出 .nmx 任务包"
+                              aria-label={`导出 ${engagement.name} 任务包`}
                             >
-                              归档
+                              导出
                             </Button>
                           ) : null}
                           <Link
@@ -207,7 +208,7 @@ export function EngagementsPage() {
             </div>
             <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-[11px] text-ink-subtle">
               <Archive className="size-3" aria-hidden="true" />
-              共 {engagements.length} 个战役 · 支持 .nmx 归档导出与恢复
+              共 {engagements.length} 个渗透任务 · 支持 .nmx 任务包导出与导入
             </div>
           </div>
         ) : null}

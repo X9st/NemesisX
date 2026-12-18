@@ -7,11 +7,8 @@ from app.archive.builder import (
     ArchiveBundle,
     build_engagement_archive,
 )
-from app.archive.restore import (
-    ArchiveError,
-    RestoreResult,
-    restore_engagement_archive,
-)
+from app.archive.loader import ArchiveError
+from app.archive.restore import RestoreResult, restore_engagement_archive
 from app.archive.sanitize import sanitize_obj
 
 __all__ = [

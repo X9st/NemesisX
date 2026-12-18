@@ -163,7 +163,7 @@ describe('eventStore', () => {
     expect(parseEngagementEvent('{"id":"9","type":"engagement.status","data":{"status":"BOGUS"}}')).toBeNull()
   })
 
-  it('忽略其他战役的事件', () => {
+  it('忽略其他渗透任务的事件', () => {
     const store = useEventStore.getState()
     store.applyEvent({ ...trafficEvent('99'), engagement_id: 'other-eng' })
     expect(useEventStore.getState().traffic).toHaveLength(0)

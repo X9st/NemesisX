@@ -17,8 +17,8 @@ type SettingsTab = 'workspace' | 'members' | 'secrets' | 'llm' | 'channels' | 'a
 const TABS: TabItem[] = [
   { id: 'workspace', label: '工作区', icon: <Settings2 className="size-3" aria-hidden="true" /> },
   { id: 'members', label: '成员', icon: <Users className="size-3" aria-hidden="true" /> },
-  { id: 'secrets', label: '密钥库', icon: <KeyRound className="size-3" aria-hidden="true" /> },
-  { id: 'llm', label: 'LLM 路由池', icon: <Cpu className="size-3" aria-hidden="true" /> },
+  { id: 'secrets', label: '凭证管理', icon: <KeyRound className="size-3" aria-hidden="true" /> },
+  { id: 'llm', label: '模型路由', icon: <Cpu className="size-3" aria-hidden="true" /> },
   { id: 'channels', label: '通知渠道', icon: <Bell className="size-3" aria-hidden="true" /> },
   { id: 'audit', label: '审计日志', icon: <ScrollText className="size-3" aria-hidden="true" /> },
 ]
@@ -29,11 +29,10 @@ export function SettingsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-6 py-6">
+      <div className="flex w-full flex-col gap-5 px-6 py-6 lg:px-8">
         <PageHeader
-          eyebrow="Settings"
           title="系统与工作空间设置"
-          description="成员与 RBAC 管理、凭证保险箱、LLM 路由池、通知渠道与不可篡改审计日志。"
+          description="管理工作空间与成员权限、凭证、模型路由、通知渠道，并查看不可篡改的审计日志。"
         />
 
         <Tabs

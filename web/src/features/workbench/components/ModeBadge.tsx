@@ -29,7 +29,7 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
     try {
       const updated = await updateEngagement(engagementId, { operation_mode: next })
       setDialogOpen(false)
-      toast.success(next === 'ACTIVE_VERIFY' ? '已切换为主动验证模式' : '已切回只读模式')
+      toast.success(next === 'ACTIVE_VERIFY' ? '已切换为「允许漏洞验证」模式' : '已切回「仅信息收集」模式')
       onChanged?.(updated)
     } catch (err) {
       setError(errorMessage(err, '模式切换失败'))
@@ -50,7 +50,7 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
     }
   }
 
-  const switchHint = canSwitch ? undefined : '需要 engagement:switch_active_mode 权限'
+  const switchHint = canSwitch ? undefined : '需要验证模式切换权限'
 
   return (
     <div className="flex items-center gap-1.5">
@@ -61,21 +61,21 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
             ? 'border-warn/40 bg-warn/10 text-warn'
             : 'border-accent/40 bg-accent-soft text-accent',
         )}
-        title={active ? '当前允许写入类请求' : '当前仅放行只读请求'}
+        title={active ? '当前允许发送写入类请求' : '当前仅放行信息收集类只读请求'}
       >
         {active ? (
           <Zap className="size-3" aria-hidden="true" />
         ) : (
           <ShieldCheck className="size-3" aria-hidden="true" />
         )}
-        {active ? 'ACTIVE_VERIFY · 主动验证' : 'READ_ONLY · 只读'}
+        {active ? '允许漏洞验证' : '仅信息收集'}
       </span>
       <button
         type="button"
         onClick={onToggle}
         disabled={!canSwitch || pending}
         title={switchHint}
-        aria-label={active ? '切换为只读模式' : '切换为主动验证模式'}
+        aria-label={active ? '切换为仅信息收集模式' : '切换为允许漏洞验证模式'}
         className={cn(
           'inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45',
           active
@@ -83,12 +83,12 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
             : 'border-warn/40 bg-warn/10 text-warn hover:bg-warn/20',
         )}
       >
-        {active ? '切回只读' : '切换至主动验证'}
+        {active ? '切回仅信息收集' : '切换为允许漏洞验证'}
       </button>
 
       <Modal
         open={dialogOpen}
-        title="切换为主动验证模式？"
+        title="切换为「允许漏洞验证」模式？"
         width="sm"
         onClose={() => {
           if (!pending) {
@@ -113,14 +113,11 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
         <div className="flex flex-col gap-3 text-xs leading-relaxed text-ink-muted">
           <p className="flex items-start gap-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-warn">
             <CircleExclamationPoint className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            主动验证模式将允许 SafetyGateway 放行 POST / PUT / PATCH / DELETE
+            「允许漏洞验证」模式将允许安全护栏放行 POST / PUT / PATCH / DELETE
             等写入类请求，AI 可能修改目标系统的真实数据。
           </p>
-          <p>请确认已获得目标的书面授权，并已配置合理的范围规则（Scope）与熔断策略。</p>
-          <p>
-            模式切换将写入不可篡改的审计日志（action: <span className="font-mono">engagement.mode_switched</span>
-            ），切换后新发起的请求立即生效。
-          </p>
+          <p>请确认已获得目标的书面授权，并已配置合理的授权范围规则与熔断保护策略。</p>
+          <p>模式切换会写入不可篡改的审计日志，切换后新发起的请求立即生效。</p>
           {error ? <p className="text-danger">{error}</p> : null}
         </div>
       </Modal>

@@ -17,7 +17,7 @@ describe('RBAC 权限矩阵', () => {
     expect(hasPermission('WORKSPACE_OWNER', 'vault:manage_secrets')).toBe(true)
   })
 
-  it('REDTEAM_OPERATOR 可创建战役 / Fork / 复测，但不可管理成员与密钥', () => {
+  it('REDTEAM_OPERATOR 可创建渗透任务 / 新建分支 / 复测，但不可管理成员与凭证', () => {
     expect(hasPermission('REDTEAM_OPERATOR', 'engagement:create_and_run')).toBe(true)
     expect(hasPermission('REDTEAM_OPERATOR', 'engagement:switch_active_mode')).toBe(true)
     expect(hasPermission('REDTEAM_OPERATOR', 'engagement:fork_branch')).toBe(true)
@@ -28,7 +28,7 @@ describe('RBAC 权限矩阵', () => {
     expect(hasPermission('REDTEAM_OPERATOR', 'audit:read')).toBe(false)
   })
 
-  it('SECURITY_AUDITOR 被拒绝 Fork / 复测 / 模式切换，但可读审计与导出证据', () => {
+  it('SECURITY_AUDITOR 被拒绝新建分支 / 复测 / 模式切换，但可读审计与导出证据', () => {
     expect(hasPermission('SECURITY_AUDITOR', 'engagement:fork_branch')).toBe(false)
     expect(hasPermission('SECURITY_AUDITOR', 'playbook:execute_retest')).toBe(false)
     expect(hasPermission('SECURITY_AUDITOR', 'engagement:switch_active_mode')).toBe(false)

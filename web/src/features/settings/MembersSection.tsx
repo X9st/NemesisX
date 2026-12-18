@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash, UserPlus } from 'lucide-react'
+import { Plus, Trash, UserPlus } from 'lucide-react'
 
 import { addMember, listMembers, removeMember, updateMember } from '@/api/workspaces'
 import type { MemberAdd, MemberOut } from '@/api/types'
@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
+import { SectionToolbar } from '@/components/ui/SectionToolbar'
+import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { Spinner } from '@/components/ui/Spinner'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
@@ -35,10 +37,12 @@ export function MembersSection() {
   const queryClient = useQueryClient()
   const { can } = usePermissions()
   const canManage = can('workspace:manage_members')
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<AssignableRole>('REDTEAM_OPERATOR')
-  const [error, setError] = useState<string | null>(null)
+  const [drawerError, setDrawerError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [pageError, setPageError] = useState<string | null>(null)
   const [busyUserId, setBusyUserId] = useState<string | null>(null)
 
   const membersQuery = useQuery({
@@ -51,24 +55,36 @@ export function MembersSection() {
     await queryClient.invalidateQueries({ queryKey: ['members', workspaceId] })
   }
 
+  const openDrawer = (): void => {
+    setEmail('')
+    setRole('REDTEAM_OPERATOR')
+    setDrawerError(null)
+    setDrawerOpen(true)
+  }
+
+  const closeDrawer = (): void => {
+    setDrawerOpen(false)
+    setDrawerError(null)
+  }
+
   const onAdd = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     if (!workspaceId) {
       return
     }
+    setDrawerError(null)
     if (!email.trim()) {
-      setError('请输入成员邮箱')
+      setDrawerError('请输入成员邮箱')
       return
     }
     setPending(true)
-    setError(null)
     try {
       await addMember(workspaceId, { email: email.trim(), role })
-      setEmail('')
       await refresh()
       toast.success('成员已添加')
+      closeDrawer()
     } catch (err) {
-      setError(errorMessage(err, '添加成员失败'))
+      setDrawerError(errorMessage(err, '添加成员失败'))
     } finally {
       setPending(false)
     }
@@ -79,13 +95,13 @@ export function MembersSection() {
       return
     }
     setBusyUserId(member.user_id)
-    setError(null)
+    setPageError(null)
     try {
       await updateMember(workspaceId, member.user_id, { role: nextRole })
       await refresh()
       toast.success(`已将 ${member.display_name} 的角色调整为 ${ROLE_LABEL[nextRole]}`)
     } catch (err) {
-      setError(errorMessage(err, '修改角色失败'))
+      setPageError(errorMessage(err, '修改角色失败'))
     } finally {
       setBusyUserId(null)
     }
@@ -96,13 +112,13 @@ export function MembersSection() {
       return
     }
     setBusyUserId(member.user_id)
-    setError(null)
+    setPageError(null)
     try {
       await removeMember(workspaceId, member.user_id)
       await refresh()
       toast.success(`已移除成员 ${member.display_name}`)
     } catch (err) {
-      setError(errorMessage(err, '移除成员失败'))
+      setPageError(errorMessage(err, '移除成员失败'))
     } finally {
       setBusyUserId(null)
     }
@@ -112,57 +128,36 @@ export function MembersSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-
-      {canManage ? (
-        <form
-          onSubmit={onAdd}
-          className="flex flex-wrap items-end gap-2 rounded-lg border border-line bg-panel p-3"
-          noValidate
-        >
-          <Field label="成员邮箱" htmlFor="member-email" className="min-w-56 flex-1">
-            <Input
-              id="member-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="analyst@example.com"
-            />
-          </Field>
-          <Field label="角色" htmlFor="member-role" className="w-44">
-            <Select
-              id="member-role"
-              value={role}
-              onChange={(event) => setRole(event.target.value as AssignableRole)}
+      <SectionToolbar
+        title="成员"
+        description="管理可访问当前工作空间的成员及其角色权限；非成员无法查看工作空间内的任何数据。"
+        action={
+          canManage ? (
+            <Button
+              variant="primary"
+              icon={<Plus className="size-3.5" aria-hidden="true" />}
+              onClick={openDrawer}
             >
-              {ASSIGNABLE_ROLES.map((item) => (
-                <option key={item} value={item}>
-                  {ROLE_LABEL[item]}（{item}）
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={pending}
-            icon={<UserPlus className="size-3.5" aria-hidden="true" />}
-          >
-            添加成员
-          </Button>
-        </form>
-      ) : (
-        <Notice tone="warn">
-          当前角色没有 <span className="font-mono">workspace:manage_members</span> 权限，仅可查看成员列表。
-        </Notice>
-      )}
+              添加成员
+            </Button>
+          ) : undefined
+        }
+      />
 
-      {membersQuery.isPending ? <Spinner label="加载成员…" /> : null}
+      {pageError ? <Notice tone="danger">{pageError}</Notice> : null}
+      {!canManage ? (
+        <Notice tone="warn">当前角色没有成员管理权限，仅可查看成员列表。</Notice>
+      ) : null}
+
+      {membersQuery.isPending ? <Spinner label="正在加载成员…" /> : null}
       {membersQuery.isError ? (
         <Notice tone="danger">成员列表加载失败：{errorMessage(membersQuery.error)}</Notice>
       ) : null}
       {membersQuery.isSuccess && members.length === 0 ? (
-        <EmptyState title="还没有成员" description="通过邮箱邀请成员并分配工作空间角色。" />
+        <EmptyState
+          title="还没有成员"
+          description="点击右上角「添加成员」，通过邮箱邀请成员并分配工作空间角色。"
+        />
       ) : null}
 
       {members.length > 0 ? (
@@ -202,8 +197,8 @@ export function MembersSection() {
                           ))}
                         </Select>
                       ) : (
-                        <Badge tone="neutral" mono>
-                          {member.role}
+                        <Badge tone="neutral">
+                          {ROLE_LABEL[member.role] ?? member.role}
                         </Badge>
                       )}
                     </td>
@@ -232,6 +227,54 @@ export function MembersSection() {
           </div>
         </div>
       ) : null}
+
+      <SlideDrawer
+        open={drawerOpen}
+        title="添加成员"
+        description="输入已注册用户的邮箱并分配角色，成员将立即获得对应工作空间的访问权限。"
+        onClose={closeDrawer}
+        footer={
+          <>
+            <Button onClick={closeDrawer}>取消</Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form="member-form"
+              loading={pending}
+              icon={<UserPlus className="size-3.5" aria-hidden="true" />}
+            >
+              添加成员
+            </Button>
+          </>
+        }
+      >
+        <form id="member-form" onSubmit={onAdd} className="flex flex-col gap-4" noValidate>
+          <Field label="成员邮箱" htmlFor="member-email" hint="对方需先在本站注册账号">
+            <Input
+              id="member-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="analyst@example.com"
+              autoFocus
+            />
+          </Field>
+          <Field label="工作空间角色" htmlFor="member-role">
+            <Select
+              id="member-role"
+              value={role}
+              onChange={(event) => setRole(event.target.value as AssignableRole)}
+            >
+              {ASSIGNABLE_ROLES.map((item) => (
+                <option key={item} value={item}>
+                  {ROLE_LABEL[item]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {drawerError ? <Notice tone="danger">{drawerError}</Notice> : null}
+        </form>
+      </SlideDrawer>
     </div>
   )
 }

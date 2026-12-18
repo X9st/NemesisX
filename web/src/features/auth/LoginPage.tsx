@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { LogIn, ShieldCheck, UserPlus } from 'lucide-react'
 
 import { login, register } from '@/api/auth'
@@ -12,13 +12,21 @@ import { useAuthStore } from '@/stores/authStore'
 type Mode = 'login' | 'register'
 
 const HIGHLIGHTS = [
-  '四重物理防线：Scope 强制、只读拦截、熔断器与 WAF 感知',
-  '时间旅行 Fork：从任意检查点分叉并行探索分支',
-  '0-Token 剧本复测：确定性断言替代重复推理',
+  '四层安全护栏：授权范围校验、仅信息收集拦截、熔断降速与 WAF 感知',
+  '随时回溯：从任意步骤新建探索路径，并行尝试不同思路',
+  'PoC 复测脚本：确定性验证漏洞是否修复，0 Token 消耗',
 ] as const
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const search = useSearch({ strict: false }) as { redirect?: string; expired?: string }
+  const redirectTarget =
+    typeof search.redirect === 'string' &&
+    search.redirect.startsWith('/') &&
+    !search.redirect.startsWith('//')
+      ? search.redirect
+      : '/'
+  const expiredNotice = search.expired === '1'
   const setSession = useAuthStore((state) => state.setSession)
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
@@ -45,7 +53,11 @@ export function LoginPage() {
           ? await login({ email: email.trim(), password })
           : await register({ email: email.trim(), password, display_name: displayName.trim() })
       setSession({ token: response.access_token, user: response.user })
-      void navigate({ to: '/' })
+      if (redirectTarget === '/') {
+        void navigate({ to: '/' })
+      } else {
+        window.location.assign(redirectTarget)
+      }
     } catch (err) {
       setError(errorMessage(err, mode === 'login' ? '登录失败' : '注册失败'))
     } finally {
@@ -64,10 +76,10 @@ export function LoginPage() {
         <div>
           <p className="font-mono text-xs font-bold tracking-[0.24em] text-accent">NEMESISX</p>
           <h1 className="mt-6 max-w-md text-2xl leading-tight font-semibold tracking-tight text-ink">
-            面向授权评估的 AI 原生安全 IDE
+            面向授权测试的 AI 原生安全工作台
           </h1>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-muted">
-            把每一次渗透评估当作一个可回溯、可分叉、可复测的工程项目来管理。
+            把每一次渗透任务当作可回溯、可分支、可复测的工程项目来管理。
           </p>
         </div>
         <ul className="flex flex-col gap-3">
@@ -85,15 +97,15 @@ export function LoginPage() {
         <div className="w-full max-w-sm">
           <div className="mb-6">
             <p className="font-mono text-[11px] tracking-[0.18em] text-ink-subtle uppercase">
-              {mode === 'login' ? 'Sign in' : 'Create account'}
+              {mode === 'login' ? '账号登录' : '新账号注册'}
             </p>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
               {mode === 'login' ? '登录工作台' : '注册新账号'}
             </h2>
             <p className="mt-1 text-xs text-ink-muted">
               {mode === 'login'
-                ? '使用控制面账号登录，所有操作按工作空间角色鉴权。'
-                : '注册后可在设置中创建工作空间并邀请成员。'}
+                ? '使用工作台账号登录，所有操作按工作空间角色权限控制。'
+                : '首次注册的账号将成为系统管理员，可创建工作空间并邀请成员。'}
             </p>
           </div>
 
@@ -130,6 +142,9 @@ export function LoginPage() {
               />
             </Field>
 
+            {expiredNotice ? (
+              <Notice tone="warn">登录已过期，请重新登录</Notice>
+            ) : null}
             {error ? <Notice tone="danger">{error}</Notice> : null}
 
             <Button

@@ -5,6 +5,10 @@ export function listRunners(workspaceId: string): Promise<RunnerOut[]> {
   return apiFetch<RunnerOut[]>(`/workspaces/${workspaceId}/runners`)
 }
 
+export function deleteRunner(runnerId: string): Promise<void> {
+  return apiFetch<void>(`/runners/${runnerId}`, { method: 'DELETE' })
+}
+
 export function createRunnerToken(
   workspaceId: string,
   body: RunnerTokenRequest,

@@ -2470,6 +2470,58 @@
         }
       }
     },
+    "/api/v1/runners/{runner_id}": {
+      "delete": {
+        "tags": [
+          "runners"
+        ],
+        "summary": "Delete Runner",
+        "description": "Remove an offline scan node (online nodes must disconnect first).",
+        "operationId": "delete_runner_api_v1_runners__runner_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Runner Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Runner Api V1 Runners  Runner Id  Delete",
+                  "$ref": "#/components/schemas/Envelope_dict_str__str__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/llm-endpoints": {
       "get": {
         "tags": [
@@ -2580,6 +2632,68 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/llm-endpoints/test": {
+      "post": {
+        "tags": [
+          "llm-endpoints"
+        ],
+        "summary": "Test Llm Endpoint Draft",
+        "description": "Probe an unsaved endpoint config (ephemeral API key or stored secret).",
+        "operationId": "test_llm_endpoint_draft_api_v1_workspaces__workspace_id__llm_endpoints_test_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmEndpointProbeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Test Llm Endpoint Draft Api V1 Workspaces  Workspace Id  Llm Endpoints Test Post",
+                  "$ref": "#/components/schemas/Envelope_LlmEndpointProbeOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/llm-endpoints/{endpoint_id}": {
       "patch": {
         "tags": [
@@ -2672,6 +2786,58 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Delete Llm Endpoint Api V1 Llm Endpoints  Endpoint Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/llm-endpoints/{endpoint_id}/test": {
+      "post": {
+        "tags": [
+          "llm-endpoints"
+        ],
+        "summary": "Test Llm Endpoint",
+        "description": "Probe a saved endpoint using its stored credential.",
+        "operationId": "test_llm_endpoint_api_v1_llm_endpoints__endpoint_id__test_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Test Llm Endpoint Api V1 Llm Endpoints  Endpoint Id  Test Post",
+                  "$ref": "#/components/schemas/Envelope_LlmEndpointProbeOut_"
                 }
               }
             }
@@ -4003,6 +4169,22 @@
         ],
         "title": "Envelope[LlmEndpointOut]"
       },
+      "Envelope_LlmEndpointProbeOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LlmEndpointProbeOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[LlmEndpointProbeOut]"
+      },
       "Envelope_MemberOut_": {
         "properties": {
           "data": {
@@ -4242,6 +4424,26 @@
           "meta"
         ],
         "title": "Envelope[WorkspaceOut]"
+      },
+      "Envelope_dict_str__str__": {
+        "properties": {
+          "data": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[dict[str, str]]"
       },
       "Envelope_list_AuditLogOut__": {
         "properties": {
@@ -4895,6 +5097,89 @@
           "created_at"
         ],
         "title": "LlmEndpointOut"
+      },
+      "LlmEndpointProbeOut": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "latency_ms"
+        ],
+        "title": "LlmEndpointProbeOut"
+      },
+      "LlmEndpointProbeRequest": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/LlmProvider"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Base Url"
+          },
+          "model_name": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Model Name",
+            "default": ""
+          },
+          "secret_vault_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Vault Id"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "base_url"
+        ],
+        "title": "LlmEndpointProbeRequest"
       },
       "LlmEndpointUpdate": {
         "properties": {

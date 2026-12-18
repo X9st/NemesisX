@@ -15,6 +15,8 @@ import { PlaybookEditor } from '@/features/playbooks/PlaybookEditor'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
+import { retestResultLabel } from '@/lib/findingStatus'
+import { playbookFormatLabel } from '@/lib/labels'
 import { formatRelativeTime, shortId } from '@/lib/format'
 
 export function PlaybooksPage() {
@@ -46,11 +48,10 @@ export function PlaybooksPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-4 px-6 py-6">
+      <div className="flex h-full min-h-0 w-full flex-col gap-4 px-6 py-6 lg:px-8">
         <PageHeader
-          eyebrow="Playbooks"
-          title="确定性剧本库"
-          description="管理 AI 自动编译或人工编写的 NemesisX YAML 剧本。保存将递增版本号并重置验证状态。"
+          title="复测脚本库"
+          description="将已确认漏洞沉淀为自动化验证脚本，支持一键 0 消耗复测与 CI/CD 集成。"
         />
 
         {!workspaceId ? (
@@ -64,18 +65,18 @@ export function PlaybooksPage() {
         ) : null}
 
         {playbooksQuery.isError ? (
-          <Notice tone="danger">剧本列表加载失败：{errorMessage(playbooksQuery.error)}</Notice>
+          <Notice tone="danger">复测脚本加载失败：{errorMessage(playbooksQuery.error)}</Notice>
         ) : null}
 
         {workspaceId && playbooksQuery.isPending ? (
-          <CenteredSpinner label="正在加载剧本…" />
+          <CenteredSpinner label="正在加载复测脚本…" />
         ) : null}
 
         {playbooksQuery.isSuccess && playbooks.length === 0 ? (
           <EmptyState
             icon={<BookOpen className="size-4" aria-hidden="true" />}
-            title="还没有确定性剧本"
-            description="当漏洞被确认后，控制面会自动编译 0-Token 复测剧本；也可以在漏洞详情中触发复测生成。"
+            title="还没有复测脚本"
+            description="当漏洞被确认后，系统会自动生成 PoC 验证脚本；也可以在漏洞详情中手动触发复测来生成。"
           />
         ) : null}
 
@@ -98,7 +99,7 @@ export function PlaybooksPage() {
                       >
                         <span className="flex items-center gap-1.5">
                           <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink">
-                            {shortId(playbook.finding_id, 12)}
+                            漏洞 {shortId(playbook.finding_id, 8)}
                           </span>
                           <Badge tone="neutral" mono>
                             v{playbook.version}
@@ -108,9 +109,13 @@ export function PlaybooksPage() {
                           </Badge>
                         </span>
                         <span className="flex items-center gap-1.5 font-mono text-[10px] text-ink-subtle">
-                          <span>{playbook.format}</span>
+                          <span>{playbookFormatLabel(playbook.format)}</span>
                           <span>·</span>
-                          <span>{playbook.last_run_status ?? '未运行'}</span>
+                          <span>
+                            {playbook.last_run_status
+                              ? retestResultLabel(playbook.last_run_status)
+                              : '尚未复测'}
+                          </span>
                           <span className="ml-auto">{formatRelativeTime(playbook.updated_at)}</span>
                         </span>
                       </button>
@@ -123,15 +128,15 @@ export function PlaybooksPage() {
             <div className="min-h-[480px] overflow-hidden rounded-lg border border-line bg-panel">
               {selected ? (
                 detailQuery.isPending && selectedId ? (
-                  <CenteredSpinner label="加载剧本内容…" />
+                  <CenteredSpinner label="正在加载脚本内容…" />
                 ) : (
                   <PlaybookEditor playbook={selected} canEdit={canEdit} onSaved={onSaved} />
                 )
               ) : (
                 <div className="flex h-full items-center justify-center p-6">
                   <EmptyState
-                    title="选择左侧剧本开始编辑"
-                    description="Monaco YAML 编辑器会加载剧本内容，保存时版本号递增且验证状态重置。"
+                    title="从左侧选择一个复测脚本"
+                    description="选中后即可在右侧查看与编辑 YAML 验证步骤；保存时版本号递增，验证状态会重置。"
                   />
                 </div>
               )}

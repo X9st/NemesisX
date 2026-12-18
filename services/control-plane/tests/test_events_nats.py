@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 import uuid
 
@@ -132,5 +133,45 @@ async def test_sse_resumes_from_nats_stream(_clean_database: None) -> None:
             assert "event: engagement.status" in resumed.text
             assert 'event: traffic.telemetry' not in resumed.text
             assert 'event: checkpoint.created' not in resumed.text
+    finally:
+        await bus.close()
+
+
+async def test_nats_bus_subscribe_all_replay_and_live() -> None:
+    bus = NatsEventBus(NATS_URL)
+    await bus.start()
+    try:
+        eid = str(uuid.uuid4())
+        replay_marker = await bus.publish(
+            eid, EVENT_TRAFFIC_TELEMETRY, {"marker": "replay-all"}
+        )
+        found_replay = False
+
+        async def scan_history() -> None:
+            nonlocal found_replay
+            async for event in bus.subscribe_all(replay=True):
+                if event.id == replay_marker:
+                    found_replay = True
+                    break
+
+        await asyncio.wait_for(scan_history(), timeout=10)
+        assert found_replay
+
+        received: list[tuple[str, str]] = []
+
+        async def consume_live() -> None:
+            async for event in bus.subscribe_all():
+                received.append((event.id, str(event.data.get("marker"))))
+                if event.data.get("marker") == "live-only":
+                    break
+
+        consumer = asyncio.create_task(consume_live())
+        await asyncio.sleep(0.5)
+        live_id = await bus.publish(
+            eid, EVENT_ENGAGEMENT_STATUS, {"marker": "live-only"}
+        )
+        await asyncio.wait_for(consumer, timeout=10)
+        assert (live_id, "live-only") in received
+        assert all(marker != "replay-all" for _id, marker in received)
     finally:
         await bus.close()

@@ -178,7 +178,11 @@ async def grpc_env(client: AsyncClient, db_session: AsyncSession) -> AsyncIterat
     await db_session.commit()
 
     settings = Settings()
-    pki = get_pki(settings.pki_dir, settings.runner_cert_ttl_days)
+    pki = get_pki(
+        settings.pki_dir,
+        settings.runner_cert_ttl_days,
+        tuple(settings.grpc_tls_extra_sans),
+    )
     hub = RunnerSessionHub()
     store = LocalEvidenceStore(settings.evidence_local_dir)
     events = new_memory_bus(settings)

@@ -1,7 +1,9 @@
 import type { Edge, Node } from '@xyflow/react'
 
 import type { CheckpointOut } from '@/api/types'
-import type { CheckpointNodeType } from '@/lib/enums'
+import type { CheckpointNodeType, Severity } from '@/lib/enums'
+import { SEVERITY_LABEL } from '@/lib/findingStatus'
+import { vulnClassLabel } from '@/lib/labels'
 
 export type NodeKind = 'plan' | 'tool' | 'finding' | 'compaction'
 
@@ -53,13 +55,13 @@ export function nodeKindFor(nodeType: CheckpointNodeType): NodeKind {
 export function nodeTypeLabel(nodeType: CheckpointNodeType): string {
   switch (nodeType) {
     case 'PLAN':
-      return '计划'
+      return '任务规划'
     case 'TOOL_CALL':
       return '工具调用'
     case 'SAST_HYPOTHESIS':
-      return 'SAST 假设'
+      return '源码风险线索'
     case 'COMPACTION':
-      return '上下文压缩'
+      return '上下文整理'
     case 'HUMAN_INTERVENTION':
       return '人工干预'
     case 'FINDING_DISCOVERY':
@@ -162,7 +164,7 @@ export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresenta
         kind,
         label: toolName ?? requestLabel ?? '工具调用',
         subtitle: toolName && requestLabel ? requestLabel : (blockReason ?? ''),
-        badge: blocked ? 'BLOCKED' : statusCode !== null ? String(statusCode) : 'TOOL',
+        badge: blocked ? '已拦截' : statusCode !== null ? String(statusCode) : '工具',
         tone,
         toolName,
         statusCode,
@@ -173,11 +175,16 @@ export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresenta
     case 'FINDING_DISCOVERY': {
       const severity = readString(payload, ['severity'])
       const vulnClass = readString(payload, ['vuln_class'])
+      const label = readString(payload, ['title', 'summary']) ?? vulnClass ?? '发现漏洞'
+      const classLabel = vulnClassLabel(vulnClass)
       return {
         kind,
-        label: readString(payload, ['title', 'summary']) ?? vulnClass ?? '发现漏洞',
-        subtitle: vulnClass ?? readString(snapshot, ['working_memory_summary']) ?? '',
-        badge: severity ?? 'FINDING',
+        label,
+        subtitle:
+          (classLabel && classLabel !== label
+            ? classLabel
+            : readString(snapshot, ['working_memory_summary'])) ?? '',
+        badge: severity ? (SEVERITY_LABEL[severity.toUpperCase() as Severity] ?? severity) : '漏洞',
         tone: severityTone(severity),
         toolName: null,
         statusCode: null,
@@ -188,9 +195,9 @@ export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresenta
     case 'COMPACTION': {
       return {
         kind,
-        label: readString(payload, ['summary', 'title']) ?? '上下文压缩',
+        label: readString(payload, ['summary', 'title']) ?? '上下文整理',
         subtitle: readString(snapshot, ['working_memory_summary']) ?? '',
-        badge: 'COMPACT',
+        badge: '压缩',
         tone: 'neutral',
         toolName: null,
         statusCode: null,
@@ -203,9 +210,9 @@ export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresenta
       const sink = readString(payload, ['sink', 'hypothesis'])
       return {
         kind,
-        label: file ?? sink ?? 'SAST 假设',
+        label: file ?? sink ?? '源码风险线索',
         subtitle: sink ?? readString(snapshot, ['working_memory_summary']) ?? '',
-        badge: 'SAST',
+        badge: '源码线索',
         tone: 'accent',
         toolName: null,
         statusCode: null,
@@ -219,7 +226,7 @@ export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresenta
         label:
           readString(payload, ['instruction_override', 'instruction', 'summary']) ?? '人工干预',
         subtitle: checkpoint.branch_name,
-        badge: 'HUMAN',
+        badge: '人工',
         tone: 'warn',
         toolName: null,
         statusCode: null,
@@ -231,9 +238,9 @@ export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresenta
       const summary = readString(snapshot, ['working_memory_summary'])
       return {
         kind,
-        label: readString(payload, ['summary', 'plan', 'title', 'objective']) ?? '计划',
+        label: readString(payload, ['summary', 'plan', 'title', 'objective']) ?? '任务规划',
         subtitle: readGoals(snapshot) || (summary ?? ''),
-        badge: 'PLAN',
+        badge: '规划',
         tone: 'neutral',
         toolName: null,
         statusCode: null,

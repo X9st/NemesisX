@@ -51,7 +51,7 @@ describe('TrafficTable 虚拟滚动流量表', () => {
     render(<TrafficTable rows={rows} />)
     const rendered = screen.getAllByTestId('traffic-row')
     expect(rendered).toHaveLength(2)
-    expect(screen.getByText('READ_ONLY_BLOCKED')).toBeInTheDocument()
+    expect(screen.getByText('仅信息收集模式已拦截')).toBeInTheDocument()
     expect(screen.getByText('POST')).toBeInTheDocument()
     expect(screen.getByText('200')).toBeInTheDocument()
     expect(screen.getByText('403')).toBeInTheDocument()
@@ -63,7 +63,7 @@ describe('TrafficTable 虚拟滚动流量表', () => {
 
     fireEvent.change(filterInput, { target: { value: 'POST' } })
     expect(screen.getAllByTestId('traffic-row')).toHaveLength(1)
-    expect(screen.getByText('READ_ONLY_BLOCKED')).toBeInTheDocument()
+    expect(screen.getByText('仅信息收集模式已拦截')).toBeInTheDocument()
 
     fireEvent.change(filterInput, { target: { value: 'not-found' } })
     expect(screen.queryAllByTestId('traffic-row')).toHaveLength(0)

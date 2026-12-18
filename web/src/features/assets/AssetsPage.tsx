@@ -1,21 +1,23 @@
 import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { useMutation } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Boxes, Plus } from 'lucide-react'
 
 import { queryAssets } from '@/api/assets'
-import type { AssetAggregates, AssetQueryData } from '@/api/types'
+import type { AssetAggregates } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/SectionHeader'
-import { AssetDslInput } from '@/features/assets/AssetDslInput'
+import { CenteredSpinner } from '@/components/ui/Spinner'
+import { ALL_ASSETS_QUERY, AssetDslInput } from '@/features/assets/AssetDslInput'
 import { CreateAssetDialog } from '@/features/assets/CreateAssetDialog'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
 import { formatNumber } from '@/lib/format'
+import { assetSourceLabel, assetTypeLabel } from '@/lib/labels'
 
 function AggregatesStrip({ aggregates }: { aggregates: AssetAggregates }) {
   return (
@@ -45,8 +47,8 @@ function AggregatesStrip({ aggregates }: { aggregates: AssetAggregates }) {
             <span className="text-[11px] text-ink-subtle">—</span>
           ) : (
             Object.entries(aggregates.by_type).map(([type, count]) => (
-              <Badge key={type} tone="neutral" mono>
-                {type} {count}
+              <Badge key={type} tone="neutral">
+                {assetTypeLabel(type)} {count}
               </Badge>
             ))
           )}
@@ -59,34 +61,42 @@ function AggregatesStrip({ aggregates }: { aggregates: AssetAggregates }) {
 export function AssetsPage() {
   const workspaceId = useWorkspaceId()
   const { can } = usePermissions()
-  const [result, setResult] = useState<AssetQueryData | null>(null)
-  const [lastQuery, setLastQuery] = useState('')
+  const [query, setQuery] = useState(ALL_ASSETS_QUERY)
+  const [lastSubmittedQuery, setLastSubmittedQuery] = useState(ALL_ASSETS_QUERY)
   const [createOpen, setCreateOpen] = useState(false)
 
-  const queryMutation = useMutation({
-    mutationFn: (query: string) => queryAssets(workspaceId ?? '', { query, limit: 50, offset: 0 }),
-    onSuccess: (data, query) => {
-      setResult(data)
-      setLastQuery(query)
-    },
+  const assetsQuery = useQuery({
+    queryKey: ['assets', workspaceId, query],
+    queryFn: () =>
+      queryAssets(workspaceId ?? '', { query, limit: 50, offset: 0 }),
+    enabled: Boolean(workspaceId),
   })
 
-  const onSubmit = (query: string): void => {
+  const onSubmit = (nextQuery: string): void => {
     if (!workspaceId) {
       return
     }
-    queryMutation.mutate(query)
+    setLastSubmittedQuery(nextQuery)
+    if (nextQuery === query) {
+      void assetsQuery.refetch()
+      return
+    }
+    setQuery(nextQuery)
   }
 
+  const result = assetsQuery.data ?? null
   const items = result?.items ?? []
+  const queryLabel =
+    lastSubmittedQuery === ALL_ASSETS_QUERY || lastSubmittedQuery.trim() === ''
+      ? '全部资产'
+      : lastSubmittedQuery
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 py-6">
+      <div className="flex w-full flex-col gap-5 px-6 py-6 lg:px-8">
         <PageHeader
-          eyebrow="Assets"
-          title="全局资产库"
-          description="使用类 SQL 的资产 DSL 检索工作空间内的域名、IP、Web 应用与 API 端点。"
+          title="资产库"
+          description="通过高级筛选快速定位工作空间内的域名、IP、Web 应用与 API 接口，统一查看风险画像与来源。"
           actions={
             can('asset:write') && workspaceId ? (
               <Button
@@ -110,12 +120,20 @@ export function AssetsPage() {
           </Notice>
         ) : null}
 
-        <AssetDslInput onSubmit={onSubmit} loading={queryMutation.isPending} disabled={!workspaceId} />
+        <AssetDslInput
+          onSubmit={onSubmit}
+          loading={assetsQuery.isFetching}
+          disabled={!workspaceId}
+        />
 
-        {queryMutation.isError ? (
+        {assetsQuery.isError ? (
           <Notice tone="danger">
-            检索失败：{errorMessage(queryMutation.error, '请检查 DSL 语法或稍后重试')}
+            筛选失败：{errorMessage(assetsQuery.error, '请检查筛选条件语法或稍后重试')}
           </Notice>
+        ) : null}
+
+        {workspaceId && assetsQuery.isPending ? (
+          <CenteredSpinner label="正在加载资产…" />
         ) : null}
 
         {result ? (
@@ -123,10 +141,10 @@ export function AssetsPage() {
             <AggregatesStrip aggregates={result.aggregates} />
             <div className="overflow-hidden rounded-lg border border-line bg-panel">
               <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
-                <p className="font-mono text-[11px] text-ink-subtle">
-                  query: <span className="text-ink-muted">{lastQuery}</span>
+                <p className="min-w-0 truncate font-mono text-[11px] text-ink-subtle">
+                  当前条件：<span className="text-ink-muted">{queryLabel}</span>
                 </p>
-                <span className="font-mono text-[11px] text-ink-subtle">
+                <span className="shrink-0 font-mono text-[11px] text-ink-subtle">
                   显示 {items.length} / {result.aggregates.total}
                 </span>
               </div>
@@ -134,8 +152,8 @@ export function AssetsPage() {
                 <div className="p-6">
                   <EmptyState
                     icon={<Boxes className="size-4" aria-hidden="true" />}
-                    title="没有命中的资产"
-                    description="尝试放宽条件，例如仅按 asset_type 过滤。"
+                    title="没有符合条件的资产"
+                    description="尝试放宽筛选条件，例如清空搜索框直接查看全部资产，或点击右上角「新建资产」手工录入。"
                   />
                 </div>
               ) : (
@@ -155,9 +173,7 @@ export function AssetsPage() {
                       {items.map((asset) => (
                         <tr key={asset.id} className="transition-colors duration-150 hover:bg-panel-raised">
                           <td className="px-4 py-2.5">
-                            <Badge tone="accent" mono>
-                              {asset.asset_type}
-                            </Badge>
+                            <Badge tone="accent">{assetTypeLabel(asset.asset_type)}</Badge>
                           </td>
                           <td className="max-w-72 px-3 py-2.5">
                             <span className="block truncate font-mono text-[11px] text-ink" title={asset.identifier}>
@@ -190,9 +206,7 @@ export function AssetsPage() {
                             </span>
                           </td>
                           <td className="px-4 py-2.5">
-                            <Badge tone="neutral" mono>
-                              {asset.source}
-                            </Badge>
+                            <Badge tone="neutral">{assetSourceLabel(asset.source)}</Badge>
                           </td>
                         </tr>
                       ))}
@@ -202,13 +216,7 @@ export function AssetsPage() {
               )}
             </div>
           </>
-        ) : (
-          <EmptyState
-            icon={<Boxes className="size-4" aria-hidden="true" />}
-            title="输入 DSL 开始检索"
-            description='例如：asset_type = WEB_APP && tags contains "prod"，或 risk_score >= 7。也可点击右上角「新建资产」手工录入。'
-          />
-        )}
+        ) : null}
       </div>
 
       {workspaceId ? (
@@ -217,9 +225,7 @@ export function AssetsPage() {
           workspaceId={workspaceId}
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
-            if (lastQuery) {
-              queryMutation.mutate(lastQuery)
-            }
+            void assetsQuery.refetch()
           }}
         />
       ) : null}

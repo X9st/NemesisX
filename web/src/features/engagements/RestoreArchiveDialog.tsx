@@ -6,8 +6,9 @@ import { restoreEngagementArchive } from '@/api/engagements'
 import type { RestoreResult } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { Field } from '@/components/ui/Field'
-import { Modal } from '@/components/ui/Modal'
+import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { Notice } from '@/components/ui/Notice'
+import { ShortId } from '@/components/ui/ShortId'
 import { errorMessage } from '@/lib/errors'
 import { toast } from '@/stores/toastStore'
 
@@ -41,7 +42,7 @@ export function RestoreArchiveDialog({ open, workspaceId, onClose }: RestoreArch
 
   const onRestore = async (): Promise<void> => {
     if (!file) {
-      setError('请选择 .nmx 归档文件')
+      setError('请选择 .nmx 任务包文件')
       return
     }
     setPending(true)
@@ -51,18 +52,19 @@ export function RestoreArchiveDialog({ open, workspaceId, onClose }: RestoreArch
       setResult(restored)
       await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
-      toast.success(`归档已恢复：${restored.name}`)
+      toast.success(`任务包导入完成：${restored.name}`)
     } catch (err) {
-      setError(errorMessage(err, '恢复归档失败'))
+      setError(errorMessage(err, '导入任务包失败'))
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Modal
+    <SlideDrawer
       open={open}
-      title="恢复 .nmx 战役归档"
+      title="导入 .nmx 任务包"
+      description="导入后会在当前工作空间创建一个新的渗透任务，凭证与敏感请求头已自动脱敏。"
       onClose={close}
       footer={
         <>
@@ -73,16 +75,16 @@ export function RestoreArchiveDialog({ open, workspaceId, onClose }: RestoreArch
             loading={pending}
             icon={<Upload className="size-3.5" aria-hidden="true" />}
           >
-            上传并恢复
+            上传并导入
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
         <Notice tone="info">
-          归档将在当前工作空间内创建一个新战役，包含检查点、漏洞、剧本与证据胶囊（凭证已脱敏）。
+          任务包会在当前工作空间内创建一个新的渗透任务，包含检查点、漏洞、复测脚本与漏洞证据（凭证与敏感请求头已脱敏）。
         </Notice>
-        <Field label="归档文件（.nmx / application/zip）" htmlFor="restore-archive-file">
+        <Field label="任务包文件（.nmx / ZIP 压缩包）" htmlFor="restore-archive-file">
           <input
             ref={inputRef}
             id="restore-archive-file"
@@ -100,15 +102,15 @@ export function RestoreArchiveDialog({ open, workspaceId, onClose }: RestoreArch
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {result ? (
           <div className="rounded-md border border-ok/30 bg-ok/10 p-3 text-xs text-ok">
-            <p className="font-medium">恢复完成：{result.name}</p>
+            <p className="font-medium">导入完成：{result.name}</p>
             <p className="mt-1 font-mono text-[11px] text-ink-muted">
-              战役 {result.engagement_id} · 资产 {result.assets} · 检查点 {result.checkpoints} · 漏洞{' '}
-              {result.findings} · 剧本 {result.playbooks} · 证据 {result.evidence_capsules} · 提问{' '}
-              {result.side_questions} · 复测 {result.retests} · Blob {result.blobs}
+              任务 <ShortId id={result.engagement_id} label="任务 ID" /> · 资产 {result.assets} · 检查点 {result.checkpoints} · 漏洞{' '}
+              {result.findings} · 脚本 {result.playbooks} · 证据 {result.evidence_capsules} · AI 助手提问{' '}
+              {result.side_questions} · 复测 {result.retests} · 附件 {result.blobs}
             </p>
           </div>
         ) : null}
       </div>
-    </Modal>
+    </SlideDrawer>
   )
 }

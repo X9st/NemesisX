@@ -43,7 +43,7 @@ export function BottomDrawer({
     },
     {
       id: 'questions',
-      label: '旁路提问',
+      label: 'AI 助手',
       icon: <MessageSquare className="size-3" aria-hidden="true" />,
     },
   ]

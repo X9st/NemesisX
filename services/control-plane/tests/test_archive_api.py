@@ -358,6 +358,12 @@ async def test_archive_export_is_sanitized_and_restorable(
     assert restored_capsule is not None
     assert restored_capsule.summary_meta["request"]["headers"]["X-Trace"] == "trace-ok"
     assert restored_capsule.summary_meta["request"]["headers"]["Authorization"] == "[REDACTED]"
+    # Restored blobs are written to the configured EvidenceStore and capsule keys updated.
+    assert restored_capsule.s3_object_key.startswith(f"{new_eid}/")
+    assert restored_capsule.s3_object_key != seeded["object_key"]
+    store = create_evidence_store(api.engine.settings)
+    persisted = await store.get(restored_capsule.s3_object_key)
+    assert persisted == b"fake-gzip-capsule-bytes-for-archive-testing"
     restored_playbook = await db_session.scalar(
         select(Playbook).where(Playbook.finding_id == restored_finding.id)
     )

@@ -156,14 +156,12 @@ class NatsEventBus(EventBus):
             config.opt_start_seq = int(str(last_event_id).strip()) + 1
         return config
 
-    async def subscribe(
-        self, engagement_id: str, last_event_id: str | None = None
+    async def _iter_subscription(
+        self, subject: str, config: ConsumerConfig
     ) -> AsyncIterator[Event]:
         js = self._js
         if js is None:
             return
-        subject = self.subject_for(str(engagement_id))
-        config = self._deliver_config(last_event_id)
         config.filter_subject = subject
         try:
             psub = await js.pull_subscribe(subject, stream=self._stream_name, config=config)
@@ -196,3 +194,27 @@ class NatsEventBus(EventBus):
         finally:
             with contextlib.suppress(Exception):
                 await psub.unsubscribe()
+
+    async def subscribe(
+        self, engagement_id: str, last_event_id: str | None = None
+    ) -> AsyncIterator[Event]:
+        config = self._deliver_config(last_event_id)
+        async for event in self._iter_subscription(
+            self.subject_for(str(engagement_id)), config
+        ):
+            yield event
+
+    def subscribe_all(
+        self, last_event_id: str | None = None, *, replay: bool = False
+    ) -> AsyncIterator[Event]:
+        config = ConsumerConfig(
+            deliver_policy=DeliverPolicy.NEW,
+            ack_policy=AckPolicy.EXPLICIT,
+            replay_policy=ReplayPolicy.INSTANT,
+        )
+        if last_event_id and str(last_event_id).strip().isdigit():
+            config.deliver_policy = DeliverPolicy.BY_START_SEQUENCE
+            config.opt_start_seq = int(str(last_event_id).strip()) + 1
+        elif replay:
+            config.deliver_policy = DeliverPolicy.ALL
+        return self._iter_subscription(f"{self._subject_prefix}.>", config)

@@ -1,14 +1,19 @@
 import type { Tone } from '@/components/ui/Badge'
-import type { FindingStatus, Severity } from '@/lib/enums'
+import type {
+  FindingStatus,
+  RetestExecutionMode,
+  RetestResult,
+  Severity,
+} from '@/lib/enums'
 
 export const FINDING_STATUS_LABEL: Record<FindingStatus, string> = {
-  TRIAGING: '待研判',
+  TRIAGING: '待确认',
   CONFIRMED: '已确认',
   FALSE_POSITIVE: '误报',
-  RISK_ACCEPTED: '风险接受',
+  RISK_ACCEPTED: '已忽略',
   REMEDIATING: '修复中',
   FIXED: '已修复',
-  REOPENED: '重新打开',
+  REOPENED: '已复现',
 }
 
 export const FINDING_STATUS_TONE: Record<FindingStatus, Tone> = {
@@ -67,4 +72,40 @@ export function severityLabel(severity: string): string {
 
 export function severityTone(severity: string): Tone {
   return SEVERITY_TONE[severity as Severity] ?? 'neutral'
+}
+
+
+export const RETEST_RESULT_LABEL: Record<RetestResult, string> = {
+  STILL_VULNERABLE: '漏洞仍存在',
+  FIXED: '已修复',
+  INCONCLUSIVE: '需人工复核',
+  ERROR: '执行异常',
+}
+
+export const RETEST_RESULT_TONE: Record<RetestResult, Tone> = {
+  STILL_VULNERABLE: 'danger',
+  FIXED: 'ok',
+  INCONCLUSIVE: 'warn',
+  ERROR: 'danger',
+}
+
+export function retestResultLabel(result: string): string {
+  return RETEST_RESULT_LABEL[result as RetestResult] ?? result
+}
+
+export function retestResultTone(result: string): Tone {
+  return RETEST_RESULT_TONE[result as RetestResult] ?? 'neutral'
+}
+
+export const RETEST_EXECUTION_LABEL: Record<RetestExecutionMode, string> = {
+  DETERMINISTIC_PLAYBOOK: 'PoC 验证脚本',
+  AI_ADAPTIVE_FALLBACK: 'AI 自适应复测',
+}
+
+export function retestExecutionLabel(mode: string): string {
+  return RETEST_EXECUTION_LABEL[mode as RetestExecutionMode] ?? mode
+}
+
+export function retestExecutionTone(mode: string): Tone {
+  return mode === 'DETERMINISTIC_PLAYBOOK' ? 'ok' : 'warn'
 }

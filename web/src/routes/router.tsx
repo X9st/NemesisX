@@ -42,7 +42,7 @@ function AppLayout() {
 
 function NotFoundPage() {
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-16 md:px-10">
+    <div className="w-full px-6 py-16 lg:px-8">
       <p className="font-mono text-xs text-ink-subtle">404</p>
       <h1 className="mt-2 text-xl font-semibold tracking-tight text-ink">页面不存在</h1>
       <p className="mt-2 text-sm text-ink-muted">该路径尚未在工作台中定义。</p>
@@ -61,6 +61,21 @@ const rootRoute = createRootRoute({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { redirect?: string; expired?: string } => {
+    const rawRedirect = search.redirect
+    const redirectPath =
+      typeof rawRedirect === 'string' &&
+      rawRedirect.startsWith('/') &&
+      !rawRedirect.startsWith('//')
+        ? rawRedirect
+        : undefined
+    return {
+      redirect: redirectPath,
+      expired: search.expired === '1' ? '1' : undefined,
+    }
+  },
   beforeLoad: () => {
     if (useAuthStore.getState().token) {
       throw redirect({ to: '/' })

@@ -75,18 +75,18 @@ export function CommandPalette() {
     }
     const list: CommandItem[] = [
       { id: 'nav-dashboard', group: '导航', label: '总览', hint: '/', keywords: 'dashboard overview zonglan', icon: LayoutDashboard, run: go('/') },
-      { id: 'nav-engagements', group: '导航', label: '评估战役', hint: '/engagements', keywords: 'engagement zhanyi assessment', icon: Swords, run: go('/engagements') },
+      { id: 'nav-engagements', group: '导航', label: '渗透任务', hint: '/engagements', keywords: 'engagement zhanyi assessment task renwu', icon: Swords, run: go('/engagements') },
       { id: 'nav-assets', group: '导航', label: '全局资产库', hint: '/assets', keywords: 'asset zichan inventory', icon: Boxes, run: go('/assets') },
       { id: 'nav-findings', group: '导航', label: '漏洞中心', hint: '/findings', keywords: 'finding loudong vuln', icon: Bug, run: go('/findings') },
-      { id: 'nav-playbooks', group: '导航', label: '确定性剧本库', hint: '/playbooks', keywords: 'playbook juben retest', icon: BookOpen, run: go('/playbooks') },
-      { id: 'nav-runners', group: '导航', label: '执行节点', hint: '/runners', keywords: 'runner jiedian node', icon: Cpu, run: go('/runners') },
+      { id: 'nav-playbooks', group: '导航', label: '复测脚本库', hint: '/playbooks', keywords: 'playbook juben script jiaben retest fuce', icon: BookOpen, run: go('/playbooks') },
+      { id: 'nav-runners', group: '导航', label: '扫描节点', hint: '/runners', keywords: 'runner jiedian node saomiao', icon: Cpu, run: go('/runners') },
       { id: 'nav-settings', group: '导航', label: '系统与工作空间设置', hint: '/settings', keywords: 'settings shezhi workspace member vault', icon: Settings, run: go('/settings') },
       {
         id: 'action-new-engagement',
         group: '操作',
-        label: '新建战役',
+        label: '新建渗透任务',
         hint: '/engagements?new=1',
-        keywords: 'create engagement xinjian zhanyi',
+        keywords: 'create engagement xinjian zhanyi renwu',
         icon: Plus,
         run: () => {
           close()
@@ -96,9 +96,9 @@ export function CommandPalette() {
       {
         id: 'action-restore-archive',
         group: '操作',
-        label: '恢复归档 (.nmx)',
+        label: '导入任务包 (.nmx)',
         hint: '/engagements?restore=1',
-        keywords: 'restore archive huifu guidang nmx',
+        keywords: 'restore archive huifu daoru renwubao guidang nmx',
         icon: FolderOpen,
         run: () => {
           close()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NemesisX Milestone 1 self-check (run from the repository root).
+# NemesisX self-check (run from the repository root).
 # Usage: bash scripts/selfcheck.sh
 set -euo pipefail
 
@@ -39,14 +39,16 @@ section "3/9 Go: /healthz smoke test"
 (
   cd services/execution-node
   NODE_BIN="./bin/nemesis-node$(go env GOEXE)"
-  "$NODE_BIN" --health-addr 127.0.0.1:8081 >/tmp/nemesis-node-selfcheck.log 2>&1 &
+  # Use non-default local ports so the smoke node never collides with the
+  # full-stack container ports (web 8080 / runner health) on the host.
+  "$NODE_BIN" --health-addr 127.0.0.1:18081 --gateway-addr 127.0.0.1:18080 >/tmp/nemesis-node-selfcheck.log 2>&1 &
   NODE_PID=$!
   trap 'kill "$NODE_PID" >/dev/null 2>&1 || true' EXIT
   # Windows loopback connects can fail transiently (WSAEADDRINUSE/WinError 52),
   # so retry until a successful response is captured.
   BODY=""
   for _ in $(seq 1 40); do
-    if BODY="$(curl -fsS http://127.0.0.1:8081/healthz 2>/dev/null)"; then
+    if BODY="$(curl -fsS http://127.0.0.1:18081/healthz 2>/dev/null)"; then
       break
     fi
     sleep 0.25
@@ -99,11 +101,20 @@ section "7/9 Web: OpenAPI 3.1 export / typed client / typecheck / unit tests / b
   npm run typecheck
   npm test
   npm run build
+  # Offline guarantee: Monaco workers are bundled locally and no external CDN
+  # URL may appear anywhere in the production bundle.
+  find dist/assets -maxdepth 1 -name 'editor.worker-*.js' | grep -q .
+  find dist/assets -maxdepth 1 -name 'json.worker-*.js' | grep -q .
+  if grep -rlE 'https?://[^" ]*(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)' dist >/tmp/nemesisx_cdn.txt; then
+    echo "External CDN reference found in web build:"; cat /tmp/nemesisx_cdn.txt; exit 1
+  fi
+  echo "web bundle: Monaco workers bundled locally, no CDN references"
 )
 
-section "8/9 Deploy: compose config validation"
+section "8/9 Deploy: compose config validation (base + full profile)"
 compose config -q
-echo "docker-compose config OK"
+compose --profile full config -q
+echo "docker-compose config OK (base + full stack profile)"
 
 section "9/9 Source hygiene: file length + any/ts-ignore scan"
 (

@@ -49,8 +49,8 @@ export function UserMenu() {
 
   return (
     <div className="flex items-center gap-2">
-      <Badge tone="neutral" mono className="hidden sm:inline-flex" title="当前工作空间角色">
-        {role ?? 'NO_ROLE'}
+      <Badge tone="neutral" className="hidden sm:inline-flex" title="当前工作空间角色">
+        {roleLabel(role)}
       </Badge>
       <div ref={containerRef} className="relative">
         <button

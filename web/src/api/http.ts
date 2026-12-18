@@ -1,4 +1,5 @@
 import type { ProblemDetails } from '@/api/types'
+import { handleSessionExpired } from '@/lib/sessionExpiry'
 import { useAuthStore } from '@/stores/authStore'
 
 export const API_BASE = '/api/v1'
@@ -168,6 +169,9 @@ export async function apiFetchRaw(path: string, options: ApiFetchOptions = {}): 
     signal?.removeEventListener('abort', onAbort)
   }
 
+  if (response.status === 401 && auth) {
+    handleSessionExpired()
+  }
   if (!response.ok) {
     throw await toApiError(response)
   }

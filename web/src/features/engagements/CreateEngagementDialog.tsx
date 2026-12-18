@@ -1,12 +1,22 @@
-import { useState, type FormEvent } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState, type FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ChevronRight, ShieldCheck, Zap } from 'lucide-react'
 
 import { createEngagement } from '@/api/engagements'
+import { listRunners } from '@/api/runners'
 import type { EngagementCreate, EngagementOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
-import { Field, Input, Select, Textarea } from '@/components/ui/Field'
-import { Modal } from '@/components/ui/Modal'
+import { Field, Input, Textarea } from '@/components/ui/Field'
+import {
+  KeyValueEditor,
+  createKeyValueRow,
+  keyValueRowsToRecord,
+  type KeyValueRow,
+  type KeyValueSuggestion,
+} from '@/components/ui/KeyValueEditor'
 import { Notice } from '@/components/ui/Notice'
+import { SlideDrawer } from '@/components/ui/SlideDrawer'
+import { cn } from '@/components/ui/cn'
 import { errorMessage } from '@/lib/errors'
 import type { OperationMode } from '@/lib/enums'
 import { toast } from '@/stores/toastStore'
@@ -18,26 +28,25 @@ interface CreateEngagementDialogProps {
   onCreated?: (engagement: EngagementOut) => void
 }
 
-export function parseKeyValueLines(text: string): Record<string, string> | null {
-  const result: Record<string, string> = {}
-  for (const rawLine of text.split('\n')) {
-    const line = rawLine.trim()
-    if (!line) {
-      continue
-    }
-    const index = line.indexOf('=')
-    if (index <= 0) {
-      return null
-    }
-    const key = line.slice(0, index).trim()
-    const value = line.slice(index + 1).trim()
-    if (!key) {
-      return null
-    }
-    result[key] = value
-  }
-  return result
-}
+const MODE_OPTIONS: readonly {
+  value: OperationMode
+  label: string
+  description: string
+  icon: typeof ShieldCheck
+}[] = [
+  {
+    value: 'READ_ONLY',
+    label: '仅信息收集',
+    description: '只允许只读请求，不修改目标系统数据（推荐作为默认选项）。',
+    icon: ShieldCheck,
+  },
+  {
+    value: 'ACTIVE_VERIFY',
+    label: '允许漏洞验证',
+    description: '允许发送写入类请求验证漏洞，可能改动目标数据，请确认已获授权。',
+    icon: Zap,
+  },
+]
 
 function parseOptionalNumber(text: string): number | undefined | null {
   const trimmed = text.trim()
@@ -59,21 +68,51 @@ export function CreateEngagementDialog({
 }: CreateEngagementDialogProps) {
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
+  const [target, setTarget] = useState('')
   const [operationMode, setOperationMode] = useState<OperationMode>('READ_ONLY')
+  const [note, setNote] = useState('')
   const [maxSteps, setMaxSteps] = useState('')
   const [maxTokens, setMaxTokens] = useState('')
-  const [runnerSelector, setRunnerSelector] = useState('')
+  const [runnerRows, setRunnerRows] = useState<KeyValueRow[]>([createKeyValueRow()])
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
+  const runnersQuery = useQuery({
+    queryKey: ['runners', workspaceId],
+    queryFn: () => listRunners(workspaceId),
+    enabled: open && Boolean(workspaceId),
+    staleTime: 15_000,
+  })
+
+  const labelSuggestions = useMemo<KeyValueSuggestion[]>(() => {
+    const unique = new Map<string, KeyValueSuggestion>()
+    for (const runner of runnersQuery.data ?? []) {
+      if (!runner.online) {
+        continue
+      }
+      for (const [key, rawValue] of Object.entries(runner.labels ?? {})) {
+        const value = String(rawValue)
+        const id = `${key}=${value}`
+        if (key && !unique.has(id)) {
+          unique.set(id, { label: id, key, value })
+        }
+      }
+    }
+    return Array.from(unique.values()).slice(0, 12)
+  }, [runnersQuery.data])
+  const labelKeys = useMemo(
+    () => Array.from(new Set(labelSuggestions.map((item) => item.key))),
+    [labelSuggestions],
+  )
+
   const reset = (): void => {
     setName('')
-    setDescription('')
+    setTarget('')
     setOperationMode('READ_ONLY')
+    setNote('')
     setMaxSteps('')
     setMaxTokens('')
-    setRunnerSelector('')
+    setRunnerRows([createKeyValueRow()])
     setError(null)
   }
 
@@ -86,12 +125,11 @@ export function CreateEngagementDialog({
     event.preventDefault()
     setError(null)
     if (!name.trim()) {
-      setError('请输入战役名称')
+      setError('请输入任务名称')
       return
     }
-    const selector = parseKeyValueLines(runnerSelector)
-    if (selector === null) {
-      setError('Runner 选择器格式错误，每行需为 key=value')
+    if (!target.trim()) {
+      setError('请填写测试目标与授权范围，便于 AI 明确测试边界')
       return
     }
     const steps = parseOptionalNumber(maxSteps)
@@ -111,11 +149,14 @@ export function CreateEngagementDialog({
     if (tokens !== undefined) {
       safetyPolicy.max_tokens = tokens
     }
+    if (note.trim()) {
+      safetyPolicy.note = note.trim()
+    }
     const body: EngagementCreate = {
       name: name.trim(),
-      description: description.trim() ? description.trim() : null,
+      description: target.trim(),
       operation_mode: operationMode,
-      runner_selector: selector,
+      runner_selector: keyValueRowsToRecord(runnerRows),
       safety_policy: safetyPolicy,
     }
     setPending(true)
@@ -123,104 +164,177 @@ export function CreateEngagementDialog({
       const created = await createEngagement(workspaceId, body)
       await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
-      toast.success(`战役「${created.name}」已创建`)
+      toast.success(`渗透任务「${created.name}」已创建`)
       reset()
       onCreated?.(created)
       onClose()
     } catch (err) {
-      setError(errorMessage(err, '创建战役失败'))
+      setError(errorMessage(err, '创建渗透任务失败'))
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Modal
+    <SlideDrawer
       open={open}
-      title="新建评估战役"
+      title="新建渗透任务"
+      description="填写任务名称与测试目标，选择验证模式后即可开始；步数、Token 与节点条件可在高级配置中调整。"
       onClose={close}
       footer={
         <>
           <Button onClick={close}>取消</Button>
-          <Button
-            variant="primary"
-            type="submit"
-            form="create-engagement-form"
-            loading={pending}
-          >
-            创建战役
+          <Button variant="primary" type="submit" form="create-engagement-form" loading={pending}>
+            创建任务
           </Button>
         </>
       }
     >
-      <form id="create-engagement-form" onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
-        <Field label="战役名称" htmlFor="engagement-name">
+      <form
+        id="create-engagement-form"
+        onSubmit={onSubmit}
+        className="flex flex-col gap-4"
+        noValidate
+      >
+        <Field label="任务名称" htmlFor="engagement-name">
           <Input
             id="engagement-name"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="例如：example.com 灰盒评估"
+            placeholder="例如：订单系统越权测试"
             autoFocus
           />
         </Field>
-        <Field label="描述" htmlFor="engagement-description">
+
+        <Field
+          label="测试目标与授权范围"
+          htmlFor="engagement-target"
+          hint="必填：说明目标域名 / IP、测试范围与授权边界，将作为 AI 的任务目标"
+        >
           <Textarea
-            id="engagement-description"
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="评估目标、授权范围与备注（可选）"
+            id="engagement-target"
+            rows={3}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+            placeholder="例如：测试 https://shop.example.com 订单查询接口，授权范围仅限当前测试账号可见数据"
           />
         </Field>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field
-            label="运行模式"
-            htmlFor="engagement-mode"
-            hint={operationMode === 'ACTIVE_VERIFY' ? '允许写入类请求，需二次确认' : '仅放行只读请求'}
-          >
-            <Select
-              id="engagement-mode"
-              value={operationMode}
-              onChange={(event) => setOperationMode(event.target.value as OperationMode)}
-            >
-              <option value="READ_ONLY">READ_ONLY · 只读</option>
-              <option value="ACTIVE_VERIFY">ACTIVE_VERIFY · 主动验证</option>
-            </Select>
-          </Field>
-          <Field label="最大步数" htmlFor="engagement-max-steps" hint="防死循环刹车（可选）">
-            <Input
-              id="engagement-max-steps"
-              type="number"
-              min={1}
-              value={maxSteps}
-              onChange={(event) => setMaxSteps(event.target.value)}
-              placeholder="例如 80"
-            />
-          </Field>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-ink-muted">运行模式</span>
+          <div role="radiogroup" aria-label="运行模式" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {MODE_OPTIONS.map((option) => {
+              const active = operationMode === option.value
+              const Icon = option.icon
+              return (
+                <label
+                  key={option.value}
+                  className={cn(
+                    'flex cursor-pointer flex-col gap-1.5 rounded-lg border px-3 py-2.5 transition-colors duration-150',
+                    active
+                      ? 'border-accent bg-accent-soft/60'
+                      : 'border-line bg-canvas hover:border-line-strong',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="engagement-mode"
+                    value={option.value}
+                    checked={active}
+                    onChange={() => setOperationMode(option.value)}
+                    className="sr-only"
+                  />
+                  <span
+                    className={cn(
+                      'flex items-center gap-1.5 text-xs font-medium',
+                      active ? 'text-accent' : 'text-ink',
+                    )}
+                  >
+                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                    {option.label}
+                  </span>
+                  <span className="text-[11px] leading-relaxed text-ink-subtle">
+                    {option.description}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="最大 Token 数" htmlFor="engagement-max-tokens" hint="预算上限（可选）">
-            <Input
-              id="engagement-max-tokens"
-              type="number"
-              min={1}
-              value={maxTokens}
-              onChange={(event) => setMaxTokens(event.target.value)}
-              placeholder="例如 500000"
+
+        <Field label="任务描述（可选）" htmlFor="engagement-note">
+          <Textarea
+            id="engagement-note"
+            rows={2}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="补充测试背景、注意事项等（可选）"
+          />
+        </Field>
+
+        <details className="group rounded-lg border border-line bg-canvas/60">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-ink-muted transition-colors hover:text-ink">
+            <ChevronRight
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+              aria-hidden="true"
             />
-          </Field>
-          <Field label="Runner 选择器" htmlFor="engagement-runner-selector" hint="每行 key=value">
-            <Textarea
-              id="engagement-runner-selector"
-              rows={2}
-              value={runnerSelector}
-              onChange={(event) => setRunnerSelector(event.target.value)}
-              placeholder={'region=cn-shenzhen\nsandbox=docker'}
-            />
-          </Field>
-        </div>
+            高级配置
+            <span className="ml-1 text-[11px] font-normal text-ink-subtle">
+              步数上限 / Token 预算 / 扫描节点条件
+            </span>
+          </summary>
+          <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field
+                label="最大步数"
+                htmlFor="engagement-max-steps"
+                hint="防止无限循环的步数上限（可选）"
+              >
+                <Input
+                  id="engagement-max-steps"
+                  type="number"
+                  min={1}
+                  value={maxSteps}
+                  onChange={(event) => setMaxSteps(event.target.value)}
+                  placeholder="例如 80"
+                />
+              </Field>
+              <Field
+                label="最大 Token 数"
+                htmlFor="engagement-max-tokens"
+                hint="模型调用预算上限（可选）"
+              >
+                <Input
+                  id="engagement-max-tokens"
+                  type="number"
+                  min={1}
+                  value={maxTokens}
+                  onChange={(event) => setMaxTokens(event.target.value)}
+                  placeholder="例如 500000"
+                />
+              </Field>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-ink-muted">扫描节点条件</span>
+              <p className="text-[11px] text-ink-subtle">
+                仅调度标签匹配的在线扫描节点；留空表示任意在线节点。
+              </p>
+              <KeyValueEditor
+                rows={runnerRows}
+                onChange={setRunnerRows}
+                keyPlaceholder="标签名，如 pool"
+                valuePlaceholder="标签值，如 default"
+                addLabel="添加节点条件"
+                keySuggestions={labelKeys}
+                suggestions={labelSuggestions}
+                emptyText="未设置节点条件，将使用任意在线扫描节点。"
+              />
+            </div>
+          </div>
+        </details>
+
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>
-    </Modal>
+    </SlideDrawer>
   )
 }

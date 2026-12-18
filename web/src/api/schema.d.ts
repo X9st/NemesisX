@@ -555,6 +555,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runners/{runner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Runner
+         * @description Remove an offline scan node (online nodes must disconnect first).
+         */
+        delete: operations["delete_runner_api_v1_runners__runner_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/llm-endpoints": {
         parameters: {
             query?: never;
@@ -567,6 +587,26 @@ export interface paths {
         put?: never;
         /** Create Llm Endpoint */
         post: operations["create_llm_endpoint_api_v1_workspaces__workspace_id__llm_endpoints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/llm-endpoints/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Llm Endpoint Draft
+         * @description Probe an unsaved endpoint config (ephemeral API key or stored secret).
+         */
+        post: operations["test_llm_endpoint_draft_api_v1_workspaces__workspace_id__llm_endpoints_test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -589,6 +629,26 @@ export interface paths {
         head?: never;
         /** Update Llm Endpoint */
         patch: operations["update_llm_endpoint_api_v1_llm_endpoints__endpoint_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/llm-endpoints/{endpoint_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Llm Endpoint
+         * @description Probe a saved endpoint using its stored credential.
+         */
+        post: operations["test_llm_endpoint_api_v1_llm_endpoints__endpoint_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/notification-channels": {
@@ -1020,6 +1080,11 @@ export interface components {
             data: components["schemas"]["LlmEndpointOut"];
             meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
         };
+        /** Envelope[LlmEndpointProbeOut] */
+        Envelope_LlmEndpointProbeOut_: {
+            data: components["schemas"]["LlmEndpointProbeOut"];
+            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+        };
         /** Envelope[MemberOut] */
         Envelope_MemberOut_: {
             data: components["schemas"]["MemberOut"];
@@ -1093,6 +1158,14 @@ export interface components {
         /** Envelope[WorkspaceOut] */
         Envelope_WorkspaceOut_: {
             data: components["schemas"]["WorkspaceOut"];
+            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+        };
+        /** Envelope[dict[str, str]] */
+        Envelope_dict_str__str__: {
+            /** Data */
+            data: {
+                [key: string]: string;
+            };
             meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
         };
         /** Envelope[list[AuditLogOut]] */
@@ -1317,6 +1390,35 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** LlmEndpointProbeOut */
+        LlmEndpointProbeOut: {
+            /** Ok */
+            ok: boolean;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Status Code */
+            status_code?: number | null;
+            /**
+             * Message
+             * @default
+             */
+            message?: string;
+        };
+        /** LlmEndpointProbeRequest */
+        LlmEndpointProbeRequest: {
+            provider: components["schemas"]["LlmProvider"];
+            /** Base Url */
+            base_url: string;
+            /**
+             * Model Name
+             * @default
+             */
+            model_name?: string;
+            /** Secret Vault Id */
+            secret_vault_id?: string | null;
+            /** Api Key */
+            api_key?: string | null;
         };
         /** LlmEndpointUpdate */
         LlmEndpointUpdate: {
@@ -3503,6 +3605,37 @@ export interface operations {
             };
         };
     };
+    delete_runner_api_v1_runners__runner_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_dict_str__str__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_llm_endpoints_api_v1_workspaces__workspace_id__llm_endpoints_get: {
         parameters: {
             query?: never;
@@ -3556,6 +3689,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_LlmEndpointOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_llm_endpoint_draft_api_v1_workspaces__workspace_id__llm_endpoints_test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LlmEndpointProbeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_LlmEndpointProbeOut_"];
                 };
             };
             /** @description Validation Error */
@@ -3624,6 +3792,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_LlmEndpointOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_llm_endpoint_api_v1_llm_endpoints__endpoint_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_LlmEndpointProbeOut_"];
                 };
             };
             /** @description Validation Error */

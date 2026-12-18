@@ -1,0 +1,7 @@
+bin
+state
+.venv
+__pycache__
+*.pyc
+.git
+docs

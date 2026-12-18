@@ -9,6 +9,7 @@ interface LayoutState {
   setTheme: (theme: ThemeMode) => void
   toggleTheme: () => void
   toggleSidebar: () => void
+  setSidebarCollapsed: (collapsed: boolean) => void
 }
 
 export const LAYOUT_STORAGE_KEY = 'nemesisx.layout'
@@ -21,6 +22,7 @@ export const useLayoutStore = create<LayoutState>()(
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
     }),
     {
       name: LAYOUT_STORAGE_KEY,

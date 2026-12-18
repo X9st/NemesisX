@@ -145,6 +145,12 @@ class RunnerControlServicer(runner_pb2_grpc.RunnerControlServiceServicer):  # ty
                 )
                 raise AssertionError("unreachable")
 
+            effective_labels = {
+                str(k): str(v) for k, v in dict(row.preset_labels or {}).items()
+            }
+            effective_labels.update(labels)
+            labels = effective_labels
+
             runner_id = str(uuid7())
             try:
                 issued = self._pki.sign_runner_csr(str(request.csr_pem), runner_id)
@@ -436,6 +442,7 @@ async def start_control_plane_grpc(
     enrollment_port: int = 0,
     mtls_port: int = 0,
     events: EventBus | None = None,
+    advertise_host: str | None = None,
 ) -> GrpcEndpoints:
     """Start the enrollment listener and the mTLS listener.
 
@@ -448,7 +455,8 @@ async def start_control_plane_grpc(
     )
     if not bound_mtls:
         raise RuntimeError("failed to bind mTLS gRPC port")
-    mtls_address = f"{host}:{bound_mtls}"
+    advertised_host = (advertise_host or host).strip() or host
+    mtls_address = f"{advertised_host}:{bound_mtls}"
 
     servicer = RunnerControlServicer(
         session_factory=session_factory,

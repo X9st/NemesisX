@@ -3,6 +3,8 @@ import type {
   AuditLogOut,
   LlmEndpointCreate,
   LlmEndpointOut,
+  LlmEndpointProbeOut,
+  LlmEndpointProbeRequest,
   LlmEndpointUpdate,
   NotificationChannelCreate,
   NotificationChannelOut,
@@ -59,6 +61,20 @@ export function updateLlmEndpoint(
 
 export function deleteLlmEndpoint(endpointId: string): Promise<void> {
   return apiFetch<void>(`/llm-endpoints/${endpointId}`, { method: 'DELETE' })
+}
+
+export function testLlmEndpointDraft(
+  workspaceId: string,
+  body: LlmEndpointProbeRequest,
+): Promise<LlmEndpointProbeOut> {
+  return apiFetch<LlmEndpointProbeOut>(`/workspaces/${workspaceId}/llm-endpoints/test`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function testLlmEndpoint(endpointId: string): Promise<LlmEndpointProbeOut> {
+  return apiFetch<LlmEndpointProbeOut>(`/llm-endpoints/${endpointId}/test`, { method: 'POST' })
 }
 
 // --- Notification channels ------------------------------------------------

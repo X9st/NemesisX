@@ -52,7 +52,7 @@ describe('CommandPalette', () => {
     render(<CommandPalette />)
     openWithShortcut()
     const input = screen.getByLabelText('命令搜索')
-    fireEvent.change(input, { target: { value: '新建战役' } })
+    fireEvent.change(input, { target: { value: '新建渗透任务' } })
     const options = screen.getAllByRole('option')
     expect(options).toHaveLength(1)
     fireEvent.keyDown(input, { key: 'Enter' })

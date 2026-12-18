@@ -40,6 +40,16 @@ class EventBus(ABC):
     ) -> AsyncIterator[Event]:
         """Yield buffered + live events for an engagement in stream order."""
 
+    @abstractmethod
+    def subscribe_all(
+        self, last_event_id: str | None = None, *, replay: bool = False
+    ) -> AsyncIterator[Event]:
+        """Yield events across every engagement (process-wide subscribers).
+
+        ``replay=False`` starts at "now" (live only); ``replay=True`` replays
+        the retained buffer from the beginning (or after ``last_event_id``).
+        """
+
     async def close_quietly(self) -> None:
         """Close without masking shutdown errors."""
         try:
@@ -61,6 +71,7 @@ class InMemoryEventBus(EventBus):
         self._max_events = max(1, int(max_events))
         self._seq = 0
         self._buffers: dict[str, deque[Event]] = {}
+        self._all: deque[Event] = deque(maxlen=self._max_events)
         self._condition = asyncio.Condition()
 
     @property
@@ -100,6 +111,7 @@ class InMemoryEventBus(EventBus):
                 buffer = deque(maxlen=self._max_events)
                 self._buffers[target] = buffer
             buffer.append(event)
+            self._all.append(event)
             self._condition.notify_all()
         return event_id
 
@@ -135,6 +147,32 @@ class InMemoryEventBus(EventBus):
                         for event in self._buffers.get(target, ())
                         if int(event.id) > cursor
                     ]
+            for event in events:
+                cursor = max(cursor, int(event.id))
+                yield event
+
+
+    def _all_cursor(self, last_event_id: str | None, replay: bool) -> int:
+        if last_event_id:
+            parsed = self._parse_cursor(last_event_id)
+            if parsed > 0:
+                return parsed
+        return 0 if replay else self._seq
+
+    def subscribe_all(
+        self, last_event_id: str | None = None, *, replay: bool = False
+    ) -> AsyncIterator[Event]:
+        # Capture the cursor eagerly so events published between creating the
+        # iterator and the first iteration are not missed in live mode.
+        return self._iter_all(self._all_cursor(last_event_id, replay))
+
+    async def _iter_all(self, cursor: int) -> AsyncIterator[Event]:
+        while True:
+            async with self._condition:
+                events = [event for event in self._all if int(event.id) > cursor]
+                if not events:
+                    await self._condition.wait()
+                    events = [event for event in self._all if int(event.id) > cursor]
             for event in events:
                 cursor = max(cursor, int(event.id))
                 yield event

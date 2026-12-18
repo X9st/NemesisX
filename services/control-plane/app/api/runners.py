@@ -8,11 +8,19 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import or_, select
 
-from app.api.deps import get_client_ip, get_engine, require_permission
+from app.api.deps import (
+    CurrentUser,
+    DbSession,
+    get_client_ip,
+    get_engine,
+    require_permission,
+)
 from app.core.envelope import envelope
-from app.core.rbac import Permission
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.core.rbac import Permission, has_permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
+from app.domain.enums import RunnerStatus
 from app.domain.models.infra import RunnerNode
 from app.domain.schemas import (
     Envelope,
@@ -22,6 +30,7 @@ from app.domain.schemas import (
 )
 from app.domain.services.audit_service import record_audit
 from app.domain.services.runner_token_service import create_bootstrap_token
+from app.domain.services.workspace_service import resolve_workspace_role
 
 workspace_router = APIRouter(
     prefix="/workspaces/{workspace_id}/runners", tags=["runners"]
@@ -29,6 +38,7 @@ workspace_router = APIRouter(
 token_router = APIRouter(
     prefix="/workspaces/{workspace_id}/runner-tokens", tags=["runners"]
 )
+router = APIRouter(prefix="/runners", tags=["runners"])
 
 
 @workspace_router.get("", responses={200: {"model": Envelope[list[RunnerOut]]}})
@@ -111,3 +121,50 @@ async def create_runner_token(
     )
     result = RunnerTokenOut(token=plaintext, expires_at=row.expires_at)
     return envelope(result.model_dump(mode="json"), get_request_id(request))
+
+
+@router.delete("/{runner_id}", responses={200: {"model": Envelope[dict[str, str]]}})
+async def delete_runner(
+    runner_id: uuid.UUID,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    """Remove an offline scan node (online nodes must disconnect first)."""
+    node = await session.get(RunnerNode, runner_id)
+    if node is None:
+        raise NotFoundError("Runner not found")
+    if node.workspace_id is None:
+        if not current_user.is_system_admin:
+            raise NotFoundError("Runner not found")
+    else:
+        role = await resolve_workspace_role(session, current_user, node.workspace_id)
+        if role is None:
+            raise NotFoundError("Runner not found")
+        if not has_permission(role, Permission.ENGAGEMENT_CREATE_AND_RUN):
+            raise ForbiddenError(
+                f"Role {role.value} is not allowed to perform 'engagement:create_and_run'"
+            )
+    hub = get_engine(request).hub
+    online = bool(hub is not None and hub.is_online(str(node.id)))
+    if online or node.status is not RunnerStatus.OFFLINE:
+        raise ConflictError("Only offline scan nodes can be removed")
+    workspace_id = node.workspace_id
+    snapshot = {
+        "name": node.name,
+        "labels": dict(node.labels or {}),
+        "workspace_id": str(workspace_id) if workspace_id is not None else None,
+    }
+    await session.delete(node)
+    await session.flush()
+    await record_audit(
+        session,
+        workspace_id=workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="runner.removed",
+        resource_type="runner_node",
+        resource_id=str(runner_id),
+        after=snapshot,
+    )
+    return envelope({"id": str(runner_id), "deleted": True}, get_request_id(request))

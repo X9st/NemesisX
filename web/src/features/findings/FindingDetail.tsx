@@ -4,9 +4,10 @@ import { Bug, RotateCcw } from 'lucide-react'
 
 import { createRetest, listRetests, updateFindingStatus } from '@/api/findings'
 import type { FindingOut, RetestOut } from '@/api/types'
-import { Badge, type Tone } from '@/components/ui/Badge'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
+import { ShortId } from '@/components/ui/ShortId'
 import { SanitizedMarkdown } from '@/components/ui/SanitizedMarkdown'
 import { Spinner } from '@/components/ui/Spinner'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -15,24 +16,16 @@ import {
   allowedTransitions,
   findingStatusLabel,
   findingStatusTone,
+  retestExecutionLabel,
+  retestExecutionTone,
+  retestResultLabel,
+  retestResultTone,
+  SEVERITY_LABEL,
   severityTone,
 } from '@/lib/findingStatus'
 import type { FindingStatus } from '@/lib/enums'
-import { formatDateTime, formatRelativeTime, shortId } from '@/lib/format'
-
-const RETEST_RESULT_TONE: Record<string, Tone> = {
-  STILL_VULNERABLE: 'danger',
-  FIXED: 'ok',
-  INCONCLUSIVE: 'warn',
-  ERROR: 'danger',
-}
-
-const RETEST_RESULT_LABEL: Record<string, string> = {
-  STILL_VULNERABLE: '仍存在漏洞',
-  FIXED: '已修复',
-  INCONCLUSIVE: '结论不确定',
-  ERROR: '复测异常',
-}
+import { formatDateTime, formatRelativeTime } from '@/lib/format'
+import { blockReasonLabel, vulnClassLabel } from '@/lib/labels'
 
 function RetestResultCard({ retest }: { retest: RetestOut }) {
   return (
@@ -41,26 +34,26 @@ function RetestResultCard({ retest }: { retest: RetestOut }) {
       className="flex flex-col gap-1.5 rounded-md border border-line bg-canvas p-3 text-xs"
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge tone={RETEST_RESULT_TONE[retest.result] ?? 'neutral'} mono>
-          {retest.result}
-        </Badge>
-        <span className="text-ink-muted">{RETEST_RESULT_LABEL[retest.result] ?? retest.result}</span>
-        <Badge tone={retest.execution_mode === 'DETERMINISTIC_PLAYBOOK' ? 'ok' : 'warn'} mono>
-          {retest.execution_mode}
+        <Badge tone={retestResultTone(retest.result)}>{retestResultLabel(retest.result)}</Badge>
+        <Badge tone={retestExecutionTone(retest.execution_mode)}>
+          {retestExecutionLabel(retest.execution_mode)}
         </Badge>
         <span className="ml-auto font-mono text-[11px] text-ink-subtle">
-          token {retest.token_cost}
+          Token 消耗 {retest.token_cost}
         </span>
       </div>
       {retest.reason ? <p className="leading-relaxed text-ink-muted">{retest.reason}</p> : null}
       {retest.replay ? (
         <p className="font-mono text-[11px] text-ink-subtle">
-          重放：HTTP {retest.replay.status_code} · {retest.replay.method} {retest.replay.url}
-          {retest.replay.blocked ? ' · 已拦截' : ''}
+          重放结果：HTTP {retest.replay.status_code} · {retest.replay.method} {retest.replay.url}
+          {retest.replay.blocked
+            ? ` · 已被安全护栏拦截${retest.replay.block_reason ? `（${blockReasonLabel(retest.replay.block_reason)}）` : ''}`
+            : ''}
         </p>
       ) : null}
-      <p className="font-mono text-[10px] text-ink-subtle">
-        {formatDateTime(retest.created_at)} · {shortId(retest.id, 12)}
+      <p className="flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+        <span>{formatDateTime(retest.created_at)} · 复测 ID</span>
+        <ShortId id={retest.id} label="复测 ID" />
       </p>
     </div>
   )
@@ -99,7 +92,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
       await updateFindingStatus(finding.id, status)
       await refresh()
     } catch (err) {
-      setError(errorMessage(err, '状态流转失败'))
+      setError(errorMessage(err, '更新漏洞状态失败'))
     } finally {
       setTransitioning(null)
     }
@@ -113,7 +106,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
       setLatestRetest(result)
       await refresh()
     } catch (err) {
-      setError(errorMessage(err, '复测失败'))
+      setError(errorMessage(err, '漏洞复测失败'))
     } finally {
       setRetestMode(null)
     }
@@ -128,14 +121,14 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
       <div className="flex flex-col gap-4 p-4">
         <header>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={severityTone(finding.severity)} mono>
-              {finding.severity}
+            <Badge tone={severityTone(finding.severity)}>
+              {SEVERITY_LABEL[finding.severity]}
             </Badge>
             <Badge tone={findingStatusTone(finding.status)}>
               {findingStatusLabel(finding.status)}
             </Badge>
-            <Badge tone="neutral" mono>
-              {finding.vuln_class}
+            <Badge tone="neutral">
+              {vulnClassLabel(finding.vuln_class)}
             </Badge>
             {finding.cvss_score !== null ? (
               <Badge tone="neutral" mono>
@@ -144,9 +137,15 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
             ) : null}
           </div>
           <h2 className="mt-2 text-sm leading-snug font-semibold text-ink">{finding.title}</h2>
-          <p className="mt-1 font-mono text-[11px] text-ink-subtle">
-            资产 {shortId(finding.asset_id, 12)} · 战役 {shortId(finding.engagement_id, 12)} · 更新于{' '}
-            {formatRelativeTime(finding.updated_at)}
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-ink-subtle">
+            <span className="inline-flex items-center gap-1">
+              资产 <ShortId id={finding.asset_id} label="资产 ID" />
+            </span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1">
+              任务 <ShortId id={finding.engagement_id} label="任务 ID" />
+            </span>
+            <span>· 更新于 {formatRelativeTime(finding.updated_at)}</span>
           </p>
         </header>
 
@@ -173,9 +172,9 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
         </section>
 
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">状态流转</h3>
+          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle">处理状态</h3>
           {transitions.length === 0 ? (
-            <p className="mt-2 text-xs text-ink-subtle">当前状态没有可用的后续流转。</p>
+            <p className="mt-2 text-xs text-ink-subtle">当前状态下没有可执行的状态变更。</p>
           ) : (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {transitions.map((next) => (
@@ -184,7 +183,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
                   size="sm"
                   loading={transitioning === next}
                   disabled={!canTriage}
-                  title={canTriage ? undefined : '需要 finding:triage_status 权限'}
+                  title={canTriage ? undefined : '需要漏洞状态管理权限'}
                   onClick={() => void onTransition(next)}
                 >
                   标记为{findingStatusLabel(next)}
@@ -194,15 +193,15 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
           )}
           {!canTriage ? (
             <p className="mt-1.5 text-[11px] text-ink-subtle">
-              当前角色没有 <span className="font-mono">finding:triage_status</span> 权限，无法流转状态。
+              当前角色没有漏洞状态管理权限，无法更新处理状态。
             </p>
           ) : null}
         </section>
 
         <section>
-          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-ink-subtle">
             <RotateCcw className="size-3" aria-hidden="true" />
-            复测
+            漏洞复测
           </h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Button
@@ -210,26 +209,26 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
               variant="primary"
               loading={retestMode === 'deterministic'}
               disabled={!canRetest || retestMode !== null}
-              title={canRetest ? undefined : '需要 playbook:execute_retest 权限'}
+              title={canRetest ? undefined : '需要漏洞复测权限'}
               onClick={() => void onRetest('deterministic')}
             >
-              0-Token 剧本复测
+              PoC 脚本复测
             </Button>
             <Button
               size="sm"
               loading={retestMode === 'ai'}
               disabled={!canRetest || retestMode !== null}
-              title={canRetest ? undefined : '需要 playbook:execute_retest 权限'}
+              title={canRetest ? undefined : '需要漏洞复测权限'}
               onClick={() => void onRetest('ai')}
             >
-              AI 兜底复测
+              AI 自适应复测
             </Button>
             <Button
               size="sm"
               variant="ghost"
               loading={retestMode === 'auto'}
               disabled={!canRetest || retestMode !== null}
-              title={canRetest ? undefined : '需要 playbook:execute_retest 权限'}
+              title={canRetest ? undefined : '需要漏洞复测权限'}
               onClick={() => void onRetest('auto')}
             >
               自动选择
@@ -237,7 +236,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
           </div>
           {!canRetest ? (
             <p className="mt-1.5 text-[11px] text-ink-subtle">
-              当前角色没有 <span className="font-mono">playbook:execute_retest</span> 权限。
+              当前角色没有漏洞复测权限。
             </p>
           ) : null}
 
@@ -268,12 +267,12 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
               <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
                 {history.map((item) => (
                   <li key={item.id} className="flex items-center gap-2 px-3 py-2 text-[11px]">
-                    <Badge tone={RETEST_RESULT_TONE[item.result] ?? 'neutral'} mono>
-                      {item.result}
+                    <Badge tone={retestResultTone(item.result)}>
+                      {retestResultLabel(item.result)}
                     </Badge>
-                    <span className="font-mono text-ink-subtle">{item.execution_mode}</span>
+                    <span className="text-ink-subtle">{retestExecutionLabel(item.execution_mode)}</span>
                     <span className="ml-auto font-mono text-ink-subtle">
-                      {item.token_cost} tok · {formatRelativeTime(item.created_at)}
+                      {item.token_cost} Token · {formatRelativeTime(item.created_at)}
                     </span>
                   </li>
                 ))}

@@ -10,6 +10,7 @@ import {
   type NodeTone,
 } from '@/features/workbench/graph/buildGraph'
 import { formatTime } from '@/lib/format'
+import { branchLabel } from '@/lib/labels'
 
 const NODE_TYPE_TONE: Record<string, Tone> = {
   PLAN: 'neutral',
@@ -40,7 +41,7 @@ export function TimelineView({ checkpoints, selectedId, onSelect }: TimelineView
     return (
       <div className="flex h-full items-center justify-center p-6">
         <p className="rounded-md border border-dashed border-line-strong bg-panel px-4 py-3 text-xs text-ink-subtle">
-          暂无检查点。启动战役后，时间线会按时间顺序列出每一步推理。
+          暂无检查点。启动任务后，时间线会按时间顺序列出每一步推理。
         </p>
       </div>
     )
@@ -81,8 +82,8 @@ export function TimelineView({ checkpoints, selectedId, onSelect }: TimelineView
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {checkpoint.branch_name !== 'main' ? (
-                    <Badge tone="accent" mono>
-                      {checkpoint.branch_name}
+                    <Badge tone="accent">
+                      {branchLabel(checkpoint.branch_name)}
                     </Badge>
                   ) : null}
                   {kind === 'tool' && presentation.statusCode !== null ? (

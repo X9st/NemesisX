@@ -24,7 +24,11 @@ logger = logging.getLogger(__name__)
 
 async def serve() -> None:
     settings = get_settings()
-    pki = get_pki(settings.pki_dir, settings.runner_cert_ttl_days)
+    pki = get_pki(
+        settings.pki_dir,
+        settings.runner_cert_ttl_days,
+        tuple(settings.grpc_tls_extra_sans),
+    )
     hub = RunnerSessionHub()
     evidence_store = create_evidence_store(settings)
     enrollment_port = settings.grpc_port
@@ -37,6 +41,7 @@ async def serve() -> None:
         host=settings.grpc_host,
         enrollment_port=enrollment_port,
         mtls_port=mtls_port,
+        advertise_host=settings.grpc_advertise_host or None,
     )
     logger.info(
         "control plane gRPC ready: enrollment=%s mtls=%s",

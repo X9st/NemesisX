@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -11,6 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, DbSession, get_client_ip, require_permission
+from app.core.config import get_settings
+from app.core.crypto import VaultCryptoError, get_vault_cipher
 from app.core.envelope import envelope
 from app.core.errors import BadRequestError, ForbiddenError, NotFoundError
 from app.core.rbac import Permission, Role, has_permission
@@ -23,10 +26,13 @@ from app.domain.schemas import (
     Envelope,
     LlmEndpointCreate,
     LlmEndpointOut,
+    LlmEndpointProbeOut,
+    LlmEndpointProbeRequest,
     LlmEndpointUpdate,
 )
 from app.domain.services.audit_service import record_audit
 from app.domain.services.workspace_service import resolve_workspace_role
+from app.engine.llm_probe import probe_llm_connection
 
 workspace_router = APIRouter(
     prefix="/workspaces/{workspace_id}/llm-endpoints", tags=["llm-endpoints"]
@@ -56,6 +62,30 @@ async def _validate_secret(
         raise BadRequestError("secret_vault_id does not reference a secret in this workspace")
 
 
+async def _api_key_from_secret(
+    session: AsyncSession, secret_id: uuid.UUID | None
+) -> str | None:
+    if secret_id is None:
+        return None
+    row = await session.get(SecretVault, secret_id)
+    if row is None:
+        return None
+    try:
+        plaintext = get_vault_cipher(get_settings().vault_master_key).decrypt(
+            row.encrypted_payload
+        )
+        payload = json.loads(plaintext)
+    except (VaultCryptoError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    for key in ("api_key", "key", "token", "value", "password"):
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 @workspace_router.get("", responses={200: {"model": Envelope[list[LlmEndpointOut]]}})
 async def list_llm_endpoints(
     request: Request,
@@ -79,6 +109,33 @@ async def list_llm_endpoints(
     )
     items = [LlmEndpointOut.model_validate(row).model_dump(mode="json") for row in rows]
     return envelope(items, get_request_id(request))
+
+
+@workspace_router.post(
+    "/test", responses={200: {"model": Envelope[LlmEndpointProbeOut]}}
+)
+async def test_llm_endpoint_draft(
+    workspace_id: uuid.UUID,
+    payload: LlmEndpointProbeRequest,
+    request: Request,
+    ctx: WorkspaceContext = Depends(require_permission(Permission.WORKSPACE_UPDATE)),
+) -> dict[str, Any]:
+    """Probe an unsaved endpoint config (ephemeral API key or stored secret)."""
+    del workspace_id
+    base_url = _validate_base_url(payload.base_url)
+    api_key: str | None = None
+    if payload.api_key and payload.api_key.strip():
+        api_key = payload.api_key.strip()
+    elif payload.secret_vault_id is not None:
+        await _validate_secret(ctx.session, payload.secret_vault_id, ctx.workspace_id)
+        api_key = await _api_key_from_secret(ctx.session, payload.secret_vault_id)
+    result = await probe_llm_connection(
+        provider=payload.provider.value,
+        base_url=base_url,
+        model_name=payload.model_name.strip(),
+        api_key=api_key,
+    )
+    return envelope(result.to_dict(), get_request_id(request))
 
 
 @workspace_router.post(
@@ -222,3 +279,40 @@ async def delete_llm_endpoint(
     return envelope(
         {"id": str(endpoint.id), "deleted": True}, get_request_id(request)
     )
+
+
+@router.post(
+    "/{endpoint_id}/test", responses={200: {"model": Envelope[LlmEndpointProbeOut]}}
+)
+async def test_llm_endpoint(
+    endpoint_id: uuid.UUID,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    """Probe a saved endpoint using its stored credential."""
+    endpoint, _role = await _authorize_endpoint(
+        session, current_user, endpoint_id, Permission.WORKSPACE_UPDATE
+    )
+    api_key = await _api_key_from_secret(session, endpoint.secret_vault_id)
+    result = await probe_llm_connection(
+        provider=endpoint.provider.value,
+        base_url=endpoint.base_url,
+        model_name=endpoint.model_name,
+        api_key=api_key,
+    )
+    await record_audit(
+        session,
+        workspace_id=endpoint.workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="llm_endpoint.tested",
+        resource_type="llm_endpoint",
+        resource_id=str(endpoint.id),
+        after={
+            "ok": result.ok,
+            "latency_ms": result.latency_ms,
+            "status_code": result.status_code,
+        },
+    )
+    return envelope(result.to_dict(), get_request_id(request))

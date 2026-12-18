@@ -109,9 +109,10 @@ async def restore_archive_endpoint(
     workspace = await ctx.session.get(Workspace, ctx.workspace_id)
     if workspace is None:
         raise NotFoundError("Workspace not found")
+    store = create_evidence_store(get_engine(request).settings)
     try:
         restored = await restore_engagement_archive(
-            ctx.session, workspace=workspace, content=content
+            ctx.session, workspace=workspace, content=content, evidence_store=store
         )
     except ArchiveError as exc:
         raise BadRequestError(f"invalid archive: {exc}") from exc

@@ -67,6 +67,9 @@ export type FindingStatus = (typeof FINDING_STATUSES)[number]
 export const RETEST_RESULTS = ['STILL_VULNERABLE', 'FIXED', 'INCONCLUSIVE', 'ERROR'] as const
 export type RetestResult = (typeof RETEST_RESULTS)[number]
 
+export const PLAYBOOK_FORMATS = ['NEMESIS_YAML', 'PYTHON_ASSERT', 'PLAYWRIGHT_SCRIPT'] as const
+export type PlaybookFormat = (typeof PLAYBOOK_FORMATS)[number]
+
 export const RETEST_EXECUTION_MODES = [
   'DETERMINISTIC_PLAYBOOK',
   'AI_ADAPTIVE_FALLBACK',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import Editor from '@monaco-editor/react'
+import { MonacoEditor } from '@/components/MonacoEditor'
 import { Send } from 'lucide-react'
 
 import { replayRequest } from '@/api/engagements'
@@ -8,8 +8,10 @@ import { Badge, type Tone } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { JsonBlock } from '@/components/ui/JsonBlock'
 import { Notice } from '@/components/ui/Notice'
+import { ShortId } from '@/components/ui/ShortId'
 import { errorMessage } from '@/lib/errors'
-import { formatDuration, shortId } from '@/lib/format'
+import { formatDuration } from '@/lib/format'
+import { blockReasonLabel } from '@/lib/labels'
 import { useLayoutStore } from '@/stores/layoutStore'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,7 +63,7 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
   const onSend = async (): Promise<void> => {
     setError(null)
     if (!canReplay) {
-      setError('需要 engagement:create_and_run 权限才能重放请求')
+      setError('需要任务执行权限才能重放请求')
       return
     }
     let parsed: unknown
@@ -117,10 +119,17 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
-            请求重放（经由 SafetyGateway）
+            请求重放（经由安全护栏）
           </h3>
-          <p className="mt-0.5 truncate font-mono text-[10px] text-ink-subtle">
-            {checkpoint ? `上下文检查点 ${shortId(checkpoint.id, 12)}` : '未选择检查点（自由构造请求）'}
+          <p className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+            {checkpoint ? (
+              <>
+                <span>上下文检查点</span>
+                <ShortId id={checkpoint.id} label="节点 ID" />
+              </>
+            ) : (
+              <span>未选择检查点（可自由构造请求）</span>
+            )}
           </p>
         </div>
         <Button
@@ -128,7 +137,7 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
           size="sm"
           loading={pending}
           disabled={!canReplay}
-          title={canReplay ? undefined : '需要 engagement:create_and_run 权限'}
+          title={canReplay ? undefined : '需要任务执行权限'}
           icon={<Send className="size-3" aria-hidden="true" />}
           onClick={() => void onSend()}
         >
@@ -137,7 +146,7 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
       </div>
 
       <div className="overflow-hidden rounded-md border border-line">
-        <Editor
+        <MonacoEditor
           height="200px"
           language="json"
           theme={editorTheme}
@@ -171,14 +180,16 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
               {formatDuration(result.duration_ms ?? 0)}
             </span>
             {result.blocked ? (
-              <Badge tone="danger">已拦截{result.block_reason ? ` · ${result.block_reason}` : ''}</Badge>
+              <Badge tone="danger" title={result.block_reason}>
+                已被安全护栏拦截{result.block_reason ? ` · ${blockReasonLabel(result.block_reason)}` : ''}
+              </Badge>
             ) : (
               <Badge tone="ok">已放行</Badge>
             )}
           </div>
           {result.evidence_sha256 ? (
             <p className="font-mono text-[10px] break-all text-ink-subtle">
-              evidence sha256: {result.evidence_sha256}
+              证据校验值（SHA-256）：{result.evidence_sha256}
             </p>
           ) : null}
           <div>

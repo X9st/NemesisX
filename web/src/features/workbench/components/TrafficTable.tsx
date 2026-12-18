@@ -3,27 +3,13 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Field'
+import { ShortId } from '@/components/ui/ShortId'
 import { cn } from '@/components/ui/cn'
-import { formatBytes, formatDuration, formatTime, shortId } from '@/lib/format'
+import { formatBytes, formatDuration, formatTime } from '@/lib/format'
+import { blockReasonLabel } from '@/lib/labels'
 import type { TrafficEntry } from '@/stores/eventStore'
 
 const ROW_HEIGHT = 28
-
-const GRID_COLUMNS =
-  'grid-cols-[76px_52px_minmax(0,1fr)_56px_72px_72px_minmax(0,140px)]'
-
-function statusClass(statusCode: number): string {
-  if (statusCode >= 500) {
-    return 'text-danger'
-  }
-  if (statusCode >= 400) {
-    return 'text-warn'
-  }
-  if (statusCode >= 200 && statusCode < 300) {
-    return 'text-ok'
-  }
-  return 'text-ink-subtle'
-}
 
 interface TrafficTableProps {
   rows: readonly TrafficEntry[]
@@ -40,7 +26,7 @@ export function TrafficTable({ rows }: TrafficTableProps) {
       return rows
     }
     return rows.filter((row) =>
-      `${row.method} ${row.url} ${row.status_code} ${row.block_reason ?? ''}`
+      `${row.method} ${row.url} ${row.status_code} ${row.block_reason ?? ''} ${blockReasonLabel(row.block_reason)}`
         .toLowerCase()
         .includes(needle),
     )
@@ -89,25 +75,20 @@ export function TrafficTable({ rows }: TrafficTableProps) {
         </label>
       </div>
 
-      <div
-        className={cn(
-          'grid shrink-0 gap-2 border-b border-line bg-panel-raised px-3 py-1 font-mono text-[10px] text-ink-subtle',
-          GRID_COLUMNS,
-        )}
-      >
-        <span>时间</span>
-        <span>方法</span>
-        <span>URL</span>
-        <span className="text-right">状态</span>
-        <span className="text-right">延迟</span>
-        <span className="text-right">大小</span>
-        <span>拦截原因</span>
+      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-panel-raised px-3 py-1 font-mono text-[10px] text-ink-subtle">
+        <span className="w-[72px] shrink-0">时间</span>
+        <span className="w-[44px] shrink-0">方法</span>
+        <span className="min-w-0 flex-1">URL</span>
+        <span className="w-[44px] shrink-0 text-right">状态</span>
+        <span className="w-[64px] shrink-0 text-right">延迟</span>
+        <span className="w-[64px] shrink-0 text-right">大小</span>
+        <span className="w-[150px] shrink-0">拦截原因</span>
       </div>
 
       <div ref={parentRef} className="min-h-0 flex-1 overflow-auto">
         {filtered.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-ink-subtle">
-            {rows.length === 0 ? '暂无实时流量，等待 SafetyGateway 遥测…' : '没有匹配的流量记录'}
+            {rows.length === 0 ? '暂无实时流量，等待安全护栏上报遥测…' : '没有匹配的流量记录'}
           </p>
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -129,26 +110,44 @@ export function TrafficTable({ rows }: TrafficTableProps) {
                     transform: `translateY(${item.start}px)`,
                   }}
                   className={cn(
-                    'grid items-center gap-2 border-b border-line/60 px-3 font-mono text-[11px]',
-                    GRID_COLUMNS,
+                    'flex items-center gap-2 border-b border-line/60 px-3 font-mono text-[11px]',
                     row.block_reason ? 'bg-warn/10 text-warn' : 'text-ink-muted',
                   )}
                 >
-                  <span className="text-ink-subtle">{formatTime(row.timestamp)}</span>
-                  <span className="text-ink">{row.method}</span>
-                  <span className="truncate" title={row.url}>
+                  <span className="w-[72px] shrink-0 truncate text-ink-subtle">
+                    {formatTime(row.timestamp)}
+                  </span>
+                  <span className="w-[44px] shrink-0 text-ink">{row.method}</span>
+                  <span className="min-w-0 flex-1 truncate" title={row.url}>
                     {row.url}
                   </span>
-                  <span className={cn('text-right', statusClass(row.status_code))}>
+                  <span
+                    className={cn(
+                      'w-[44px] shrink-0 text-right',
+                      row.status_code >= 500
+                        ? 'text-danger'
+                        : row.status_code >= 400
+                          ? 'text-warn'
+                          : row.status_code >= 200 && row.status_code < 300
+                            ? 'text-ok'
+                            : 'text-ink-subtle',
+                    )}
+                  >
                     {row.status_code || '—'}
                   </span>
-                  <span className="text-right">{formatDuration(row.latency_ms)}</span>
-                  <span className="text-right">{formatBytes(row.response_bytes)}</span>
-                  <span className="truncate">
+                  <span className="w-[64px] shrink-0 text-right">
+                    {formatDuration(row.latency_ms)}
+                  </span>
+                  <span className="w-[64px] shrink-0 text-right">
+                    {formatBytes(row.response_bytes)}
+                  </span>
+                  <span className="w-[150px] shrink-0 truncate">
                     {row.block_reason ? (
-                      <Badge tone="warn">{row.block_reason}</Badge>
+                      <Badge tone="warn" title={row.block_reason}>
+                        {blockReasonLabel(row.block_reason)}
+                      </Badge>
                     ) : row.evidence_sha256 ? (
-                      <span className="text-ink-subtle">{shortId(row.evidence_sha256, 12)}</span>
+                      <ShortId id={row.evidence_sha256} label="证据校验值" />
                     ) : (
                       '—'
                     )}

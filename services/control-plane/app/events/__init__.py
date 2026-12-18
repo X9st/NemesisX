@@ -11,6 +11,7 @@ from app.events.nats_bus import NatsEventBus
 from app.events.types import (
     EVENT_CHECKPOINT_CREATED,
     EVENT_ENGAGEMENT_STATUS,
+    EVENT_FINDING_CONFIRMED,
     EVENT_FINDING_DISCOVERED,
     EVENT_GATEWAY_ALERT,
     EVENT_TOOL_OUTPUT_CHUNK,
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "EVENT_CHECKPOINT_CREATED",
     "EVENT_ENGAGEMENT_STATUS",
+    "EVENT_FINDING_CONFIRMED",
     "EVENT_FINDING_DISCOVERED",
     "EVENT_GATEWAY_ALERT",
     "EVENT_TOOL_OUTPUT_CHUNK",

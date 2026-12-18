@@ -6,9 +6,13 @@ import { forkCheckpoint } from '@/api/engagements'
 import type { CheckpointOut, ForkRequest, ForkResponse } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Textarea } from '@/components/ui/Field'
-import { Modal } from '@/components/ui/Modal'
+import { SlideDrawer } from '@/components/ui/SlideDrawer'
+import { ShortId } from '@/components/ui/ShortId'
 import { Notice } from '@/components/ui/Notice'
+import { engagementStatusLabel } from '@/components/ui/StatusPill'
 import { errorMessage } from '@/lib/errors'
+import { nodeTypeLabel } from '@/features/workbench/graph/buildGraph'
+import { branchLabel } from '@/lib/labels'
 import { shortId } from '@/lib/format'
 import { toast } from '@/stores/toastStore'
 
@@ -96,12 +100,12 @@ export function ForkModal({
     try {
       const response = await forkCheckpoint(engagementId, checkpoint.id, body)
       await queryClient.invalidateQueries({ queryKey: ['checkpoints', engagementId] })
-      toast.success(`已从检查点 ${shortId(checkpoint.id)} 创建分支 ${response.branch_name}`)
+      toast.success(`已从节点 ${shortId(checkpoint.id)} 新建探索路径 ${response.branch_name}`)
       reset()
       onForked?.(response)
       onClose()
     } catch (err) {
-      setError(errorMessage(err, 'Fork 分支失败'))
+      setError(errorMessage(err, '新建分支失败'))
     } finally {
       setPending(false)
     }
@@ -110,9 +114,10 @@ export function ForkModal({
   const isRunning = status === 'RUNNING'
 
   return (
-    <Modal
+    <SlideDrawer
       open={open}
-      title="从检查点 Fork 新分支"
+      title="从此步新建分支"
+      description="从当前节点分出一条独立探索路径，可附加新的探索指令与请求头；不会影响原有路径。"
       onClose={close}
       footer={
         <>
@@ -131,17 +136,18 @@ export function ForkModal({
     >
       <form id="fork-branch-form" onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
         <div className="rounded-md border border-line bg-panel-raised px-3 py-2 font-mono text-[11px] text-ink-muted">
-          父检查点：{checkpoint ? shortId(checkpoint.id, 12) : '—'} · 类型{' '}
-          {checkpoint?.node_type ?? '—'} · 分支 {checkpoint?.branch_name ?? '—'}
+          父节点：{checkpoint ? <ShortId id={checkpoint.id} label="节点 ID" /> : '—'} · 类型{' '}
+          {checkpoint ? nodeTypeLabel(checkpoint.node_type) : '—'} · 当前路径{' '}
+          {checkpoint ? branchLabel(checkpoint.branch_name) : '—'}
         </div>
 
         {!isRunning ? (
           <Notice tone="info">
-            当前战役状态为 {status}。分支会在战役进入 RUNNING 状态后被调度执行。
+            当前任务状态为「{engagementStatusLabel(status)}」。新分支会在任务进入「运行中」后开始执行。
           </Notice>
         ) : null}
 
-        <Field label="新分支名称" htmlFor="fork-branch-name" hint="留空则由控制面自动生成">
+        <Field label="探索路径名称" htmlFor="fork-branch-name" hint="留空则由系统自动生成">
           <Input
             id="fork-branch-name"
             value={branchName}
@@ -151,22 +157,22 @@ export function ForkModal({
         </Field>
 
         <Field
-          label="覆盖指令（instruction_override）"
+          label="补充探索指令"
           htmlFor="fork-instruction"
-          hint="注入给 AI 的额外专家提示，例如：尝试用大小写绕过 WAF"
+          hint="可选：附加给 AI 的额外提示，例如「尝试用大小写绕过 WAF」"
         >
           <Textarea
             id="fork-instruction"
             rows={3}
             value={instruction}
             onChange={(event) => setInstruction(event.target.value)}
-            placeholder="描述你希望新分支尝试的不同策略…"
+            placeholder="描述你希望这条探索路径尝试的不同策略…"
           />
         </Field>
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">临时注入请求头（injected_headers）</span>
+            <span className="text-xs font-medium text-ink-muted">临时注入请求头</span>
             <Button size="sm" variant="ghost" icon={<Plus className="size-3" aria-hidden="true" />} onClick={addRow}>
               添加
             </Button>
@@ -201,12 +207,12 @@ export function ForkModal({
             ))}
           </div>
           <p className="text-[11px] text-ink-subtle">
-            注入的请求头仅作用于该分支后续的工具调用，并会记录在检查点中。
+            注入的请求头仅作用于该探索路径后续的工具调用，并会记录在检查点中。
           </p>
         </div>
 
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>
-    </Modal>
+    </SlideDrawer>
   )
 }

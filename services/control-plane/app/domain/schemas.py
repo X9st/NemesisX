@@ -448,6 +448,22 @@ class LlmEndpointUpdate(BaseModel):
     weight: int | None = Field(default=None, ge=0, le=1000)
 
 
+class LlmEndpointProbeRequest(BaseModel):
+    provider: LlmProvider
+    base_url: str = Field(min_length=1, max_length=512)
+    model_name: str = Field(default="", max_length=160)
+    secret_vault_id: uuid.UUID | None = None
+    # Ephemeral key for "test before save"; never persisted or logged.
+    api_key: str | None = Field(default=None, max_length=4096)
+
+
+class LlmEndpointProbeOut(BaseModel):
+    ok: bool
+    latency_ms: int
+    status_code: int | None = None
+    message: str = ""
+
+
 class NotificationRule(BaseModel):
     event_types: list[str] = Field(default_factory=list, max_length=20)
     min_severity: Severity | None = None

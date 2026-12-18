@@ -22,9 +22,11 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader, SectionHeader } from '@/components/ui/SectionHeader'
 import { CenteredSpinner } from '@/components/ui/Spinner'
+import { ShortId } from '@/components/ui/ShortId'
 import { StatusPill } from '@/components/ui/StatusPill'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
+import { operationModeLabel, operationModeTone } from '@/lib/labels'
 import { formatRelativeTime, summarizeTokens } from '@/lib/format'
 
 interface MetricCardProps {
@@ -76,11 +78,10 @@ export function DashboardPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-6">
+      <div className="flex w-full flex-col gap-6 px-6 py-6 lg:px-8">
         <PageHeader
-          eyebrow="Overview"
           title="总览"
-          description="安全态势、活跃战役与执行面健康状态一览。"
+          description="安全态势、进行中的渗透任务与扫描节点状态一览。"
           actions={
             <>
               <Link
@@ -89,11 +90,11 @@ export function DashboardPage() {
                 className={buttonClass('primary')}
               >
                 <Plus className="size-3.5" aria-hidden="true" />
-                新建战役
+                新建渗透任务
               </Link>
               <Link to="/assets" className={buttonClass('secondary')}>
                 <Search className="size-3.5" aria-hidden="true" />
-                资产检索
+                高级筛选
               </Link>
             </>
           }
@@ -127,7 +128,7 @@ export function DashboardPage() {
             >
               <div className="bg-panel">
                 <MetricCard
-                  label="评估战役"
+                  label="渗透任务"
                   value={`${overview.engagements.running}/${overview.engagements.total}`}
                   hint={`运行中 / 总数 · 草稿 ${overview.engagements.draft}`}
                   icon={Swords}
@@ -137,7 +138,7 @@ export function DashboardPage() {
                 <MetricCard
                   label="已确认漏洞"
                   value={String(overview.findings.confirmed)}
-                  hint={`共 ${overview.findings.total} 条 · 待研判 ${overview.findings.triaging}`}
+                  hint={`共 ${overview.findings.total} 条 · 待确认 ${overview.findings.triaging}`}
                   icon={Bug}
                   tone={overview.findings.confirmed > 0 ? 'danger' : 'default'}
                 />
@@ -152,7 +153,7 @@ export function DashboardPage() {
               </div>
               <div className="bg-panel">
                 <MetricCard
-                  label="确定性剧本"
+                  label="复测脚本"
                   value={`${overview.playbooks.verified}/${overview.playbooks.total}`}
                   hint="已验证 / 总数"
                   icon={BookOpen}
@@ -161,7 +162,7 @@ export function DashboardPage() {
               </div>
               <div className="bg-panel">
                 <MetricCard
-                  label="执行节点"
+                  label="扫描节点"
                   value={`${overview.runners.online}/${overview.runners.total}`}
                   hint="在线 / 总数"
                   icon={Cpu}
@@ -173,8 +174,8 @@ export function DashboardPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <section className="lg:col-span-2" aria-labelledby="recent-engagements">
                 <SectionHeader
-                  title="最近的战役"
-                  description="点击进入安全 IDE 工作台继续探索"
+                  title="最近的渗透任务"
+                  description="点击进入安全工作台继续探索"
                   actions={
                     <Link
                       to="/engagements"
@@ -188,46 +189,50 @@ export function DashboardPage() {
                   {(overview.recent_engagements ?? []).length === 0 ? (
                     <EmptyState
                       icon={<Swords className="size-4" aria-hidden="true" />}
-                      title="还没有评估战役"
-                      description="创建第一个战役，配置运行模式与 Runner 选择器后即可开始。"
+                      title="还没有渗透任务"
+                      description="创建第一个渗透任务，选择验证模式与目标扫描节点后即可开始。"
                       action={
                         <Link
                           to="/engagements"
                           search={{ new: '1' }}
                           className={buttonClass('primary', 'sm')}
                         >
-                          新建战役
+                          新建渗透任务
                         </Link>
                       }
                     />
                   ) : (
                     <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
                       {(overview.recent_engagements ?? []).map((engagement) => (
-                        <li key={engagement.id}>
-                          <Link
-                            to="/engagements/$eid"
-                            params={{ eid: engagement.id }}
-                            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors duration-150 hover:bg-panel-raised"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-ink">
+                        <li
+                          key={engagement.id}
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors duration-150 hover:bg-panel-raised"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <Link
+                              to="/engagements/$eid"
+                              params={{ eid: engagement.id }}
+                              className="block min-w-0"
+                            >
+                              <span className="block truncate text-sm font-medium text-ink hover:text-accent">
                                 {engagement.name}
                               </span>
-                              <span className="mt-0.5 block font-mono text-[11px] text-ink-subtle">
-                                {engagement.id}
-                              </span>
-                            </span>
-                            <Badge tone={engagement.operation_mode === 'ACTIVE_VERIFY' ? 'warn' : 'neutral'}>
-                              {engagement.operation_mode === 'ACTIVE_VERIFY' ? '主动验证' : '只读'}
-                            </Badge>
-                            <StatusPill status={engagement.status} />
-                            <span className="w-24 text-right font-mono text-[11px] text-ink-subtle">
-                              {summarizeTokens(engagement.token_usage)} tok
-                            </span>
-                            <span className="w-20 text-right text-[11px] text-ink-subtle">
-                              {formatRelativeTime(engagement.updated_at)}
-                            </span>
-                          </Link>
+                            </Link>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-ink-subtle">
+                              <ShortId id={engagement.id} label="任务 ID" />
+                              <span>· 创建于 {formatRelativeTime(engagement.created_at)}</span>
+                            </div>
+                          </div>
+                          <Badge tone={operationModeTone(engagement.operation_mode)}>
+                            {operationModeLabel(engagement.operation_mode)}
+                          </Badge>
+                          <StatusPill status={engagement.status} />
+                          <span className="w-24 text-right font-mono text-[11px] text-ink-subtle">
+                            {summarizeTokens(engagement.token_usage)} tok
+                          </span>
+                          <span className="w-20 text-right text-[11px] text-ink-subtle">
+                            {formatRelativeTime(engagement.updated_at)}
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -247,7 +252,7 @@ export function DashboardPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-ink">Workbench</p>
+                      <p className="text-xs font-medium text-ink">工作台前端</p>
                       <p className="font-mono text-[11px] text-ink-subtle">/healthz</p>
                     </div>
                     <span className="text-[11px] text-ink-muted">
@@ -260,7 +265,7 @@ export function DashboardPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-ink">Control Plane</p>
+                      <p className="text-xs font-medium text-ink">控制面服务</p>
                       <p className="font-mono text-[11px] text-ink-subtle">/api/v1</p>
                     </div>
                     <span className="text-[11px] text-ink-muted">
@@ -281,21 +286,21 @@ export function DashboardPage() {
                       className="flex items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-2 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
                     >
                       <Plus className="size-3.5 text-ink-subtle" aria-hidden="true" />
-                      新建评估战役
+                      新建渗透任务
                     </Link>
                     <Link
                       to="/engagements"
                       className="flex items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-2 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
                     >
                       <Swords className="size-3.5 text-ink-subtle" aria-hidden="true" />
-                      进入安全 IDE 工作台
+                      进入安全工作台
                     </Link>
                     <Link
                       to="/assets"
                       className="flex items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-2 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
                     >
                       <Search className="size-3.5 text-ink-subtle" aria-hidden="true" />
-                      资产 DSL 检索
+                      高级筛选
                     </Link>
                   </div>
                 </div>

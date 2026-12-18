@@ -50,13 +50,13 @@ describe('FindingDetail', () => {
     renderDetail(makeFinding({ status: 'TRIAGING' }))
     expect(screen.getByRole('button', { name: '标记为已确认' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '标记为误报' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '标记为风险接受' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '标记为已忽略' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '标记为已修复' })).not.toBeInTheDocument()
   })
 
   it('FIXED 状态只允许重新打开', () => {
     renderDetail(makeFinding({ status: 'FIXED' }))
-    expect(screen.getByRole('button', { name: '标记为重新打开' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '标记为已复现' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '标记为已确认' })).not.toBeInTheDocument()
   })
 
@@ -79,24 +79,24 @@ describe('FindingDetail', () => {
     await waitFor(() => expect(onUpdated).toHaveBeenCalled())
   })
 
-  it('0-Token 剧本复测调用接口并展示结果卡片', async () => {
+  it('PoC 脚本复测调用接口并展示结果卡片', async () => {
     api.createRetest.mockResolvedValue(fixedRetest)
     renderDetail(makeFinding({ status: 'CONFIRMED' }))
 
-    fireEvent.click(screen.getByRole('button', { name: '0-Token 剧本复测' }))
+    fireEvent.click(screen.getByRole('button', { name: 'PoC 脚本复测' }))
 
     await waitFor(() =>
       expect(api.createRetest).toHaveBeenCalledWith('finding-1', { mode: 'deterministic' }),
     )
 
     const card = await screen.findByTestId('retest-result')
-    expect(card).toHaveTextContent('FIXED')
-    expect(card).toHaveTextContent('DETERMINISTIC_PLAYBOOK')
+    expect(card).toHaveTextContent('已修复')
+    expect(card).toHaveTextContent('PoC 验证脚本')
     expect(card).toHaveTextContent('断言通过')
-    expect(card).toHaveTextContent('token 0')
+    expect(card).toHaveTextContent('Token 消耗 0')
   })
 
-  it('AI 兜底复测使用 ai 模式', async () => {
+  it('AI 自适应复测使用 ai 模式', async () => {
     api.createRetest.mockResolvedValue({
       ...fixedRetest,
       execution_mode: 'AI_ADAPTIVE_FALLBACK',
@@ -105,19 +105,19 @@ describe('FindingDetail', () => {
     })
     renderDetail(makeFinding({ status: 'CONFIRMED' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'AI 兜底复测' }))
+    fireEvent.click(screen.getByRole('button', { name: 'AI 自适应复测' }))
     await waitFor(() =>
       expect(api.createRetest).toHaveBeenCalledWith('finding-1', { mode: 'ai' }),
     )
     const card = await screen.findByTestId('retest-result')
-    expect(card).toHaveTextContent('INCONCLUSIVE')
-    expect(card).toHaveTextContent('AI_ADAPTIVE_FALLBACK')
+    expect(card).toHaveTextContent('需人工复核')
+    expect(card).toHaveTextContent('AI 自适应复测')
   })
 
   it('SECURITY_AUDITOR 无法流转或复测', () => {
     setAuthRole('SECURITY_AUDITOR')
     renderDetail(makeFinding({ status: 'TRIAGING' }))
     expect(screen.getByRole('button', { name: '标记为已确认' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '0-Token 剧本复测' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'PoC 脚本复测' })).toBeDisabled()
   })
 })

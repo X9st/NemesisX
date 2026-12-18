@@ -5,7 +5,7 @@ import { Allotment } from 'allotment'
 import 'allotment/dist/style.css'
 import { ArrowLeft } from 'lucide-react'
 
-import { getEngagement, listCheckpoints } from '@/api/engagements'
+import { controlEngagement, getEngagement, listCheckpoints } from '@/api/engagements'
 import type { CheckpointOut } from '@/api/types'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
@@ -21,22 +21,25 @@ import {
   type WorkbenchViewMode,
 } from '@/features/workbench/components/WorkbenchHeader'
 import { useEventStream } from '@/features/workbench/hooks/useEventStream'
+import { usePermissions } from '@/hooks/usePermissions'
 import { errorMessage, isForbidden, isNotFound } from '@/lib/errors'
+import { branchLabel } from '@/lib/labels'
 import { useEventStore } from '@/stores/eventStore'
+import { toast } from '@/stores/toastStore'
 
 function WorkbenchError({ error }: { error: unknown }) {
   const forbidden = isForbidden(error)
   const notFound = isNotFound(error)
   return (
     <div className="flex h-full items-center justify-center p-6">
-      <div className="w-full max-w-lg">
+      <div className="w-full px-6">
         <EmptyState
-          title={notFound ? '战役不存在' : forbidden ? '无权访问该战役' : '战役加载失败'}
+          title={notFound ? '任务不存在' : forbidden ? '无权访问该任务' : '任务加载失败'}
           description={
             notFound
-              ? '该战役可能已被删除，或不属于当前工作空间。'
+              ? '该任务可能已被删除，或不属于当前工作空间。'
               : forbidden
-                ? '当前工作空间角色没有 workspace:read 权限。'
+                ? '当前工作空间角色没有查看权限。'
                 : errorMessage(error, '请确认控制面服务是否已启动')
           }
           action={
@@ -45,7 +48,7 @@ function WorkbenchError({ error }: { error: unknown }) {
               className="inline-flex items-center gap-1.5 text-xs text-accent hover:underline"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
-              返回战役列表
+              返回任务列表
             </Link>
           }
         />
@@ -81,6 +84,8 @@ export function WorkbenchPage() {
   const [viewMode, setViewMode] = useState<WorkbenchViewMode>('graph')
   const [branchFilter, setBranchFilter] = useState('all')
   const [forkTarget, setForkTarget] = useState<CheckpointOut | null>(null)
+  const [starting, setStarting] = useState(false)
+  const { can } = usePermissions()
 
   const checkpoints = useMemo<CheckpointOut[]>(() => {
     const merged = new Map<string, CheckpointOut>()
@@ -131,7 +136,7 @@ export function WorkbenchPage() {
   if (engagementQuery.isPending) {
     return (
       <div className="flex h-full items-center justify-center">
-        <CenteredSpinner label="正在加载战役工作台…" />
+        <CenteredSpinner label="正在加载任务工作台…" />
       </div>
     )
   }
@@ -143,6 +148,23 @@ export function WorkbenchPage() {
   const status = statusEvent?.status ?? engagement.status
   const terminalReason = statusEvent?.terminal_reason ?? engagement.terminal_reason
   const branch = statusEvent?.branch ?? null
+  const canRun = can('engagement:create_and_run')
+  const canQuickStart = canRun && ['DRAFT', 'PAUSED', 'QUEUED'].includes(status)
+
+  const onQuickStart = async (): Promise<void> => {
+    setStarting(true)
+    try {
+      const action = status === 'PAUSED' ? 'resume' : 'start'
+      await controlEngagement(engagement.id, action)
+      await queryClient.invalidateQueries({ queryKey: ['engagement', engagementId] })
+      await queryClient.invalidateQueries({ queryKey: ['checkpoints', engagementId] })
+      toast.success(action === 'resume' ? '任务已继续执行' : '任务已启动')
+    } catch (err) {
+      toast.error(errorMessage(err, '启动任务失败'))
+    } finally {
+      setStarting(false)
+    }
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-canvas">
@@ -166,7 +188,7 @@ export function WorkbenchPage() {
       {branch && branch !== 'main' ? (
         <div className="border-b border-line px-3 py-1">
           <Notice tone="info" className="py-1">
-            当前实时事件来自分支 <span className="font-mono">{branch}</span>
+            当前实时事件来自探索路径 <span className="font-mono">{branchLabel(branch)}</span>
           </Notice>
         </div>
       ) : null}
@@ -181,6 +203,10 @@ export function WorkbenchPage() {
                     checkpoints={visibleCheckpoints}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
+                    canStart={canQuickStart}
+                    starting={starting}
+                    startLabel={status === 'PAUSED' ? '继续任务' : '立即启动任务'}
+                    onStart={() => void onQuickStart()}
                   />
                 ) : (
                   <TimelineView

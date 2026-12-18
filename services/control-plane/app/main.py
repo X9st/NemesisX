@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -31,6 +32,7 @@ from app.api.playbooks import router as playbooks_router
 from app.api.playbooks import workspace_router as workspace_playbooks_router
 from app.api.replay import router as replay_router
 from app.api.retests import router as retests_router
+from app.api.runners import router as runners_router
 from app.api.runners import token_router as runner_tokens_router
 from app.api.runners import workspace_router as workspace_runners_router
 from app.api.secrets import router as secrets_router
@@ -39,10 +41,14 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.middleware import RequestIDMiddleware
 from app.core.pki import get_pki
+from app.domain.services.runner_token_service import ensure_auto_bootstrap_token
 from app.engine.runtime import EngineRuntime, build_engine_runtime
 from app.events import connect_event_bus
 from app.infra.evidence_store import create_evidence_store
 from app.infra.runner_grpc import GrpcEndpoints, start_control_plane_grpc
+from app.notify import NotificationBridge, NotificationDispatcher
+
+logger = logging.getLogger(__name__)
 
 API_V1_PREFIX = "/api/v1"
 
@@ -56,9 +62,35 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     engine.events = bus
     application.state.event_bus = bus
 
+    if settings.runner_auto_bootstrap_token.strip():
+        try:
+            await ensure_auto_bootstrap_token(
+                engine.session_factory(), settings.runner_auto_bootstrap_token
+            )
+            logger.info("runner auto-bootstrap token is active")
+        except Exception as exc:  # pragma: no cover - startup resilience
+            logger.warning("failed to provision runner auto-bootstrap token: %s", exc)
+
+    bridge: NotificationBridge | None = None
+    if settings.notification_auto_dispatch:
+        bridge = NotificationBridge(
+            bus,
+            engine.session_factory(),
+            dispatcher=NotificationDispatcher(
+                timeout=settings.notification_timeout_seconds
+            ),
+            timeout=settings.notification_timeout_seconds,
+        )
+        await bridge.start()
+        application.state.notification_bridge = bridge
+
     grpc_endpoints: GrpcEndpoints | None = None
     if settings.grpc_embed_enabled and engine.hub is not None:
-        pki = get_pki(settings.pki_dir, settings.runner_cert_ttl_days)
+        pki = get_pki(
+            settings.pki_dir,
+            settings.runner_cert_ttl_days,
+            tuple(settings.grpc_tls_extra_sans),
+        )
         store = create_evidence_store(settings)
         if settings.grpc_mtls_port:
             mtls_port = settings.grpc_mtls_port
@@ -73,11 +105,15 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             enrollment_port=settings.grpc_port,
             mtls_port=mtls_port,
             events=bus,
+            advertise_host=settings.grpc_advertise_host or None,
         )
         application.state.grpc_endpoints = grpc_endpoints
     try:
         yield
     finally:
+        if bridge is not None:
+            await bridge.stop()
+            application.state.notification_bridge = None
         if grpc_endpoints is not None:
             await grpc_endpoints.stop(grace=0.5)
             application.state.grpc_endpoints = None
@@ -129,6 +165,7 @@ def create_app(
         playbooks_router,
         workspace_runners_router,
         runner_tokens_router,
+        runners_router,
         workspace_llm_endpoints_router,
         llm_endpoints_router,
         workspace_notifications_router,

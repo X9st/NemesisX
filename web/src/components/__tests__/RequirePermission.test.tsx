@@ -12,21 +12,21 @@ describe('RequirePermission', () => {
   it('缺少权限时渲染 fallback', () => {
     render(
       <RequirePermission permission="engagement:fork_branch" fallback={<span>无权限操作</span>}>
-        <span>Fork 按钮</span>
+        <span>新建分支按钮</span>
       </RequirePermission>,
     )
     expect(screen.getByText('无权限操作')).toBeInTheDocument()
-    expect(screen.queryByText('Fork 按钮')).not.toBeInTheDocument()
+    expect(screen.queryByText('新建分支按钮')).not.toBeInTheDocument()
   })
 
   it('有权限时渲染子节点', () => {
     setAuthRole('WORKSPACE_OWNER')
     render(
       <RequirePermission permission="engagement:fork_branch" fallback={<span>无权限操作</span>}>
-        <span>Fork 按钮</span>
+        <span>新建分支按钮</span>
       </RequirePermission>,
     )
-    expect(screen.getByText('Fork 按钮')).toBeInTheDocument()
+    expect(screen.getByText('新建分支按钮')).toBeInTheDocument()
     expect(screen.queryByText('无权限操作')).not.toBeInTheDocument()
   })
 
@@ -44,9 +44,9 @@ describe('RequirePermission', () => {
     setAuthRole(null, { systemAdmin: true })
     render(
       <RequirePermission permission="vault:manage_secrets">
-        <span>密钥库</span>
+        <span>凭证管理</span>
       </RequirePermission>,
     )
-    expect(screen.getByText('密钥库')).toBeInTheDocument()
+    expect(screen.getByText('凭证管理')).toBeInTheDocument()
   })
 })

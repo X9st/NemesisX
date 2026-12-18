@@ -42,7 +42,7 @@ export function SourceCodeTab({ checkpoint, sourceCodeRef }: SourceCodeTabProps)
       <div className="p-3">
         <EmptyState
           title="没有关联源码"
-          description="灰盒战役中，Tree-sitter 提取的路由、鉴权与高危 Sink 假设会显示在这里。可在创建战役时提供 source_code_ref。"
+          description="灰盒任务中，由 Tree-sitter 提取的路由、鉴权与高危 Sink 线索会显示在这里。可在创建任务时提供源码引用（source_code_ref）。"
         />
       </div>
     )
@@ -68,7 +68,7 @@ export function SourceCodeTab({ checkpoint, sourceCodeRef }: SourceCodeTabProps)
       {hypothesis ? (
         <section>
           <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
-            SAST 假设
+            源码风险线索
           </h3>
           <div className="mt-2 rounded-md border border-line bg-canvas p-3">
             <SanitizedMarkdown markdown={hypothesis} emptyText="—" />
@@ -90,7 +90,7 @@ export function SourceCodeTab({ checkpoint, sourceCodeRef }: SourceCodeTabProps)
       {sourceCodeRef ? (
         <section>
           <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
-            source_code_ref
+            源码引用
           </h3>
           <div className="mt-2">
             <JsonBlock value={sourceCodeRef} maxHeightClass="max-h-40" copyable />

@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from app.notify.bridge import (
+    AUTO_NOTIFY_EVENT_TYPES,
+    NotificationBridge,
+    NotificationMessage,
+    build_notification,
+)
 from app.notify.providers import DeliveryResult, NotificationDispatcher
 from app.notify.redaction import redact_mapping, redact_text
 from app.notify.ssrf import (
@@ -12,7 +18,11 @@ from app.notify.ssrf import (
 )
 
 __all__ = [
+    "AUTO_NOTIFY_EVENT_TYPES",
     "DeliveryResult",
+    "NotificationBridge",
+    "NotificationMessage",
+    "build_notification",
     "NotificationDispatcher",
     "SSRFError",
     "is_forbidden_ip",

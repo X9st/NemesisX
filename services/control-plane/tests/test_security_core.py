@@ -95,14 +95,14 @@ def test_jwt_roundtrip() -> None:
     token, expires_in = create_access_token(user_id, "alice@example.com")
     payload = decode_access_token(token)
 
-    assert expires_in == 3600
+    assert expires_in == 86400
     assert payload.user_id == user_id
     assert payload.email == "alice@example.com"
     assert payload.token_id
 
 
 def test_jwt_rejects_expired_token() -> None:
-    past = datetime.now(UTC) - timedelta(hours=3)
+    past = datetime.now(UTC) - timedelta(hours=25)
     token, _ = create_access_token(uuid7(), "old@example.com", now=past)
     with pytest.raises(TokenError, match="expired"):
         decode_access_token(token)

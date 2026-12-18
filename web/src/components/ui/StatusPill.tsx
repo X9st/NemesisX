@@ -18,10 +18,10 @@ const STATUS_LABEL: Record<EngagementStatus, string> = {
   QUEUED: '排队中',
   RUNNING: '运行中',
   PAUSED: '已暂停',
-  DEGRADED: '降级',
+  DEGRADED: '目标异常已降速',
   COMPLETED: '已完成',
-  FAILED: '失败',
-  CANCELLED: '已取消',
+  FAILED: '执行失败',
+  CANCELLED: '已终止',
   ARCHIVED: '已归档',
 }
 

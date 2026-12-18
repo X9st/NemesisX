@@ -28,6 +28,7 @@ from app.domain.services.audit_service import record_audit
 from app.domain.services.finding_service import transition_finding_status
 from app.domain.services.workspace_service import resolve_workspace_role
 from app.engine.memory import MemoryService
+from app.events import EVENT_FINDING_CONFIRMED
 from app.playbook.compiler import compile_and_verify_playbook
 
 router = APIRouter(prefix="/findings", tags=["findings"])
@@ -117,6 +118,27 @@ async def update_finding_status(
         )
 
     await session.refresh(finding)
+    if payload.status is FindingStatus.CONFIRMED:
+        await engine.events.publish(
+            finding.engagement_id,
+            EVENT_FINDING_CONFIRMED,
+            {
+                "finding_id": str(finding.id),
+                "title": finding.title,
+                "vuln_class": finding.vuln_class,
+                "severity": finding.severity.value,
+                "status": finding.status.value,
+                "engagement_id": str(finding.engagement_id),
+                "asset_id": str(finding.asset_id),
+                "checkpoint_node_id": (
+                    str(finding.checkpoint_node_id)
+                    if finding.checkpoint_node_id is not None
+                    else None
+                ),
+                "confirmed_by_user_id": str(current_user.id),
+            },
+            workspace_id=finding.workspace_id,
+        )
     await record_audit(
         session,
         workspace_id=finding.workspace_id,

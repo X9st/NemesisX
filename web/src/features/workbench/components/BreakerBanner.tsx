@@ -2,6 +2,7 @@ import { CircleExclamationPoint, X } from 'lucide-react'
 
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/components/ui/cn'
+import { gatewayAlertLabel } from '@/lib/labels'
 import { useEventStore } from '@/stores/eventStore'
 
 interface BreakerBannerProps {
@@ -38,16 +39,16 @@ export function BreakerBanner({ status, terminalReason }: BreakerBannerProps) {
       >
         <CircleExclamationPoint className="size-3.5 shrink-0" aria-hidden="true" />
         {stalled ? (
-          <span className="font-medium">战役因防死循环刹车暂停（STALLED）</span>
+          <span className="font-medium">检测到重复动作，任务已自动暂停（防死循环保护）</span>
         ) : null}
         {latest ? (
           <>
-            <Badge tone={danger ? 'danger' : 'warn'} mono>
-              {latest.alert_type}
+            <Badge tone={danger ? 'danger' : 'warn'}>
+              {gatewayAlertLabel(latest.alert_type)}
             </Badge>
             <span className="font-mono text-[11px]">{latest.host || '—'}</span>
             <span className="min-w-0 flex-1 truncate" title={latest.detail}>
-              {latest.detail || '网关触发熔断/告警'}
+              {latest.detail || '安全护栏触发熔断或告警'}
             </span>
             {latest.metric_value !== null ? (
               <span className="font-mono text-[11px] opacity-80">
@@ -67,7 +68,7 @@ export function BreakerBanner({ status, terminalReason }: BreakerBannerProps) {
       </div>
       {alerts.length > 1 ? (
         <p className="mt-1 px-1 text-[11px] text-ink-subtle">
-          另有 {alerts.length - 1} 条网关告警待确认
+          另有 {alerts.length - 1} 条安全护栏告警待确认
         </p>
       ) : null}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -9,6 +9,8 @@ import {
   Cpu,
   LayoutDashboard,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Sun,
   Swords,
@@ -19,6 +21,7 @@ import { listWorkspaces } from '@/api/workspaces'
 import { CommandPalette } from '@/components/CommandPalette'
 import { UserMenu } from '@/components/UserMenu'
 import { WorkspaceSwitcher } from '@/components/WorkspaceSwitcher'
+import { cn } from '@/components/ui/cn'
 import { Toaster } from '@/components/ui/Toaster'
 import { useAuthStore } from '@/stores/authStore'
 import { useLayoutStore } from '@/stores/layoutStore'
@@ -32,14 +35,29 @@ interface NavItem {
   icon: LucideIcon
 }
 
-const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', label: '总览', icon: LayoutDashboard },
-  { to: '/engagements', label: '战役', icon: Swords },
-  { to: '/assets', label: '资产', icon: Boxes },
-  { to: '/findings', label: '漏洞', icon: Bug },
-  { to: '/playbooks', label: '剧本', icon: BookOpen },
-  { to: '/runners', label: '节点', icon: Cpu },
-  { to: '/settings', label: '设置', icon: Settings },
+interface NavGroup {
+  title: string
+  items: readonly NavItem[]
+}
+
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    title: '核心功能',
+    items: [
+      { to: '/', label: '总览', icon: LayoutDashboard },
+      { to: '/engagements', label: '渗透任务', icon: Swords },
+      { to: '/assets', label: '资产库', icon: Boxes },
+      { to: '/findings', label: '漏洞中心', icon: Bug },
+      { to: '/playbooks', label: '脚本库', icon: BookOpen },
+    ],
+  },
+  {
+    title: '系统管理',
+    items: [
+      { to: '/runners', label: '扫描节点', icon: Cpu },
+      { to: '/settings', label: '系统设置', icon: Settings },
+    ],
+  },
 ]
 
 function isNavActive(pathname: string, to: NavPath): boolean {
@@ -56,6 +74,9 @@ interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const theme = useLayoutStore((state) => state.theme)
   const toggleTheme = useLayoutStore((state) => state.toggleTheme)
+  const sidebarCollapsed = useLayoutStore((state) => state.sidebarCollapsed)
+  const toggleSidebar = useLayoutStore((state) => state.toggleSidebar)
+  const setSidebarCollapsed = useLayoutStore((state) => state.setSidebarCollapsed)
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const token = useAuthStore((state) => state.token)
   const setWorkspaces = useAuthStore((state) => state.setWorkspaces)
@@ -80,62 +101,142 @@ export function AppShell({ children }: AppShellProps) {
     root.style.colorScheme = theme
   }, [theme])
 
+  // Entering the penetration workbench (/engagements/:eid) collapses the
+  // sidebar by default to give the topology canvas maximum room; leaving
+  // restores the user's previous preference unless they toggled manually.
+  const isWorkbench = pathname.startsWith('/engagements/')
+  const wasWorkbenchRef = useRef(false)
+  const preWorkbenchCollapsedRef = useRef<boolean | null>(null)
+  const manualToggleRef = useRef(false)
+
+  useEffect(() => {
+    if (isWorkbench && !wasWorkbenchRef.current) {
+      manualToggleRef.current = false
+      preWorkbenchCollapsedRef.current = useLayoutStore.getState().sidebarCollapsed
+      if (!useLayoutStore.getState().sidebarCollapsed) {
+        setSidebarCollapsed(true)
+      }
+    } else if (!isWorkbench && wasWorkbenchRef.current) {
+      if (!manualToggleRef.current && preWorkbenchCollapsedRef.current === false) {
+        setSidebarCollapsed(false)
+      }
+      preWorkbenchCollapsedRef.current = null
+      manualToggleRef.current = false
+    }
+    wasWorkbenchRef.current = isWorkbench
+  }, [isWorkbench, setSidebarCollapsed])
+
+  const onToggleSidebar = (): void => {
+    manualToggleRef.current = true
+    toggleSidebar()
+  }
+
   const themeLabel = theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'
+  const toggleLabel = sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-canvas text-ink">
       <aside
         aria-label="主导航"
-        className="flex w-14 shrink-0 flex-col items-center border-r border-line bg-panel py-2"
+        data-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        className={cn(
+          'flex shrink-0 flex-col border-r border-line bg-panel py-2 transition-[width] duration-200 ease-out',
+          sidebarCollapsed ? 'w-14 items-center px-2' : 'w-52 px-2.5',
+        )}
       >
         <Link
           to="/"
           aria-label="NemesisX 总览"
-          className="mb-3 flex size-9 items-center justify-center rounded-lg border border-accent/40 bg-accent-soft font-mono text-sm font-bold text-accent"
+          title={sidebarCollapsed ? 'NemesisX 总览' : undefined}
+          className={cn(
+            'mb-4 flex w-full items-center gap-2.5 rounded-lg',
+            sidebarCollapsed ? 'justify-center' : 'px-1.5',
+          )}
         >
-          N
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-accent/40 bg-accent-soft font-mono text-sm font-bold text-accent">
+            N
+          </span>
+          {!sidebarCollapsed ? (
+            <span className="min-w-0">
+              <span className="block font-mono text-xs font-bold tracking-[0.18em] text-ink">
+                NEMESISX
+              </span>
+              <span className="mt-0.5 block text-[10px] text-ink-subtle">安全渗透工作台</span>
+            </span>
+          ) : null}
         </Link>
-        <nav aria-label="模块导航" className="flex flex-col items-center gap-1">
-          {NAV_ITEMS.map((item) => {
-            const active = isNavActive(pathname, item.to)
-            const Icon = item.icon
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                aria-label={item.label}
-                title={item.label}
-                aria-current={active ? 'page' : undefined}
-                className={[
-                  'relative flex size-10 items-center justify-center rounded-lg transition-colors duration-150',
-                  active
-                    ? 'bg-accent-soft text-accent'
-                    : 'text-ink-muted hover:bg-panel-raised hover:text-ink',
-                ].join(' ')}
-              >
-                {active ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-2 bottom-2 -left-2 w-0.5 rounded-full bg-accent"
-                  />
-                ) : null}
-                <Icon className="size-5" aria-hidden="true" />
-              </Link>
-            )
-          })}
+
+        <nav aria-label="模块导航" className="flex w-full flex-1 flex-col gap-4 overflow-y-auto">
+          {NAV_GROUPS.map((group, groupIndex) => (
+            <div key={group.title} className="flex w-full flex-col gap-1">
+              {sidebarCollapsed ? (
+                groupIndex > 0 ? (
+                  <div className="mx-auto my-1 h-px w-6 bg-line" aria-hidden="true" />
+                ) : null
+              ) : (
+                <p className="mb-1 px-2.5 text-[10px] font-medium tracking-[0.14em] text-ink-subtle">
+                  {group.title}
+                </p>
+              )}
+              {group.items.map((item) => {
+                const active = isNavActive(pathname, item.to)
+                const Icon = item.icon
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    aria-label={item.label}
+                    title={sidebarCollapsed ? item.label : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'relative flex h-9 items-center rounded-lg text-xs transition-colors duration-150',
+                      sidebarCollapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5',
+                      active
+                        ? 'bg-accent-soft font-medium text-accent'
+                        : 'text-ink-muted hover:bg-panel-raised hover:text-ink',
+                    )}
+                  >
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 bottom-2 -left-2 w-0.5 rounded-full bg-accent"
+                      />
+                    ) : null}
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                  </Link>
+                )
+              })}
+            </div>
+          ))}
         </nav>
+
+        <div className={cn('mt-3 w-full border-t border-line pt-2', sidebarCollapsed ? 'flex justify-center' : '')}>
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label={toggleLabel}
+            aria-expanded={!sidebarCollapsed}
+            title={toggleLabel}
+            className={cn(
+              'flex h-9 items-center rounded-lg text-xs text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink',
+              sidebarCollapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5',
+            )}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <>
+                <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">收起侧边栏</span>
+              </>
+            )}
+          </button>
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
-          <Link
-            to="/"
-            className="font-mono text-xs font-bold tracking-[0.18em] text-ink"
-            aria-label="NEMESISX 首页"
-          >
-            NEMESISX
-          </Link>
-          <span className="h-4 w-px bg-line" aria-hidden="true" />
           <WorkspaceSwitcher />
 
           <div className="flex min-w-0 flex-1 justify-center">

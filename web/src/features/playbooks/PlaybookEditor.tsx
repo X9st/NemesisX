@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import Editor from '@monaco-editor/react'
+import { MonacoEditor } from '@/components/MonacoEditor'
 import { Save } from 'lucide-react'
 
 import { updatePlaybook } from '@/api/playbooks'
@@ -7,8 +7,11 @@ import type { PlaybookOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Notice } from '@/components/ui/Notice'
+import { ShortId } from '@/components/ui/ShortId'
 import { errorMessage } from '@/lib/errors'
-import { formatDateTime, shortId } from '@/lib/format'
+import { retestResultLabel } from '@/lib/findingStatus'
+import { formatDateTime } from '@/lib/format'
+import { playbookFormatLabel } from '@/lib/labels'
 import { useLayoutStore } from '@/stores/layoutStore'
 import { toast } from '@/stores/toastStore'
 
@@ -43,10 +46,10 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
     try {
       const updated = await updatePlaybook(playbook.id, { script_content: value })
       onSaved(updated)
-      toast.success(`剧本已保存为 v${updated.version}`)
-      setNotice(`已保存为 v${updated.version}，验证状态已重置，请重新执行复测以恢复验证。`)
+      toast.success(`PoC 验证脚本已保存为 v${updated.version}`)
+      setNotice(`已保存为 v${updated.version}，验证状态已重置；重新执行一次复测即可恢复「已验证」标记。`)
     } catch (err) {
-      setError(errorMessage(err, '保存剧本失败'))
+      setError(errorMessage(err, '保存验证脚本失败'))
     } finally {
       setPending(false)
     }
@@ -56,11 +59,14 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <div className="min-w-0">
-          <p className="truncate text-xs font-medium text-ink">
-            剧本 {shortId(playbook.id, 12)}
+          <p className="flex items-center gap-1.5 truncate text-xs font-medium text-ink">
+            PoC 验证脚本
+            <ShortId id={playbook.id} label="脚本 ID" />
           </p>
-          <p className="mt-0.5 font-mono text-[10px] text-ink-subtle">
-            finding {shortId(playbook.finding_id, 12)} · {playbook.format}
+          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-ink-subtle">
+            关联漏洞
+            <ShortId id={playbook.finding_id} label="漏洞 ID" />
+            <span>· {playbookFormatLabel(playbook.format)}</span>
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
@@ -77,10 +83,10 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
             disabled={!canEdit || !dirty}
             title={
               !canEdit
-                ? '需要 playbook:execute_retest 权限'
+                ? '需要复测脚本编辑权限'
                 : !dirty
-                  ? '内容未修改'
-                  : '保存并递增版本号'
+                  ? '内容尚未修改'
+                  : '保存并更新脚本版本'
             }
             icon={<Save className="size-3" aria-hidden="true" />}
             onClick={() => void onSave()}
@@ -91,7 +97,7 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        <Editor
+        <MonacoEditor
           height="100%"
           language="yaml"
           theme={theme === 'dark' ? 'vs-dark' : 'light'}
@@ -124,12 +130,14 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
         ) : null}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-4">
           <div>
-            <dt className="text-ink-subtle">格式</dt>
-            <dd className="font-mono text-ink-muted">{playbook.format}</dd>
+            <dt className="text-ink-subtle">脚本格式</dt>
+            <dd className="text-ink-muted">{playbookFormatLabel(playbook.format)}</dd>
           </div>
           <div>
-            <dt className="text-ink-subtle">上次运行</dt>
-            <dd className="font-mono text-ink-muted">{playbook.last_run_status ?? '—'}</dd>
+            <dt className="text-ink-subtle">上次复测结果</dt>
+            <dd className="text-ink-muted">
+              {playbook.last_run_status ? retestResultLabel(playbook.last_run_status) : '—'}
+            </dd>
           </div>
           <div>
             <dt className="text-ink-subtle">创建时间</dt>

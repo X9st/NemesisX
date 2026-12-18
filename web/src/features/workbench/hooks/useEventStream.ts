@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { severityLabel } from '@/lib/findingStatus'
 import { runEventStream } from '@/lib/eventStream'
 import { useAuthStore } from '@/stores/authStore'
 import { useEventStore, type ConnectionState } from '@/stores/eventStore'
@@ -35,7 +36,7 @@ export function useEventStream(engagementId: string | undefined): ConnectionStat
       onEvent: (event) => {
         useEventStore.getState().applyEvent(event)
         if (event.type === 'finding.discovered') {
-          toast.error(`发现漏洞：${event.data.title}（${event.data.severity}）`)
+          toast.error(`发现漏洞：${event.data.title}（${severityLabel(event.data.severity)}）`)
         }
       },
     })

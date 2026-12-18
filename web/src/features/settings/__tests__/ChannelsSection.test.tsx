@@ -53,6 +53,7 @@ describe('ChannelsSection', () => {
   it('创建渠道提交正确的 payload', async () => {
     renderSection()
     await screen.findByText('飞书-安全告警')
+    fireEvent.click(screen.getByRole('button', { name: '新建通知渠道' }))
 
     fireEvent.change(screen.getByLabelText('渠道名称'), { target: { value: '飞书-新渠道' } })
     fireEvent.change(screen.getByLabelText('渠道类型'), { target: { value: 'FEISHU' } })
@@ -73,6 +74,7 @@ describe('ChannelsSection', () => {
   it('Webhook URL 非法时阻止提交并提示', async () => {
     renderSection()
     await screen.findByText('飞书-安全告警')
+    fireEvent.click(screen.getByRole('button', { name: '新建通知渠道' }))
 
     fireEvent.change(screen.getByLabelText('渠道名称'), { target: { value: '坏渠道' } })
     fireEvent.change(screen.getByLabelText('Webhook URL'), {
@@ -96,13 +98,14 @@ describe('ChannelsSection', () => {
 
     const result = await screen.findByTestId('channel-test-result')
     expect(within(result).getByText('测试成功')).toBeInTheDocument()
-    expect(result).toHaveTextContent('FEISHU')
+    expect(result).toHaveTextContent('飞书')
     expect(result).toHaveTextContent('HTTP 200')
   })
 
   it('邮件渠道渲染 SMTP 字段', async () => {
     renderSection()
     await screen.findByText('飞书-安全告警')
+    fireEvent.click(screen.getByRole('button', { name: '新建通知渠道' }))
     fireEvent.change(screen.getByLabelText('渠道类型'), { target: { value: 'EMAIL' } })
     expect(screen.getByLabelText('SMTP 主机')).toBeInTheDocument()
     expect(screen.getByLabelText(/发件人/)).toBeInTheDocument()

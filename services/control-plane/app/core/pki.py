@@ -9,6 +9,7 @@ to leave the node.
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -33,10 +34,18 @@ class IssuedCert:
 class ControlPlanePKI:
     """Manages the control plane root CA and issues runner certificates."""
 
-    def __init__(self, pki_dir: str, runner_cert_ttl_days: int = 30) -> None:
+    def __init__(
+        self,
+        pki_dir: str,
+        runner_cert_ttl_days: int = 30,
+        extra_sans: Sequence[str] = ("control-plane",),
+    ) -> None:
         self._dir = Path(pki_dir)
         self._dir.mkdir(parents=True, exist_ok=True)
         self._ttl = timedelta(days=runner_cert_ttl_days)
+        self._extra_sans = tuple(
+            str(item).strip() for item in extra_sans if str(item).strip()
+        )
         self._ca_cert: x509.Certificate
         self._ca_key: ec.EllipticCurvePrivateKey
         self._ca_cert_pem: bytes
@@ -119,16 +128,69 @@ class ControlPlanePKI:
         self._ca_cert_pem = cert_pem
 
     # -- gRPC server certificate -----------------------------------------
+    def _desired_sans(self) -> list[x509.GeneralName]:
+        entries: list[x509.GeneralName] = []
+        seen: set[tuple[str, str]] = set()
+
+        def add_dns(name: str) -> None:
+            key = ("dns", name.lower())
+            if name and key not in seen:
+                seen.add(key)
+                entries.append(x509.DNSName(name))
+
+        def add_ip(raw: str) -> bool:
+            try:
+                address = ipaddress.ip_address(raw)
+            except ValueError:
+                return False
+            key = ("ip", str(address))
+            if key not in seen:
+                seen.add(key)
+                entries.append(x509.IPAddress(address))
+            return True
+
+        add_dns("localhost")
+        add_dns("nemesisx-control-plane")
+        for item in self._extra_sans:
+            if not add_ip(item):
+                add_dns(item)
+        add_ip("127.0.0.1")
+        add_ip("::1")
+        return entries
+
+    @staticmethod
+    def _cert_has_sans(cert: x509.Certificate, desired: list[x509.GeneralName]) -> bool:
+        try:
+            extension = cert.extensions.get_extension_for_class(
+                x509.SubjectAlternativeName
+            )
+        except x509.ExtensionNotFound:
+            return False
+        san = extension.value
+        present_dns = {name.lower() for name in san.get_values_for_type(x509.DNSName)}
+        present_ips = {str(ip) for ip in san.get_values_for_type(x509.IPAddress)}
+        for entry in desired:
+            if isinstance(entry, x509.DNSName):
+                if str(entry.value).lower() not in present_dns:
+                    return False
+            elif isinstance(entry, x509.IPAddress):
+                if str(entry.value) not in present_ips:
+                    return False
+        return True
+
     def _load_or_create_server_cert(self) -> None:
         cert_path = self._dir / "grpc-server.crt"
         key_path = self._dir / "grpc-server.key"
         now = datetime.now(UTC)
+        desired_sans = self._desired_sans()
         if cert_path.exists() and key_path.exists():
             cert_pem = cert_path.read_bytes()
             key_pem = key_path.read_bytes()
             try:
                 cert = x509.load_pem_x509_certificate(cert_pem)
-                if cert.not_valid_after_utc > now + timedelta(days=1):
+                if cert.not_valid_after_utc > now + timedelta(days=1) and self._cert_has_sans(
+                    cert, desired_sans
+                ):
                     self._server_cert_pem = cert_pem
                     self._server_key_pem = key_pem
                     return
@@ -142,14 +204,7 @@ class ControlPlanePKI:
                 x509.NameAttribute(NameOID.COMMON_NAME, "nemesisx-control-plane"),
             ]
         )
-        san = x509.SubjectAlternativeName(
-            [
-                x509.DNSName("localhost"),
-                x509.DNSName("nemesisx-control-plane"),
-                x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
-                x509.IPAddress(ipaddress.ip_address("::1")),
-            ]
-        )
+        san = x509.SubjectAlternativeName(desired_sans)
         cert = (
             x509.CertificateBuilder()
             .subject_name(name)
@@ -267,7 +322,11 @@ class ControlPlanePKI:
         )
 
 
-@lru_cache(maxsize=4)
-def get_pki(pki_dir: str, runner_cert_ttl_days: int = 30) -> ControlPlanePKI:
-    """Return a cached PKI instance for the given directory."""
-    return ControlPlanePKI(pki_dir, runner_cert_ttl_days)
+@lru_cache(maxsize=8)
+def get_pki(
+    pki_dir: str,
+    runner_cert_ttl_days: int = 30,
+    extra_sans: tuple[str, ...] = ("control-plane",),
+) -> ControlPlanePKI:
+    """Return a cached PKI instance for the given directory and SAN set."""
+    return ControlPlanePKI(pki_dir, runner_cert_ttl_days, extra_sans)

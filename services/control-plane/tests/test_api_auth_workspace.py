@@ -86,7 +86,7 @@ async def test_login_success_and_failure(client: AsyncClient) -> None:
     data = ok.json()["data"]
     assert data["token_type"] == "bearer"
     assert data["access_token"]
-    assert data["expires_in"] == 3600
+    assert data["expires_in"] == 86400
     assert data["user"]["last_login_at"] is not None
 
     wrong = await client.post(

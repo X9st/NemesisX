@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/Button'
+import { shortId } from '@/lib/format'
 import { cn } from '@/components/ui/cn'
 import type { TerminalEntry } from '@/stores/eventStore'
 
@@ -31,7 +32,7 @@ export function SandboxTerminal({ chunks, onClear }: SandboxTerminalProps) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5">
         <span className="font-mono text-[11px] text-ink-subtle">
-          tool.output.chunk · {chunks.length} 行
+          沙箱输出 · {chunks.length} 行
         </span>
         <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
           <input
@@ -51,7 +52,7 @@ export function SandboxTerminal({ chunks, onClear }: SandboxTerminalProps) {
         className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[11px] leading-relaxed"
       >
         {visible.length === 0 ? (
-          <p className="text-ink-subtle">暂无沙箱输出。工具执行时 stdout / stderr 会实时流式显示在这里。</p>
+          <p className="text-ink-subtle">暂无沙箱输出。工具执行时的标准输出与错误输出会实时显示在这里。</p>
         ) : (
           visible.map((chunk) => (
             <div
@@ -61,7 +62,9 @@ export function SandboxTerminal({ chunks, onClear }: SandboxTerminalProps) {
                 chunk.stream === 'stderr' ? 'text-danger' : 'text-ink-muted',
               )}
             >
-              <span className="shrink-0 text-ink-subtle">[{chunk.task_id}]</span>
+              <span className="shrink-0 text-ink-subtle" title={chunk.task_id}>
+                [{shortId(chunk.task_id, 8)}]
+              </span>
               <span>{chunk.text}</span>
             </div>
           ))

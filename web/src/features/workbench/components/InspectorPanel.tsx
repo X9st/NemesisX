@@ -4,13 +4,13 @@ import { GitFork, MessageSquare, Network, Terminal } from 'lucide-react'
 import type { CheckpointOut, EngagementOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { ShortId } from '@/components/ui/ShortId'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { SourceCodeTab } from '@/features/workbench/components/SourceCodeTab'
 import { ThoughtChainTab } from '@/features/workbench/components/ThoughtChainTab'
 import { TrafficReplayTab } from '@/features/workbench/components/TrafficReplayTab'
 import { describeCheckpoint } from '@/features/workbench/graph/buildGraph'
 import { usePermissions } from '@/hooks/usePermissions'
-import { shortId } from '@/lib/format'
 
 type InspectorTab = 'thought' | 'traffic' | 'source'
 
@@ -51,12 +51,18 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
-            检视器 Inspector
+            节点详情
           </p>
           <p className="mt-0.5 truncate text-xs text-ink">
-            {checkpoint
-              ? `${describeCheckpoint(checkpoint).label} · ${shortId(checkpoint.id, 8)}`
-              : '未选择节点'}
+            {checkpoint ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{describeCheckpoint(checkpoint).label}</span>
+                <span>·</span>
+                <ShortId id={checkpoint.id} label="节点 ID" />
+              </span>
+            ) : (
+              '未选择节点'
+            )}
           </p>
         </div>
         {checkpoint ? (
@@ -66,13 +72,13 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
             disabled={!can('engagement:fork_branch')}
             title={
               can('engagement:fork_branch')
-                ? '从此检查点 Fork 新分支'
-                : '需要 engagement:fork_branch 权限'
+                ? '从此步新建分支（探索路径）'
+                : '需要分支探索权限'
             }
             icon={<GitFork className="size-3" aria-hidden="true" />}
             onClick={() => onFork(checkpoint)}
           >
-            Fork
+            从此步新建分支
           </Button>
         ) : null}
       </div>
@@ -93,7 +99,7 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
               <EmptyState
                 icon={<MessageSquare className="size-4" aria-hidden="true" />}
                 title="点击节点查看思考链"
-                description="在画布或时间线上选择任意检查点，这里会展示推理摘要、活跃目标与状态快照。"
+                description="在画布或时间线上选择任意节点，这里会展示推理摘要、当前目标与状态快照。"
               />
             </div>
           )

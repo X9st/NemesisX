@@ -1,6 +1,7 @@
 import { Bug } from 'lucide-react'
 
 import { NodeShell, type WorkbenchNodeProps } from '@/features/workbench/components/nodes/NodeShell'
+import { severityLabel } from '@/lib/findingStatus'
 
 export function FindingNode({ data, selected, showHandles }: WorkbenchNodeProps) {
   return (
@@ -12,7 +13,7 @@ export function FindingNode({ data, selected, showHandles }: WorkbenchNodeProps)
       iconClass="bg-danger/10 text-danger"
     >
       {data.severity ? (
-        <p className="mt-1 font-mono text-[10px] text-danger">严重级别：{data.severity}</p>
+        <p className="mt-1 text-[10px] text-danger">严重级别：{severityLabel(data.severity ?? '')}</p>
       ) : null}
     </NodeShell>
   )

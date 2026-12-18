@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { CirclePlay } from 'lucide-react'
 import {
   Background,
   Controls,
@@ -8,6 +9,7 @@ import {
 import '@xyflow/react/dist/style.css'
 
 import type { CheckpointOut } from '@/api/types'
+import { Button } from '@/components/ui/Button'
 import { CompactionNode } from '@/features/workbench/components/nodes/CompactionNode'
 import { FindingNode } from '@/features/workbench/components/nodes/FindingNode'
 import { PlanNode } from '@/features/workbench/components/nodes/PlanNode'
@@ -25,9 +27,21 @@ interface AttackGraphProps {
   checkpoints: readonly CheckpointOut[]
   selectedId: string | null
   onSelect: (checkpointId: string) => void
+  canStart?: boolean
+  starting?: boolean
+  startLabel?: string
+  onStart?: () => void
 }
 
-export function AttackGraph({ checkpoints, selectedId, onSelect }: AttackGraphProps) {
+export function AttackGraph({
+  checkpoints,
+  selectedId,
+  onSelect,
+  canStart = false,
+  starting = false,
+  startLabel = '立即启动任务',
+  onStart,
+}: AttackGraphProps) {
   const { nodes, edges } = useMemo(() => buildGraph(checkpoints), [checkpoints])
   const decoratedNodes = useMemo(
     () => nodes.map((node) => ({ ...node, selected: node.id === selectedId })),
@@ -56,10 +70,23 @@ export function AttackGraph({ checkpoints, selectedId, onSelect }: AttackGraphPr
         <Controls showInteractive={false} position="bottom-right" />
       </ReactFlow>
       {checkpoints.length === 0 ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <p className="rounded-md border border-dashed border-line-strong bg-panel px-4 py-3 text-xs text-ink-subtle">
-            暂无检查点。启动战役后，AI 的每一步推理与工具调用会实时出现在画布上。
-          </p>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+          <div className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-lg border border-dashed border-line-strong bg-panel px-5 py-4 text-center">
+            <p className="text-xs leading-relaxed text-ink-subtle">
+              暂无检查点。启动任务后，AI 的每一步推理与工具调用会实时出现在画布上。
+            </p>
+            {canStart && onStart ? (
+              <Button
+                variant="primary"
+                size="sm"
+                loading={starting}
+                icon={<CirclePlay className="size-3.5" aria-hidden="true" />}
+                onClick={onStart}
+              >
+                {startLabel}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>

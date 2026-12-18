@@ -8,10 +8,11 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
+import { ShortId } from '@/components/ui/ShortId'
 import { SanitizedMarkdown } from '@/components/ui/SanitizedMarkdown'
 import { Spinner } from '@/components/ui/Spinner'
 import { errorMessage } from '@/lib/errors'
-import { formatRelativeTime, shortId } from '@/lib/format'
+import { formatRelativeTime } from '@/lib/format'
 
 interface SideQuestionsPanelProps {
   engagementId: string
@@ -30,8 +31,8 @@ function SideQuestionItem({ item }: { item: SideQuestionOut }) {
         </span>
       </div>
       {item.checkpoint_node_id ? (
-        <p className="mt-1 font-mono text-[10px] text-ink-subtle">
-          上下文检查点 {shortId(item.checkpoint_node_id, 10)}
+        <p className="mt-1 flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+          上下文检查点 <ShortId id={item.checkpoint_node_id} label="节点 ID" />
         </p>
       ) : null}
       <div className="mt-2 border-t border-line pt-2">
@@ -73,7 +74,7 @@ export function SideQuestionsPanel({ engagementId, checkpointId }: SideQuestions
       setQuestion('')
       await queryClient.invalidateQueries({ queryKey: ['side-questions', engagementId] })
     } catch (err) {
-      setError(errorMessage(err, '侧边提问失败'))
+      setError(errorMessage(err, 'AI 助手提问失败'))
     } finally {
       setPending(false)
     }
@@ -93,9 +94,9 @@ export function SideQuestionsPanel({ engagementId, checkpointId }: SideQuestions
         ) : items.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 py-4 text-center">
             <MessageSquare className="size-4 text-ink-subtle" aria-hidden="true" />
-            <p className="text-xs text-ink-muted">还没有旁路提问</p>
+            <p className="text-xs text-ink-muted">还没有向 AI 助手提问</p>
             <p className="max-w-sm text-[11px] leading-relaxed text-ink-subtle">
-              向 AI 提问不会干扰主战役执行；若已选中画布节点，问题会自动附带该检查点上下文。
+              向 AI 助手提问不会干扰当前任务执行；若已选中画布节点，问题会自动附带该节点的上下文。
             </p>
           </div>
         ) : (
@@ -121,7 +122,7 @@ export function SideQuestionsPanel({ engagementId, checkpointId }: SideQuestions
         ) : null}
         <div className="flex items-end gap-2">
           <Textarea
-            aria-label="旁路提问内容"
+            aria-label="向 AI 助手提问"
             rows={2}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
@@ -140,12 +141,12 @@ export function SideQuestionsPanel({ engagementId, checkpointId }: SideQuestions
             loading={pending}
             icon={<Send className="size-3" aria-hidden="true" />}
           >
-            提问
+            发送提问
           </Button>
         </div>
         {checkpointId ? (
-          <p className="mt-1.5 font-mono text-[10px] text-ink-subtle">
-            附带检查点上下文：{shortId(checkpointId, 12)}
+          <p className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+            附带检查点上下文：<ShortId id={checkpointId} label="节点 ID" />
           </p>
         ) : null}
       </form>

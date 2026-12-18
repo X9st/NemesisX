@@ -89,7 +89,7 @@ describe('buildGraph 与节点映射', () => {
     expect(presentation.subtitle).toBe('POST https://target.example/api/orders')
     expect(presentation.statusCode).toBe(403)
     expect(presentation.blocked).toBe(true)
-    expect(presentation.badge).toBe('BLOCKED')
+    expect(presentation.badge).toBe('已拦截')
     expect(presentation.tone).toBe('danger')
   })
 
@@ -101,7 +101,7 @@ describe('buildGraph 与节点映射', () => {
 
     const compactionPresentation = describeCheckpoint(compaction)
     expect(compactionPresentation.label).toBe('压缩历史上下文')
-    expect(compactionPresentation.badge).toBe('COMPACT')
+    expect(compactionPresentation.badge).toBe('压缩')
 
     const planPresentation = describeCheckpoint(plan)
     expect(planPresentation.label).toBe('规划探索步骤')
@@ -129,9 +129,9 @@ describe('buildGraph 与节点映射', () => {
 
     expect(screen.getByText('规划探索步骤')).toBeInTheDocument()
     expect(screen.getByText('http_request')).toBeInTheDocument()
-    expect(screen.getByText('网关已拦截该请求')).toBeInTheDocument()
+    expect(screen.getByText('安全护栏已拦截该请求')).toBeInTheDocument()
     expect(screen.getByText('SQL 注入')).toBeInTheDocument()
-    expect(screen.getByText('严重级别：HIGH')).toBeInTheDocument()
+    expect(screen.getByText('严重级别：高危')).toBeInTheDocument()
     expect(screen.getByText('压缩历史上下文')).toBeInTheDocument()
   })
 })

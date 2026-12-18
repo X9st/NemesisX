@@ -5,10 +5,11 @@ import { createAsset } from '@/api/assets'
 import type { AssetCreate, AssetOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
-import { Modal } from '@/components/ui/Modal'
 import { Notice } from '@/components/ui/Notice'
+import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { ASSET_TYPES, type AssetType } from '@/lib/enums'
 import { errorMessage } from '@/lib/errors'
+import { assetTypeLabel } from '@/lib/labels'
 import { toast } from '@/stores/toastStore'
 
 interface CreateAssetDialogProps {
@@ -34,12 +35,17 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  const close = (): void => {
+  const reset = (): void => {
+    setAssetType('WEB_APP')
     setIdentifier('')
     setTechStack('')
     setTags('')
     setRiskScore('')
     setError(null)
+  }
+
+  const close = (): void => {
+    reset()
     onClose()
   }
 
@@ -69,10 +75,7 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
     try {
       const created = await createAsset(workspaceId, body)
       toast.success(`资产已创建：${created.identifier}`)
-      setIdentifier('')
-      setTechStack('')
-      setTags('')
-      setRiskScore('')
+      reset()
       onCreated?.(created)
       onClose()
     } catch (err) {
@@ -83,9 +86,10 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
   }
 
   return (
-    <Modal
+    <SlideDrawer
       open={open}
       title="新建资产"
+      description="录入需要纳入测试范围的域名、IP、Web 应用或 API 接口，便于在任务中统一引用。"
       onClose={close}
       footer={
         <>
@@ -97,12 +101,12 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
             loading={pending}
             icon={<Plus className="size-3.5" aria-hidden="true" />}
           >
-            创建
+            创建资产
           </Button>
         </>
       }
     >
-      <form id="create-asset-form" onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
+      <form id="create-asset-form" onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="资产类型" htmlFor="asset-type">
             <Select
@@ -112,12 +116,12 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
             >
               {ASSET_TYPES.map((type) => (
                 <option key={type} value={type}>
-                  {type}
+                  {assetTypeLabel(type)}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="风险评分（0–10）" htmlFor="asset-risk">
+          <Field label="风险评分（0–10）" htmlFor="asset-risk" hint="可留空，默认 0">
             <Input
               id="asset-risk"
               type="number"
@@ -130,7 +134,7 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
             />
           </Field>
         </div>
-        <Field label="资产标识" htmlFor="asset-identifier">
+        <Field label="资产标识" htmlFor="asset-identifier" hint="URL、域名、IP 或代码仓库地址">
           <Input
             id="asset-identifier"
             value={identifier}
@@ -139,26 +143,24 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
             autoFocus
           />
         </Field>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="技术栈" htmlFor="asset-tech" hint="逗号分隔">
-            <Input
-              id="asset-tech"
-              value={techStack}
-              onChange={(event) => setTechStack(event.target.value)}
-              placeholder="nginx, spring-boot"
-            />
-          </Field>
-          <Field label="标签" htmlFor="asset-tags" hint="逗号分隔">
-            <Input
-              id="asset-tags"
-              value={tags}
-              onChange={(event) => setTags(event.target.value)}
-              placeholder="prod, payment"
-            />
-          </Field>
-        </div>
+        <Field label="技术栈" htmlFor="asset-tech" hint="多个技术栈用逗号分隔，例如 nginx, spring-boot">
+          <Input
+            id="asset-tech"
+            value={techStack}
+            onChange={(event) => setTechStack(event.target.value)}
+            placeholder="nginx, spring-boot"
+          />
+        </Field>
+        <Field label="标签" htmlFor="asset-tags" hint="多个标签用逗号分隔，例如 prod, payment">
+          <Input
+            id="asset-tags"
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="prod, payment"
+          />
+        </Field>
         {error ? <Notice tone="danger">{error}</Notice> : null}
       </form>
-    </Modal>
+    </SlideDrawer>
   )
 }
