@@ -1,4 +1,4 @@
-# NemesisX 全局架构与技术栈选型规范 (v1.0)
+# NemesisX 全局架构与技术栈选型规范 (v1.1)
 
 ## 1. 项目定位与核心设计哲学
 
@@ -32,6 +32,8 @@
 
 系统采用 **Control Plane（控制面）+ Execution Plane（执行面）+ Workbench（安全 IDE 工作台）** 的三层事件驱动架构。
 
+> **内网穿透通信约束**：远程隔离内网中的 `Execution Plane` 仅需向控制面发起**单条出站 mTLS gRPC 连接**，所有指令下发、流量遥测与证据归档均复用该加密隧道回传至控制面，再由控制面写入 NATS JetStream 与 S3/MinIO（单机或同内网集群部署时，可选开启直连卸载模式）。
+
 ```mermaid
 graph TB
     subgraph Client ["Workbench 前端 (安全 IDE 工作台)"]
@@ -47,6 +49,7 @@ graph TB
         ModelRouter[LLM 路由池 / 健康检查 / 重试]
         SAST[静态代码分析引擎 / Tree-sitter]
         PlaybookComp[PoC-to-Playbook 剧本编译器]
+        Ingest[gRPC 节点网关 & 遥测/证据中继]
         NotifySvc[多渠道告警与脱敏服务]
     end
 
@@ -57,10 +60,10 @@ graph TB
     end
 
     subgraph ExecutionPlane ["Execution Plane 分布式执行面 (Go)"]
-        Runner[Distributed Runner 节点<br/>gRPC mTLS 反向注册]
+        Runner[Distributed Runner 节点<br/>纯出站 gRPC mTLS 反向注册]
         Gateway[Deterministic Safety Gateway<br/>MITM 代理 / 范围护栏 / 熔断器]
         Sandbox[隔离沙箱池<br/>Docker / Podman / gVisor]
-        MCP[外部 MCP 工具网关]
+        MCP[外部 MCP 工具桥接]
     end
 
     UI <-->|REST / SSE| API
@@ -70,16 +73,17 @@ graph TB
     Orchestrator <--> ModelRouter
     Orchestrator <--> SAST
     Orchestrator <--> PlaybookComp
+    Ingest -->|发布遥测事件| NATS
+    Ingest -->|流式归档证据| S3
     NATS <--> SSE
     NATS <--> NotifySvc
 
-    ControlPlane <==>|gRPC Stream + mTLS| Runner
+    Ingest <==>|单通道 mTLS gRPC 双向流| Runner
     Runner --> Sandbox
     Runner --> MCP
     Sandbox -->|强制代理环境变量| Gateway
     Gateway -->|合规出站流量| Target((目标业务系统))
-    Gateway -->|异步流式归档| S3
-    Gateway -->|实时流量遥测| NATS
+    Gateway -->|遥测与证据流回传| Runner
 ```
 
 ---
@@ -105,7 +109,7 @@ graph TB
 ## 5. 六大核心超越特性架构规范
 
 ### ADR-01：分布式沙箱执行面（Control Plane + Runner）
-* **通信模式**：Runner 主动向控制面发起基于 **mTLS（双向证书认证）** 的 gRPC 双向长连接，天然支持 NAT 穿透，无需在客户内网开放入站端口。
+* **通信模式**：Runner 主动向控制面发起基于 **mTLS（双向证书认证）** 的 gRPC 双向长连接，天然支持 NAT 穿透，无需在客户内网开放入站端口；流量遥测与原始证据默认复用该 gRPC 隧道回传控制面，由控制面统一中继至 NATS 与 S3（单机或同 VPC 部署时可选开启直连卸载）。
 * **标签路由调度**：Runner 启动时上报自身标签（如 `zone:intranet-prod`, `region:hk`, `cap:playwright`）。创建评估战役时可指定目标 Runner 池，实现多出口 IP 轮换与内网定向渗透。
 * **沙箱生命周期**：所有外部安全工具、Python 脚本、无头浏览器均在 Runner 调度的临时沙箱容器内运行；容器禁止直接访问外网，强制通过宿主机回环接口注入 `SafetyGateway` 代理。
 
@@ -166,7 +170,7 @@ nemesisx/
 │   │   │   ├── sast/           # Tree-sitter 源码解析与灰盒联动引擎
 │   │   │   ├── playbook/       # PoC-to-Playbook 编译器
 │   │   │   ├── notify/         # 飞书/钉钉/企微/Slack/Email/Webhook 告警与脱敏
-│   │   │   └── infra/          # PostgreSQL/pgvector、NATS、S3 仓储实现
+│   │   │   └── infra/          # PostgreSQL/pgvector、NATS、S3、gRPC 节点网关
 │   │   └── migrations/         # Alembic 数据库迁移脚本
 │   └── execution-node/         # Go 分布式执行面（单二进制双模式：Runner + Gateway）
 │       ├── cmd/nemesis-node/   # CLI 入口
@@ -203,8 +207,6 @@ nemesisx/
 ---
 
 ## 8. 后续子文档规划（研发路线图）
-
-本文档为第 1 阶段全局蓝图。接下来我们将按依赖顺序，逐一产出以下 4 份可指导 Coding AI 直接落地的详细子规范：
 
 * **文档 2**：《数据模型、多租户 RBAC 与资产/漏洞工作流规范》
 * **文档 3**：《多智能体 DAG 编排、LLM 路由池、经验记忆与 SAST 联动规范》

@@ -1,4 +1,4 @@
-# NemesisX 数据模型、多租户 RBAC 与资产/漏洞工作流规范 (v1.0)
+# NemesisX 数据模型、多租户 RBAC 与资产/漏洞工作流规范 (v1.1)
 
 ## 1. 文档定位与建模原则
 
@@ -53,10 +53,13 @@ erDiagram
     WORKSPACE ||--o{ ASSET : owns
     WORKSPACE ||--o{ ENGAGEMENT : contains
     WORKSPACE ||--o{ RUNNER_NODE : binds
+    WORKSPACE ||--o{ LLM_ENDPOINT : configures
+    WORKSPACE ||--o{ NOTIFICATION_CHANNEL : notifies
     WORKSPACE ||--o{ EXPERIENCE_MEMORY : accumulates
 
     ENGAGEMENT ||--o{ SCOPE_RULE : enforces
     ENGAGEMENT ||--o{ CHECKPOINT_NODE : tracks_dag
+    ENGAGEMENT ||--o{ SIDE_QUESTION : answers
     ENGAGEMENT ||--o{ FINDING : discovers
     ENGAGEMENT }o--o{ ASSET : targets
 
@@ -78,7 +81,8 @@ erDiagram
 * **`assets`**：
   * `id`, `workspace_id`, `asset_type` (`DOMAIN` / `IP` / `CIDR` / `WEB_APP` / `API_ENDPOINT` / `GIT_REPO`), `identifier` (如 `https://api.example.com`), `normalized_host`, `port`。
   * `tech_stack` (JSONB 数组，如 `["nginx", "spring-boot", "postgresql"]`)，`tags` (TEXT[] + GIN 索引)，`custom_attrs` (JSONB)。
-  * `source` (`MANUAL` / `DISCOVERED` / `EXTERNAL_SYNC`), `external_ref_id`, `risk_score` (Float), `last_seen_at`。
+  * `source` (`MANUAL` / `DISCOVERED` / `EXTERNAL_SYNC` / `SAST_EXTRACTED`), `external_ref_id`, `risk_score` (Float), `last_seen_at`。
+  * 唯一约束：`(workspace_id, asset_type, identifier)`，用于多分支与外部同步的原子 `UPSERT`。
 * **`scope_rules`**：
   * `id`, `engagement_id`, `rule_effect` (`ALLOW` / `DENY`), `match_type` (`CIDR` / `DOMAIN_WILDCARD` / `URL_REGEX` / `PORT_RANGE`), `pattern` (String), `priority` (Int，**`DENY` 规则永远优先于 `ALLOW`**)。
 
@@ -94,12 +98,14 @@ erDiagram
   * `id`, `engagement_id`, `parent_id` (自引用 UUID，根节点为 NULL), `branch_name` (String, 默认 `main`)。
   * `node_type` (`PLAN` / `TOOL_CALL` / `SAST_HYPOTHESIS` / `COMPACTION` / `HUMAN_INTERVENTION` / `FINDING_DISCOVERY`)。
   * `state_snapshot` (JSONB：当前压缩后的上下文摘要、变量池、活跃目标列表)，`payload` (JSONB：该步具体输入输出)。
-  * `llm_call_id` (可选外键，关联 LLM 审计记录)。
+  * `llm_call_id` (可选外键，关联 `llm_invocation_logs.id`)。
+* **`side_questions`**（独立于主推理链的侧边提问持久化表）：
+  * `id`, `workspace_id`, `engagement_id`, `checkpoint_node_id` (锚定的画布节点), `asked_by_user_id`, `question_md`, `answer_md`, `llm_call_id`, `created_at`。
 
 #### 4. 漏洞、证据胶囊与确定性剧本域
 * **`findings`**：
   * `id`, `workspace_id`, `engagement_id`, `asset_id`, `checkpoint_node_id` (发现该漏洞的精确思维节点)。
-  * `fingerprint` (SHA-256 哈希，用于同工作空间内自动去重与归并)。
+  * `fingerprint` (SHA-256 哈希，联合唯一索引 `(workspace_id, fingerprint)` 用于同工作空间内自动去重与归并)。
   * `title`, `vuln_class` (如 `CWE-89`, `IDOR`, `SSRF`), `severity` (`CRITICAL` / `HIGH` / `MEDIUM` / `LOW` / `INFO`), `cvss_score` (Float)。
   * `status` (`TRIAGING` / `CONFIRMED` / `FALSE_POSITIVE` / `RISK_ACCEPTED` / `REMEDIATING` / `FIXED` / `REOPENED`)。
   * `description_md`, `remediation_md`, `code_location` (JSONB，可选：灰盒/白盒关联的 `file_path`, `start_line`, `end_line`, `snippet`)。
@@ -119,6 +125,23 @@ erDiagram
   * `tech_fingerprints` (TEXT[]), `vuln_class`, `obstacle_summary`, `bypass_strategy_md` (脱敏后的结构化经验)。
   * `embedding` (`VECTOR(1536)` + HNSW 余弦相似度索引)，`confidence_score` (Float), `usage_count` (Int)。
 
+#### 6. 执行节点、LLM 路由池与告警通知域
+* **`runner_nodes`**：
+  * `id`, `workspace_id` (可空，NULL 表示全局共享执行节点), `name`, `labels` (JSONB，如 `{"zone": "intranet", "cap": ["docker", "playwright"]}`)。
+  * `status` (`ONLINE` / `OFFLINE` / `DRAINING`), `cert_fingerprint` (SHA-256), `metrics` (JSONB：CPU/内存水位、活跃沙箱数), `last_heartbeat_at`。
+* **`runner_bootstrap_tokens`**：
+  * `id`, `workspace_id` (可空), `token_hash` (SHA-256), `preset_labels` (JSONB), `expires_at`, `used_at`, `created_by_user_id`。
+* **`llm_endpoints`**：
+  * `id`, `workspace_id` (可空，NULL 为全局默认路由池), `name`, `provider` (`OPENAI_COMPAT` / `ANTHROPIC` / `GEMINI` / `OLLAMA`), `tier` (`TIER_1_REASONING` / `TIER_2_WORKHORSE` / `TIER_3_FAST`)。
+  * `base_url`, `model_name`, `secret_vault_id` (外键关联加密 API Key), `weight` (Int), `health_status` (`HEALTHY` / `DEGRADED` / `DISABLED`), `cooldown_until`。
+* **`llm_invocation_logs`**：
+  * `id`, `workspace_id`, `engagement_id` (可空), `endpoint_id`, `role` (`STRATEGIST` / `OPERATOR` / `VERIFIER` / `COMPACTOR` / `SIDE_QUESTION`)。
+  * `prompt_tokens`, `completion_tokens`, `estimated_cost_usd` (Numeric), `latency_ms`, `status` (`SUCCESS` / `RATE_LIMITED` / `ERROR`), `redacted_summary` (JSONB), `created_at`。
+* **`notification_channels`**：
+  * `id`, `workspace_id`, `name`, `channel_type` (`FEISHU` / `DINGTALK` / `WECOM` / `SLACK` / `EMAIL` / `WEBHOOK`), `config_json` (JSONB，非敏感配置), `secret_vault_id` (外键关联 Webhook/签名密钥/SMTP 凭证), `is_enabled`。
+* **`notification_rules`**：
+  * `id`, `workspace_id`, `channel_id`, `event_types` (TEXT[]，如 `["finding.confirmed", "gateway.degraded"]`), `min_severity` (Enum，可选), `is_enabled`。
+
 ---
 
 ## 4. 资产检索 DSL 与外部同步规范
@@ -136,7 +159,7 @@ erDiagram
 * **安全约束**：AST 深度限制最大为 6 层，单次查询条件数不超过 20 个，防止恶意构造复杂查询导致数据库拒绝服务。
 
 ### 4.2 外部资产同步插件契约（`AssetSyncProvider`）
-通过抽象插件接口支持对接外部资产测绘平台（如 ScopeSentry、FOFA、CMDB、AWS/Aliyun 云资产）：
+通过抽象插件接口支持对接外部资产测绘与管理平台（如 FOFA、Shodan、企业 CMDB、AWS/Aliyun 云资产 API）：
 * 同步任务采用 **增量 Upsert** 策略，以 `(workspace_id, asset_type, identifier)` 为冲突键。
 * 外部同步配置中的目标 URL 必须通过 **SSRF 防护校验器**（解析 DNS 后禁止指向回环、链路本地及云厂商元数据地址 `169.254.169.254`）。
 
@@ -183,7 +206,7 @@ stateDiagram-v2
 
 ---
 
-## 7. 核心 REST API 契约规范（v1）
+## 7. 核心 REST API 与 SSE 契约规范（v1）
 
 所有接口统一前缀 `/api/v1`，响应体采用一致的信封结构（`{"data": ..., "meta": {"request_id": "...", "pagination": ...}}`），错误响应遵循 **RFC 9457 (Problem Details for HTTP APIs)**。
 
@@ -193,7 +216,10 @@ stateDiagram-v2
 | **资产检索** | `POST /api/v1/workspaces/{wid}/assets/query` | 使用资产 DSL 进行分页筛选与聚合统计 |
 | **评估战役** | `POST /api/v1/workspaces/{wid}/engagements` | 创建战役（绑定资产/范围/安全策略/源码引用） |
 | **战役控制** | `POST /api/v1/engagements/{eid}/control` | 统一状态控制接口（`start` / `pause` / `resume` / `cancel`） |
+| **实时事件流** | `GET /api/v1/engagements/{eid}/events` | SSE 实时推送流（支持 `Last-Event-ID` 断点续传） |
 | **思维分支** | `POST /api/v1/engagements/{eid}/checkpoints/{cid}/fork` | 从指定检查点分叉出新分支并注入人工干预指令 |
+| **流量重放** | `POST /api/v1/engagements/{eid}/replay` | 专家编辑原始 HTTP 报文并经由 `SafetyGateway` 执行单次重放 |
+| **侧边提问** | `POST /api/v1/engagements/{eid}/side-questions` | 针对当前画布节点发起只读 AI 问答并持久化至 `side_questions` |
 | **漏洞管理** | `PATCH /api/v1/findings/{fid}/status` | 流转漏洞状态（自动触发剧本编译与通知事件） |
 | **漏洞复测** | `POST /api/v1/findings/{fid}/retests` | 触发 0-Token 剧本复测或 AI 自适应复测 |
 | **战役归档** | `POST /api/v1/engagements/{eid}/archive` | 异步生成 `.nmx` 归档包并返回下载签名链接 |

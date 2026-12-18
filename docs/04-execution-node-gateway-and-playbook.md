@@ -1,4 +1,4 @@
-# NemesisX Go 分布式执行节点、物理级安全网关与 0-Token 剧本引擎规范 (v1.0)
+# NemesisX Go 分布式执行节点、物理级安全网关与 0-Token 剧本引擎规范 (v1.1)
 
 ## 1. 文档定位与单二进制设计
 
@@ -12,10 +12,10 @@
 
 ## 2. Control Plane 与 Runner 通信规范
 
-### 2.1 反向 mTLS 长连接与 NAT 穿透
-为支持客户内网部署（无需在防火墙开放入站端口），所有通信均由 `nemesis-node` **主动向控制面发起**：
+### 2.1 反向 mTLS 长连接与纯出站 NAT 穿透
+为支持客户隔离内网部署（无需在防火墙开放入站端口，也无需将 NATS/S3 暴露至公网），所有通信均由 `nemesis-node` **主动向控制面发起**：
 * **传输协议**：基于 **ConnectRPC / gRPC over HTTP/2**，强制启用 **mTLS（双向 TLS 证书认证）**。
-* **节点注册**：管理员在控制面生成一次性短期 `Bootstrap Token`，Runner 首次启动时凭该 Token 换取节点专属客户端证书并落盘，随后建立持久化双向流（`EstablishSession`）。
+* **节点注册**：管理员在控制面生成一次性短期 `Bootstrap Token`（存入 `runner_bootstrap_tokens`），Runner 首次启动时凭该 Token 换取节点专属客户端证书并落盘，随后建立持久化双向流（`EstablishSession`）。
 * **心跳与标签路由**：Runner 每 10 秒上报一次心跳，携带节点标签（如 `zone:intranet`, `region:ap-east`, `cap:docker,playwright`）、当前 CPU/内存水位及活跃沙箱数。控制面按 `engagement.runner_selector` 进行标签匹配与负载均衡派发。
 
 ### 2.2 核心 Protobuf 契约草案（`proto/runner/v1/runner.proto`）
@@ -26,19 +26,22 @@ syntax = "proto3";
 package nemesisx.runner.v1;
 
 service RunnerControlService {
-  // 双向控制流：控制面下发指令，Runner 上报状态与流式输出
+  // 双向控制流：控制面下发指令，Runner 上报状态、日志与批量流量遥测
   rpc EstablishSession(stream RunnerEvent) returns (stream ControlCommand);
+
+  // 客户端流式证据上传：用于隔离内网将压缩后的原始 HTTP 报文与截图回传至控制面，再由控制面落盘 S3
+  rpc UploadEvidence(stream EvidenceChunk) returns (UploadEvidenceResponse);
 }
 
 message ControlCommand {
   string command_id = 1;
   string engagement_id = 2;
   oneof payload {
-    SyncPolicyCommand sync_policy = 10;        // 下发/热更新安全网关策略
-    ExecuteToolCommand execute_tool = 11;      // 在沙箱中执行探测工具或脚本
+    SyncPolicyCommand sync_policy = 10;           // 下发/热更新安全网关策略
+    ExecuteToolCommand execute_tool = 11;         // 在沙箱中执行探测工具或脚本
     ExecutePlaybookCommand execute_playbook = 12; // 执行 0-Token 确定性复测剧本
-    ReplayHttpCommand replay_http = 13;        // 人工/验证器单次 HTTP 重放
-    CancelTaskCommand cancel_task = 14;        // 强杀指定任务或沙箱
+    ReplayHttpCommand replay_http = 13;           // 人工/验证器单次 HTTP 重放
+    CancelTaskCommand cancel_task = 14;           // 强杀指定任务或沙箱
   }
 }
 
@@ -47,10 +50,41 @@ message RunnerEvent {
   int64 timestamp_ms = 2;
   oneof payload {
     HeartbeatEvent heartbeat = 10;
-    ToolOutputChunk tool_output = 11;          // 实时流式 stdout/stderr
+    ToolOutputChunk tool_output = 11;             // 实时流式 stdout/stderr
     TaskCompletedEvent task_completed = 12;
-    GatewayAlertEvent gateway_alert = 13;      // 越界拦截、熔断触发、WAF 告警
+    GatewayAlertEvent gateway_alert = 13;         // 越界拦截、熔断触发、WAF 告警
+    TrafficTelemetryBatch traffic_batch = 14;     // 批量实时流量元数据遥测
   }
+}
+
+message TrafficTelemetryBatch {
+  repeated TrafficSummary items = 1;
+}
+
+message TrafficSummary {
+  string engagement_id = 1;
+  string checkpoint_node_id = 2;
+  string method = 3;
+  string url = 4;
+  int32 status_code = 5;
+  int64 latency_ms = 6;
+  int64 response_bytes = 7;
+  string block_reason = 8;                        // 为空表示放行，否则如 OUT_OF_SCOPE / READ_ONLY_BLOCKED
+  string evidence_sha256 = 9;                     // 关联已上传的证据胶囊校验和
+}
+
+message EvidenceChunk {
+  string engagement_id = 1;
+  string evidence_id = 2;
+  string content_type = 3;                        // 如 application/gzip+http
+  bytes data = 4;                                 // 分片二进制数据（默认每片 256KB）
+  bool is_final = 5;
+  string sha256_checksum = 6;                     // 末片携带完整 SHA-256
+}
+
+message UploadEvidenceResponse {
+  string evidence_id = 1;
+  string s3_object_key = 2;
 }
 ```
 
@@ -82,9 +116,11 @@ message RunnerEvent {
    * 非侵入式分析响应头、状态码与典型质询页面指纹（如 Cloudflare、AWS WAF、阿里云 WAF 拦截特征）。
    * 一旦触发频率阈值，立即上报 `WAF_DETECTED` 事件，由控制面编排器自动切换低频策略或调度其他区域 Runner。
 
-### 3.3 流量脱敏与异步证据归档
-* **实时遥测流**：网关将请求/响应元数据（Method, URL, Status, Latency, Size, BlockReason）异步推送至 NATS JetStream，驱动前端工作台的实时流量瀑布流。
-* **证据胶囊归档**：原始 HTTP 报文（含 Header 与 Body，单条上限 10MB，超出自动截断并标记）经流式压缩后直接上传至 S3/MinIO，并计算 SHA-256 校验和；对于标记为敏感字段的凭证（如 `Authorization`、`Cookie`），在导出或告警预览时自动应用脱敏管道。
+### 3.3 流量脱敏与证据归档传输策略
+* **默认隧道回传（适配隔离内网）**：
+  * **实时遥测流**：网关将请求/响应元数据按 200ms 或 50 条批次聚合为 `TrafficTelemetryBatch`，经由 `EstablishSession` gRPC 流回传控制面，再由控制面发布至 NATS JetStream 驱动前端实时流量瀑布流。
+  * **证据胶囊归档**：原始 HTTP 报文（含 Header 与 Body，单条上限 10MB，超出自动截断并标记）经流式 gzip 压缩后，通过 `UploadEvidence` gRPC 流分片上传至控制面落盘 S3/MinIO，并计算 SHA-256 校验和；对于标记为敏感字段的凭证（如 `Authorization`、`Cookie`），在导出或告警预览时自动应用脱敏管道。
+* **可选直连卸载（`--direct-offload`）**：当 Runner 与控制面位于同一内网/VPC 或单机部署时，可通过启动参数启用直连模式，绕过控制面直接写入 NATS 与 S3 以降低大流量下的控制面带宽压力。
 
 ---
 
