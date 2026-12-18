@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.domain.enums import (
     AssetSource,
     AssetType,
+    CheckpointNodeType,
+    EngagementStatus,
+    FindingStatus,
+    OperationMode,
     SecretType,
+    Severity,
     WorkspaceRole,
 )
 
@@ -200,3 +205,97 @@ class AuditLogOut(_ORMModel):
     before_snapshot: dict[str, Any] | None
     after_snapshot: dict[str, Any] | None
     created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Engagements, checkpoints, side questions & findings (Milestone 3)
+# ---------------------------------------------------------------------------
+class EngagementCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=4000)
+    operation_mode: OperationMode = OperationMode.READ_ONLY
+    runner_selector: dict[str, str] = Field(default_factory=dict)
+    safety_policy: dict[str, Any] = Field(default_factory=dict)
+    source_code_ref: dict[str, Any] | None = None
+
+
+class EngagementOut(_ORMModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    name: str
+    description: str | None
+    status: EngagementStatus
+    operation_mode: OperationMode
+    runner_selector: dict[str, Any]
+    source_code_ref: dict[str, Any] | None
+    safety_policy: dict[str, Any]
+    terminal_reason: str | None
+    token_usage: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class EngagementControlRequest(BaseModel):
+    action: Literal["start", "pause", "resume", "cancel"]
+
+
+class CheckpointOut(_ORMModel):
+    id: uuid.UUID
+    engagement_id: uuid.UUID
+    parent_id: uuid.UUID | None
+    branch_name: str
+    node_type: CheckpointNodeType
+    state_snapshot: dict[str, Any]
+    payload: dict[str, Any]
+    created_at: datetime
+
+
+class ForkRequest(BaseModel):
+    branch_name: str | None = Field(default=None, min_length=1, max_length=120)
+    instruction_override: str | None = Field(default=None, max_length=2000)
+    injected_headers: dict[str, str] | None = None
+
+
+class ForkResponse(BaseModel):
+    branch_name: str
+    parent_checkpoint_id: uuid.UUID
+    checkpoint: CheckpointOut
+
+
+class SideQuestionRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    checkpoint_node_id: uuid.UUID | None = None
+
+
+class SideQuestionOut(_ORMModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    engagement_id: uuid.UUID
+    checkpoint_node_id: uuid.UUID | None
+    asked_by_user_id: uuid.UUID | None
+    question_md: str
+    answer_md: str | None
+    llm_call_id: uuid.UUID | None
+    created_at: datetime
+
+
+class FindingStatusUpdate(BaseModel):
+    status: FindingStatus
+
+
+class FindingOut(_ORMModel):
+    id: uuid.UUID
+    workspace_id: uuid.UUID
+    engagement_id: uuid.UUID
+    asset_id: uuid.UUID
+    checkpoint_node_id: uuid.UUID | None
+    fingerprint: str
+    title: str
+    vuln_class: str
+    severity: Severity
+    cvss_score: float | None
+    status: FindingStatus
+    description_md: str | None
+    remediation_md: str | None
+    created_at: datetime
+    updated_at: datetime

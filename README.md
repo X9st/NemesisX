@@ -2,7 +2,7 @@
 
 面向企业级安全团队的人机协同自动化渗透测试与漏洞生命周期管理平台 —— **控制面（Python / FastAPI）+ 执行面（Go）+ 安全 IDE 工作台（React）** 三层事件驱动架构，跨服务契约由 Protobuf（Buf）与 OpenAPI 3.1 强制约束。
 
-> 全部设计与开发规范见 [`CLAUDE.md`](./CLAUDE.md) 与 [`docs/`](./docs)。当前进度：**Milestone 0（`2b403ca`）与 Milestone 1（`9bc65f2`）已提交；Milestone 2（Go 分布式执行节点、物理级安全网关与 0-Token 剧本引擎）已实现，待验收**。
+> 全部设计与开发规范见 [`CLAUDE.md`](./CLAUDE.md) 与 [`docs/`](./docs)。当前进度：**Milestone 0（`2b403ca`）、Milestone 1（`9bc65f2`）、Milestone 2（`ed061b5`）已提交；Milestone 3（多智能体 DAG 编排、LLM 路由池、经验记忆、SAST 与剧本编译器）已实现，待验收**。
 
 ## 仓库结构
 
@@ -177,6 +177,16 @@ go build -o bin/nemesis-node ./cmd/nemesis-node
 
 > 安全上下文约定：代理请求可通过 `X-Nemesis-Engagement-Id` / `X-Nemesis-Checkpoint-Id` 请求头或 `Proxy-Authorization: Basic <engagement_id>:<checkpoint_node_id>` 绑定战役上下文；未同步任何策略时网关 fail-closed（`403 NO_POLICY`），最近一次同步的策略作为默认策略。
 
+## Milestone 3：多智能体 DAG 编排、LLM 路由池、经验记忆与 SAST
+
+- **LLM 路由池** `app/engine/llm_router.py` + `llm_providers.py` + `llm_types.py`：OpenAI 兼容 / Anthropic / Gemini / Ollama 四种适配器；按 `TIER_1_REASONING` / `TIER_2_WORKHORSE` / `TIER_3_FAST` 分级与权重路由；滑动窗口错误率与 P95 延迟统计；429/5xx 抖动指数退避最多重试 2 次；连续 3 次失败标记 `DEGRADED` 冷却 60s 并自动切换备用端点，冷却后可恢复；每次调用写入 `llm_invocation_logs`（API Key 从 Secret Vault 解密注入）。无静态端点时从 `llm_endpoints` 读取工作空间/全局端点。
+- **四角色编排** `app/engine/orchestrator.py`（+ `orchestrator_tools.py` / `orchestrator_lifecycle.py`）、`roles.py`、`templates/*.v1.md`、`state.py`：`Strategist`(T1) → `Operator`(T2) → `Verifier`(T1) / `Compactor`(T3) 独立版本化模板；`CheckpointStateSnapshot` v1.0 持久化到 `checkpoint_nodes`；工具通过 `RunnerGateway`/`hub` 以 `ControlCommand` 异步下发 Go Runner（超时回调与取消）；70% 上下文窗口自动触发 `Compactor`；三重刹车：归一化动作哈希连续 3 次无增量 → `STALLED`、`max_steps`/`max_tokens` → 优雅收尾（`MAX_STEPS_EXCEEDED` / `TOKEN_BUDGET_EXCEEDED`）、全局取消 → 广播 `CONTROL cancel_task` 并落 `CANCELLED`。
+- **Fork / 侧边提问 API**：`POST /api/v1/engagements/{eid}/checkpoints/{cid}/fork`（`instruction_override` + `injected_headers` 合并进 `auth_context`，新建 `HUMAN_INTERVENTION` 分支，运行中战役自动并行调度）；`POST /api/v1/engagements/{eid}/side-questions`（独立 `side_questions` 表，只读通道，不写 `checkpoint_nodes`、不污染主分支）；并配套 `POST /workspaces/{wid}/engagements`、`GET /engagements/{eid}`、`POST /engagements/{eid}/control`、`GET /engagements/{eid}/checkpoints`、`PATCH /findings/{fid}/status`（状态机 + `CONFIRMED` 自动触发编译与记忆提炼）。并发写入资产/漏洞使用 PostgreSQL `INSERT ... ON CONFLICT DO UPDATE` 原子去重。
+- **Experiential RAG** `app/engine/memory.py`：`MemoryDistiller` 脱敏（URL/域名/IP/邮箱/凭证/长令牌）后写入 `experience_memories`；`MemoryService.retrieve` 使用 pgvector 余弦距离 + 技术栈标签过滤，Top-5、阈值 ≥0.78，仅返回当前工作空间或全局经验，并注入 Strategist 提示词（usage_count 自增）。
+- **SAST 引擎** `app/sast/`：基于 Tree-sitter（Python/Go/Java/TypeScript）提取路由、鉴权拓扑与 SQL 注入/命令执行/SSRF/反序列化 Sink，输出 `SASTRoute` / `SASTHypothesis`；循环导入资产标记 `source=SAST_EXTRACTED`；注入 `SAST_HYPOTHESIS` 检查点；忽略 `.git/node_modules/vendor/dist/build/__pycache__`，单文件 ≤1MB，整库超时 120s。
+- **PlaybookCompiler** `app/playbook/compiler.py`：`CONFIRMED` 漏洞读取关联 `EvidenceCapsule` 生成 `NemesisX YAML`（敏感 Header 转 `{{vault.*}}` 引用），持久化并触发一次 0-Token 自检（`STILL_VULNERABLE` 才 `is_verified=true`），写入 `RetestRun(token_cost=0)`。
+- **工具目录与 MCP** `app/engine/tools.py`、`mcp_client.py`：声明式 `ToolRegistry`（权限 `READ_ONLY` / `ACTIVE_VERIFY`，`READ_ONLY` 自动隐藏写工具）；MCP Streamable HTTP JSON-RPC 客户端（initialize / tools/list / tools/call，支持 JSON 与 SSE 响应），`readOnlyHint` 工具映射只读权限并注册为 `mcp.<server>.<tool>`。
+
 ## 自检
 
 ```bash
@@ -209,4 +219,13 @@ bash scripts/selfcheck.sh
 - [x] 0-Token Playbook YAML 引擎与三态判定
 - [x] Go 单元测试（网关、熔断、WAF、Scope、Replay 三态、沙箱、命令分发）+ Python 真实 gRPC/端到端测试
 
-不在以上里程碑内（按 `CLAUDE.md` 顺序推进）：DAG 多智能体编排与 SAST、IDE 工作台完整交互、`.nmx` 归档与全栈 compose。
+**Milestone 3（已完成，待验收）**
+- [x] `ModelRouter` 多供应商适配、三档路由、健康窗口、抖动退避重试、故障降级与审计落库
+- [x] 四角色 DAG 编排、CheckpointStateSnapshot、Fork 时间旅行与并行分支原子 UPSERT 去重
+- [x] 三重刹车（STALLED / 预算 wrapup / 取消广播）、70% Compactor 与独立侧边提问
+- [x] MemoryDistiller + pgvector 混合检索（标签过滤 + 余弦 ≥0.78 Top-5）
+- [x] Tree-sitter 四语言 SAST（路由/鉴权/Sink 提取 + OOM 边界 + SAST_EXTRACTED 入库 + 假设注入 DAG）
+- [x] PoC-to-Playbook 编译器（YAML + 0-Token 自检）与声明式工具目录 / MCP 客户端
+- [x] 36 项新增单测/集成测试（Mock LLM 全链路、Fork 并行、死循环刹车、路由故障降级、pgvector、真实样本 SAST、编译自检）
+
+不在以上里程碑内（按 `CLAUDE.md` 顺序推进）：IDE 工作台完整交互、`.nmx` 归档与全栈 compose。

@@ -4,19 +4,25 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Coroutine
-from typing import Annotated, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.errors import ForbiddenError, NotFoundError, UnauthorizedError
-from app.core.rbac import Permission, has_permission
+from app.core.rbac import Permission, Role, has_permission
 from app.domain.context import WorkspaceContext
+from app.domain.models.engagement import Engagement
 from app.domain.models.identity import User
 from app.domain.services.workspace_service import resolve_workspace_role
 from app.infra.db import get_db
+
+if TYPE_CHECKING:
+    from app.engine.runtime import EngineRuntime
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -77,3 +83,52 @@ def require_permission(
         )
 
     return dependency
+
+
+@dataclass(frozen=True, slots=True)
+class EngagementContext:
+    """Resolved engagement + caller identity + workspace role."""
+
+    user: User
+    engagement: Engagement
+    role: Role
+    session: AsyncSession
+
+
+def require_engagement_permission(
+    permission: Permission,
+) -> Callable[..., Coroutine[Any, Any, EngagementContext]]:
+    """Engagement-scoped RBAC guard; non-members receive 404."""
+
+    async def dependency(
+        engagement_id: uuid.UUID,
+        current_user: CurrentUser,
+        session: DbSession,
+    ) -> EngagementContext:
+        engagement = await session.scalar(
+            select(Engagement).where(
+                Engagement.id == engagement_id, Engagement.deleted_at.is_(None)
+            )
+        )
+        if engagement is None:
+            raise NotFoundError("Engagement not found")
+        role = await resolve_workspace_role(session, current_user, engagement.workspace_id)
+        if role is None:
+            raise NotFoundError("Engagement not found")
+        if not has_permission(role, permission):
+            raise ForbiddenError(
+                f"Role {role.value} is not allowed to perform '{permission.value}'"
+            )
+        return EngagementContext(
+            user=current_user, engagement=engagement, role=role, session=session
+        )
+
+    return dependency
+
+
+def get_engine(request: Request) -> EngineRuntime:
+    """Return the application-scoped engine runtime."""
+    engine = getattr(request.app.state, "engine", None)
+    if engine is None:  # pragma: no cover - defensive
+        raise RuntimeError("engine runtime is not configured")
+    return engine  # type: ignore[no-any-return]

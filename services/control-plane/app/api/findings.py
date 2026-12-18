@@ -1,0 +1,87 @@
+"""Finding triage endpoints: CONFIRMED triggers Playbook compile + Memory distillation."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Request
+from sqlalchemy import select
+
+from app.api.deps import CurrentUser, DbSession, get_client_ip, get_engine
+from app.core.envelope import envelope
+from app.core.errors import ForbiddenError, NotFoundError
+from app.core.rbac import Permission, has_permission
+from app.core.request_context import get_request_id
+from app.domain.enums import FindingStatus
+from app.domain.models.asset import Asset
+from app.domain.models.finding import Finding
+from app.domain.schemas import FindingOut, FindingStatusUpdate
+from app.domain.services.audit_service import record_audit
+from app.domain.services.finding_service import transition_finding_status
+from app.domain.services.workspace_service import resolve_workspace_role
+from app.engine.memory import MemoryService
+from app.playbook.compiler import compile_and_verify_playbook
+
+router = APIRouter(prefix="/findings", tags=["findings"])
+
+
+@router.patch("/{finding_id}/status")
+async def update_finding_status(
+    finding_id: uuid.UUID,
+    payload: FindingStatusUpdate,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    finding = await session.scalar(
+        select(Finding).where(Finding.id == finding_id, Finding.deleted_at.is_(None))
+    )
+    if finding is None:
+        raise NotFoundError("Finding not found")
+    role = await resolve_workspace_role(session, current_user, finding.workspace_id)
+    if role is None:
+        raise NotFoundError("Finding not found")
+    if not has_permission(role, Permission.FINDING_TRIAGE_STATUS):
+        raise ForbiddenError(f"Role {role.value} is not allowed to perform 'finding:triage_status'")
+
+    old_status = finding.status
+    if payload.status is old_status:
+        return envelope(
+            FindingOut.model_validate(finding).model_dump(mode="json"),
+            get_request_id(request),
+        )
+    await transition_finding_status(session, finding, payload.status)
+    engine = get_engine(request)
+
+    if payload.status is FindingStatus.CONFIRMED:
+        asset = await session.get(Asset, finding.asset_id)
+        tech_stack = list(asset.tech_stack or []) if asset is not None else []
+        await MemoryService(session, engine.embedder).store_finding_memory(
+            finding=finding,
+            workspace_id=finding.workspace_id,
+            tech_fingerprints=tech_stack,
+        )
+        await compile_and_verify_playbook(
+            session,
+            finding=finding,
+            gateway=engine.gateway,
+            triggered_by_user_id=current_user.id,
+        )
+
+    await session.refresh(finding)
+    await record_audit(
+        session,
+        workspace_id=finding.workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="finding.status.changed",
+        resource_type="finding",
+        resource_id=str(finding.id),
+        before={"status": old_status.value},
+        after={"status": finding.status.value},
+    )
+    return envelope(
+        FindingOut.model_validate(finding).model_dump(mode="json"),
+        get_request_id(request),
+    )
