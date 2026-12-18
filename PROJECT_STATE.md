@@ -1,31 +1,32 @@
 # NemesisX — PROJECT_STATE
 
 - 更新时间：2026-12-18
-- 当前阶段：**Milestone 1（数据底座、多租户 RBAC 与资产 DSL）实现完成，待用户验收**
-- 已提交基线：`2b403ca feat: initialize NemesisX monorepo scaffold and contracts (Milestone 0)`
-- 下一阶段（待确认后）：Milestone 2（Go 分布式执行面与物理级安全网关）
+- 当前阶段：**Milestone 2（Go 分布式执行节点、物理级安全网关、0-Token 剧本引擎）实现完成，待用户验收**
+- 已提交基线：
+  - `2b403ca` Milestone 0 脚手架与契约
+  - `9bc65f2` Milestone 1 数据底座、多租户 RBAC 与资产 DSL
+- 下一阶段（待确认后）：Milestone 3（多智能体 DAG 编排、LLM 路由池、经验记忆与 SAST）
 
-## Milestone 1 已完成（产物路径）
+## Milestone 2 已完成（产物路径）
 
 | 模块 | 产物 |
 | --- | --- |
-| 数据模型 | `services/control-plane/app/domain/models/`（identity / asset / engagement / finding / memory / infra / audit）共 22 张表：UUIDv7 主键、TIMESTAMPTZ、软删除、GIN/HNSW 索引、`assets.source` 含 `SAST_EXTRACTED` |
-| 迁移 | `services/control-plane/migrations/versions/0001_initial_schema.py`（`CREATE EXTENSION vector`、HNSW `vector_cosine_ops`、`trg_audit_logs_immutable` 触发器）；`alembic upgrade head` / `alembic check` 通过 |
-| 安全原语 | `app/core/security.py`（Argon2id + HS256 JWT）、`app/core/crypto.py`（AES-256-GCM `enc:v1:`）、`app/core/rbac.py`（角色权限矩阵）、`app/core/ids.py`（UUIDv7）、`app/core/errors.py`（RFC 9457）、`app/core/envelope.py` |
-| 租户隔离 | `app/infra/repositories/base.py`（`TenantRepository` 强制 `workspace_id` + 软删除过滤）、`app/api/deps.py`（`require_permission`，非成员 404） |
-| DSL | `app/domain/dsl/`（lexer / parser / ast / compiler / errors）：AST 参数化编译，最大深度 6、条件 20、IN 值 50 |
-| 服务与接口 | `app/domain/services/*`、`app/api/{auth,workspaces,members,secrets,assets,audit_logs}.py`：注册/登录/me、工作空间 CRUD、成员 RBAC、Secret Vault（加密存取/reveal/删除）、资产创建与 DSL 查询、审计日志只读 |
-| 测试 | `services/control-plane/tests/`：138 项通过（覆盖安全原语、RBAC 矩阵、租户越权、审计不可变、Vault 密文、DSL 合法/非法/超限/注入、资产查询聚合与分页） |
-| 自检 | `scripts/selfcheck.sh`（9 步：Proto → Go → PostgreSQL 拉起 → Alembic → ruff/mypy/pytest → Web → compose → 源码卫生） |
-| 文档 | `README.md`（API 一览、安全要点、M1 进度）、`.env.example`（JWT / VAULT 变量） |
+| 控制面 PKI / gRPC | `app/core/pki.py`、`app/infra/runner_grpc.py`（EnrollRunner / EstablishSession / UploadEvidence，enrollment 7443 + mTLS 7444）、`app/infra/runner_hub.py`、`app/infra/evidence_store.py`（Local + MinIO S3）、`app/domain/services/runner_token_service.py`、`app/grpc_main.py` |
+| Go 执行节点 | `cmd/nemesis-node/main.go`、`internal/runner/{enroll,session,agent,handler}.go`（纯出站 mTLS、心跳、命令分发、UploadEvidence 分片） |
+| 安全网关 | `internal/gateway/{ca,policy,scope,guard,breaker,waf,evidence,gateway,batch,types}.go`（MITM 动态证书、四重拦截、遥测批处理、证据胶囊） |
+| 沙箱 | `internal/sandbox/{provider,docker}.go`（SandboxProvider 接口 + Docker/Podman CLI 驱动，gVisor 可配） |
+| 0-Token 剧本 | `internal/replay/{playbook,jsonpath,template,executor}.go`（YAML DSL、变量/JSONPath/断言、三态判定） |
+| Go 测试 | `internal/gateway/*_test.go`、`internal/replay/*_test.go`、`internal/sandbox/sandbox_test.go`、`internal/runner/handler_test.go` |
+| Python 测试 | `tests/test_runner_grpc.py`、`tests/test_runner_e2e.py`（真实 Go 节点）、`tests/test_evidence_store.py`（真实 MinIO）、`tests/grpc_helpers.py` |
+| 自检/文档 | `scripts/selfcheck.sh`（全量 compose + `.exe` 构建 + e2e）、`README.md`、`.env.example` |
 
 ## 待决策
 
-1. 用户验收 Milestone 1 后提交本次改动（`feat: ... (Milestone 1)`）；当前按要求未 commit。
-2. 生产密钥注入方式（JWT_SECRET_KEY / VAULT_MASTER_KEY）在部署阶段的托管方案，M5 前确定。
+1. 用户验收 Milestone 2 后提交（建议 `feat: implement Go execution node, safety gateway and 0-token replay (Milestone 2)`）；当前按约定未 commit。
+2. 沙箱网络隔离强化：当前容器以 bridge + `host.docker.internal:host-gateway` 访问宿主机网关并注入代理环境变量（受限于单机 Docker 网络模型）；是否在后续里程碑引入独立 bridge + iptables 仅放行网关端口，或在生产环境启用 gVisor/专用网络命名空间——推荐在 Milestone 5 交付前完成。
 
 ## 下一步（≤3）
 
-1. 用户验收 Milestone 1 并确认提交；
-2. 启动 Milestone 2：Go `nemesis-node` mTLS 注册/会话/证据上传、`internal/gateway/` 四重防线（Scope / ReadOnly / CircuitBreaker / WAF）、`internal/sandbox/`、`internal/replay/`；
-3. 同步补齐 `docs/02` 的 `engagement:switch_active_mode` 等预留权限对应接口（M2/M3）。
+1. 用户验收 Milestone 2 并确认提交；
+2. 启动 Milestone 3：`ModelRouter`、四角色 DAG `Orchestrator`（检查点分叉/防死循环刹车）、`MemoryDistiller` + pgvector RAG、Tree-sitter SAST、`PlaybookCompiler`；
+3. 为 runner bootstrap token 与节点列表/执行命令补充 REST 管理接口（供 M4 工作台调用）。

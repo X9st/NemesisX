@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     # Base64-encoded 32-byte master key. The default is for local development only.
     vault_master_key: str = DEV_VAULT_MASTER_KEY
 
+    # --- Milestone 2: runner gRPC gateway / PKI / evidence storage ---
+    pki_dir: str = "./data/pki"
+    grpc_host: str = "127.0.0.1"
+    grpc_port: int = 7443
+    bootstrap_token_ttl_minutes: int = Field(default=30, ge=1, le=1440)
+    runner_cert_ttl_days: int = Field(default=30, ge=1, le=3650)
+    evidence_backend: str = "s3"  # "s3" (MinIO) or "local"
+    evidence_local_dir: str = "./data/evidence"
+
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )

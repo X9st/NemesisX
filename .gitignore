@@ -35,3 +35,7 @@ Thumbs.db
 
 # --- Agent workspace state ---
 .workbuddy/
+
+# --- Runtime state (node certs / gateway CA / local evidence) ---
+services/execution-node/state/
+services/control-plane/data/

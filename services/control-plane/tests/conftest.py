@@ -12,6 +12,7 @@ import asyncio
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -24,11 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 CONTROL_PLANE_DIR = Path(__file__).resolve().parents[1]
 
-# On Windows the default Proactor loop sporadically raises WinError 52 on
-# fresh loopback connections after a container port reconnect; the selector
-# loop is stable for local PostgreSQL integration tests.
-if sys.platform == "win32":
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+# Keep the default asyncio event loop policy on Windows: the Proactor loop is
+# required for asyncio subprocesses (used by the Go runner E2E test). The
+# loopback connection hiccups some hosts show are handled by fixture retries.
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
@@ -43,11 +42,25 @@ TEST_DB_NAME = TEST_DATABASE_URL.rsplit("/", 1)[-1].split("?", 1)[0]
 # Must be set before importing application modules (Settings reads env vars).
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("JWT_SECRET_KEY", "pytest-only-jwt-secret-key-0123456789abcdef")
+# Milestone 2: isolated PKI and local evidence store per test session.
+_TEST_TMP_ROOT = tempfile.mkdtemp(prefix="nemesisx-test-")
+os.environ.setdefault("PKI_DIR", os.path.join(_TEST_TMP_ROOT, "pki"))
+os.environ.setdefault("EVIDENCE_BACKEND", "local")
+os.environ.setdefault("EVIDENCE_LOCAL_DIR", os.path.join(_TEST_TMP_ROOT, "evidence"))
+
+import uuid  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 from app.core.config import Settings  # noqa: E402
+from app.core.pki import get_pki  # noqa: E402
 from app.domain.models import Base  # noqa: E402
+from app.domain.services.runner_token_service import create_bootstrap_token  # noqa: E402
 from app.infra.db import get_engine, get_sessionmaker  # noqa: E402
+from app.infra.evidence_store import LocalEvidenceStore  # noqa: E402
+from app.infra.runner_grpc import start_control_plane_grpc  # noqa: E402
+from app.infra.runner_hub import RunnerSessionHub  # noqa: E402
 from app.main import create_app  # noqa: E402
+from tests.helpers import create_workspace, register  # noqa: E402
 
 
 async def _recreate_database() -> None:
@@ -149,3 +162,42 @@ async def db_session(_clean_database: None) -> AsyncIterator[AsyncSession]:
     factory = get_sessionmaker(TEST_DATABASE_URL)
     async with factory() as session:
         yield session
+
+
+@pytest_asyncio.fixture()
+async def grpc_env(client: AsyncClient, db_session: AsyncSession) -> AsyncIterator[SimpleNamespace]:
+    """Running enrollment (TLS) + session (mTLS) gRPC servers on ephemeral ports."""
+    admin_token, _ = await register(client, "grpc-admin@example.com")
+    workspace = await create_workspace(client, admin_token, "gRPC Workspace")
+    token, _ = await create_bootstrap_token(
+        db_session, workspace_id=uuid.UUID(workspace["id"]), ttl_minutes=10
+    )
+    await db_session.commit()
+
+    settings = Settings()
+    pki = get_pki(settings.pki_dir, settings.runner_cert_ttl_days)
+    hub = RunnerSessionHub()
+    store = LocalEvidenceStore(settings.evidence_local_dir)
+    endpoints = await start_control_plane_grpc(
+        session_factory=get_sessionmaker(),
+        pki=pki,
+        hub=hub,
+        evidence_store=store,
+        host="127.0.0.1",
+        enrollment_port=0,
+        mtls_port=0,
+    )
+    env = SimpleNamespace(
+        admin_token=admin_token,
+        workspace_id=workspace["id"],
+        token=token,
+        settings=settings,
+        pki=pki,
+        hub=hub,
+        store=store,
+        endpoints=endpoints,
+    )
+    try:
+        yield env
+    finally:
+        await endpoints.stop(grace=0.2)

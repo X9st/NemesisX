@@ -2,7 +2,7 @@
 
 面向企业级安全团队的人机协同自动化渗透测试与漏洞生命周期管理平台 —— **控制面（Python / FastAPI）+ 执行面（Go）+ 安全 IDE 工作台（React）** 三层事件驱动架构，跨服务契约由 Protobuf（Buf）与 OpenAPI 3.1 强制约束。
 
-> 全部设计与开发规范见 [`CLAUDE.md`](./CLAUDE.md) 与 [`docs/`](./docs)。当前进度：**Milestone 0 已完成（已提交），Milestone 1 数据底座、多租户 RBAC 与资产 DSL 已实现（待验收）**；后续里程碑按 `docs/` 规范推进。
+> 全部设计与开发规范见 [`CLAUDE.md`](./CLAUDE.md) 与 [`docs/`](./docs)。当前进度：**Milestone 0（`2b403ca`）与 Milestone 1（`9bc65f2`）已提交；Milestone 2（Go 分布式执行节点、物理级安全网关与 0-Token 剧本引擎）已实现，待验收**。
 
 ## 仓库结构
 
@@ -140,13 +140,50 @@ buf generate      # 需要联网访问 buf.build 远端插件
 - 生成代码禁止手改；变更契约先改 `.proto` 再重新生成。
 - Python 生成桩需要 `protobuf` 运行时与生成器版本匹配（当前生成器为 Protobuf Python 7.x）。
 
+## Milestone 2：分布式执行节点、安全网关与 0-Token 剧本
+
+### 控制面（Python）
+
+- `app/core/pki.py`：根 CA 与 gRPC 服务端证书（持久化于 `PKI_DIR`），按节点 CSR 签发 ClientAuth 证书（CN=runner_id，SHA-256 指纹入库 `runner_nodes.cert_fingerprint`）。
+- `app/infra/runner_grpc.py`：
+  - 监听 **两个端口**：`GRPC_PORT`（默认 7443）仅做服务端 TLS，用于 `EnrollRunner` 用一次性 `Bootstrap Token` 换取客户端证书；证书签发成功后返回 `control_plane_endpoint` 指向 **mTLS 端口 `GRPC_PORT+1`（默认 7444）**，`EstablishSession` / `UploadEvidence` 在该端口由 TLS 层强制校验客户端证书。
+  - `EstablishSession`：心跳落库 `runner_nodes`（labels、metrics、last_heartbeat_at、ONLINE/OFFLINE）、转发遥测/告警/任务完成/重放结果并支持向节点下发 `ControlCommand`；gRPC keepalive 及时感知节点掉线。
+  - `UploadEvidence`：分片流式接收（≤64 MiB），校验末片 SHA-256 后写入本地或 MinIO/S3（`EvidenceStore`），对象键 `<engagement_id>/<evidence_id>.gz`。
+- `app/infra/evidence_store.py`：`LocalEvidenceStore`（开发/测试降级）与 `S3EvidenceStore`（MinIO SDK，`EVIDENCE_BACKEND=s3` 默认）。
+- `app/grpc_main.py`：独立启动 gRPC 网关：`.venv/Scripts/python.exe -m app.grpc_main`。
+
+### 执行节点 `nemesis-node`（Go）
+
+```bash
+cd services/execution-node
+go build -o bin/nemesis-node ./cmd/nemesis-node
+./bin/nemesis-node --mode all \
+  --health-addr 127.0.0.1:8081 \
+  --control-plane-addr 127.0.0.1:7443 \
+  --ca-cert ../control-plane/data/pki/control-plane-ca.crt \
+  --state-dir ./state --bootstrap-token <TOKEN> \
+  --runner-name edge-01 --labels zone=intranet,cap=docker,region=ap-east \
+  --gateway-addr 127.0.0.1:8080
+```
+
+- `internal/runner`：纯出站 mTLS（ECDSA P-256 CSR 注册 → 持久化证书 → `EstablishSession` 双向流，心跳 10s 可配）+ 命令分发（`sync_policy` / `execute_tool` / `execute_playbook` / `replay_http` / `cancel_task`）与 `UploadEvidence` 分片上传。
+- `internal/gateway`：
+  - 本地根 CA + 内存 LRU 动态签发 HTTPS MITM 叶证书（`gateway-ca.crt` 落盘供沙箱/客户端信任）。
+  - 四重确定性拦截：`ScopeEnforcer`（CIDR / 域名通配符 / URL 正则 / 端口，**DENY 优先**、默认拒绝，`net.Dialer.Control` 在连接前校验解析后的真实 IP，私有/回环/链路本地/元数据地址无显式 ALLOW CIDR 一律拒绝 → 防 DNS Rebinding/SSRF）；`OperationGuard`（`READ_ONLY` 阻断 `POST/PUT/DELETE/PATCH` 及 GraphQL mutation，支持白名单路径；`ACTIVE_VERIFY` 阻断 `DROP TABLE` 等破坏特征）；`CircuitBreakers`（按 `(engagement_id, host)` 令牌桶限速 + 10s 滑动窗口失败率熔断，触发 `TARGET_DEGRADED`）；`WAFSentinel`（Cloudflare/AWS/Aliyun/ModSecurity/Imperva/Akamai/F5 指纹，重复命中触发 `WAF_DETECTED`）。
+  - 拦截响应：`403/429/503` + `X-Nemesis-Block-Reason: OUT_OF_SCOPE | READ_ONLY_BLOCKED | DESTRUCTIVE_BLOCKED | CIRCUIT_OPEN | RATE_LIMITED | NO_POLICY`。
+  - 遥测按批回传 `TrafficTelemetryBatch`；原始 HTTP 报文（上限 10MB、超出截断标记）gzip 为 `application/gzip+http` 证据胶囊，经 `UploadEvidence` 回传。
+- `internal/sandbox`：`SandboxProvider` 接口 + Docker/Podman CLI 驱动（可选 `--sandbox-runtime-class runsc` gVisor），强制 `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/SSL_CERT_FILE/NODE_EXTRA_CA_CERTS` 指向 SafetyGateway，CPU/内存/PIDs 限制、只读根文件系统、`/tmp` tmpfs、TTL 超时与 `CancelTaskCommand` 强制清理。
+- `internal/replay`：`NemesisX Playbook YAML` 解析、变量替换（`target.*` / `vault.*` / 自定义变量）、JSONPath 提取、断言（`status_code` / `jsonpath_exists` / `body_not_contains`）；所有请求强制走 SafetyGateway，输出三态：`STILL_VULNERABLE`（前置通过 + 核心断言全通过）、`FIXED`（前置通过 + 核心断言在有效 HTTP 响应上失败）、`INCONCLUSIVE`（前置失败 / 传输错误 / 网关拦截 / 核心 5xx）。
+
+> 安全上下文约定：代理请求可通过 `X-Nemesis-Engagement-Id` / `X-Nemesis-Checkpoint-Id` 请求头或 `Proxy-Authorization: Basic <engagement_id>:<checkpoint_node_id>` 绑定战役上下文；未同步任何策略时网关 fail-closed（`403 NO_POLICY`），最近一次同步的策略作为默认策略。
+
 ## 自检
 
 ```bash
 bash scripts/selfcheck.sh
 ```
 
-覆盖：`buf lint` → Go `gofmt`/`go vet`/`golangci-lint`/`go test`/`go build` + `/healthz` 冒烟 → 拉起 compose PostgreSQL 并 `alembic upgrade head` + `alembic check` → 控制面 `ruff`/`mypy --strict`/`pytest`（真实测试库）→ Web `typecheck`/`build` → `docker compose config` → 单文件行数与 `any`/`@ts-ignore` 扫描。
+覆盖：`buf lint` → Go `gofmt`/`go vet`/`golangci-lint`/`go test`/`go build`(含 `nemesis-node` 可执行文件) + `/healthz` 冒烟 → 拉起 compose 全部基础设施（PostgreSQL 16 + pgvector、MinIO）→ `alembic upgrade head` + `alembic check` → 控制面 `ruff`/`mypy --strict`/`pytest`（真实 PostgreSQL、MinIO 及 Python↔Go 真实 gRPC 端到端测试）→ Web `typecheck`/`build` → `docker compose config` → 单文件行数与 `any`/`@ts-ignore` 扫描。
 
 ## 里程碑进度
 
@@ -157,11 +194,19 @@ bash scripts/selfcheck.sh
 - [x] `web/`：Vite 6 + React 19 + Tailwind v4 + TanStack Router/Query + Zustand 骨架
 - [x] `deploy/docker-compose.yml`：PostgreSQL 16 + pgvector、NATS JetStream、MinIO + 桶初始化
 
-**Milestone 1（已完成，待验收）**
+**Milestone 1（已完成并提交，`9bc65f2`）**
 - [x] 22 张核心表的 SQLAlchemy 2.0 模型与迁移 `0001_m1_schema`（UUIDv7 主键、TIMESTAMPTZ、软删除、pgvector HNSW、GIN 索引）
 - [x] Argon2id、JWT、AES-256-GCM `enc:v1:` Secret Vault、租户仓储隔离、声明式 RBAC 与不可篡改审计
 - [x] 资产检索 DSL（AST、深度/条件限流、参数化 SQL 编译）与 `POST .../assets/query`
 - [x] 认证、工作空间、成员、Secret Vault、资产与审计接口 + 响应信封 / RFC 9457 错误
 - [x] 真实 PostgreSQL 16 + pgvector 的单元与集成测试
 
-不在以上里程碑内（按 `CLAUDE.md` 顺序推进）：Go 网关四重防线与沙箱、DAG 编排与 SAST、IDE 工作台完整交互、`.nmx` 归档与全栈 compose。
+**Milestone 2（已完成，待验收）**
+- [x] 控制面 `RunnerControlService`：`EnrollRunner`（Bootstrap Token + CSR 签发）、`EstablishSession`（心跳入库与事件记录）、`UploadEvidence`（分片 + SHA-256 + S3/MinIO 落盘），enrollment/mTLS 双监听
+- [x] Go 纯出站 mTLS 节点：注册、心跳、命令分发（`sync_policy` / `execute_tool` / `execute_playbook` / `replay_http` / `cancel_task`）
+- [x] 物理级安全网关：MITM 动态证书、Scope（DNS Rebinding 防护）/ Operation Mode / Circuit Breaker / WAF Sentinel、遥测与证据回传
+- [x] 隔离沙箱运行时接口与 Docker/Podman 驱动（gVisor 可配）
+- [x] 0-Token Playbook YAML 引擎与三态判定
+- [x] Go 单元测试（网关、熔断、WAF、Scope、Replay 三态、沙箱、命令分发）+ Python 真实 gRPC/端到端测试
+
+不在以上里程碑内（按 `CLAUDE.md` 顺序推进）：DAG 多智能体编排与 SAST、IDE 工作台完整交互、`.nmx` 归档与全栈 compose。

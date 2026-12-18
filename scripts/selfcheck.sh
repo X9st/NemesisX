@@ -32,13 +32,14 @@ section "2/9 Go: gofmt / go vet / golangci-lint / go test / go build"
     echo "NOTE: no C compiler on PATH; -race skipped, running go test ./... (run -race in CI)"
     go test ./...
   fi
-  go build -o bin/nemesis-node ./cmd/nemesis-node
+  go build -o "bin/nemesis-node$(go env GOEXE)" ./cmd/nemesis-node
 )
 
 section "3/9 Go: /healthz smoke test"
 (
   cd services/execution-node
-  ./bin/nemesis-node --health-addr 127.0.0.1:8081 >/tmp/nemesis-node-selfcheck.log 2>&1 &
+  NODE_BIN="./bin/nemesis-node$(go env GOEXE)"
+  "$NODE_BIN" --health-addr 127.0.0.1:8081 >/tmp/nemesis-node-selfcheck.log 2>&1 &
   NODE_PID=$!
   trap 'kill "$NODE_PID" >/dev/null 2>&1 || true' EXIT
   # Windows loopback connects can fail transiently (WSAEADDRINUSE/WinError 52),
@@ -56,8 +57,8 @@ section "3/9 Go: /healthz smoke test"
   echo "$BODY"
 )
 
-section "4/9 Infra: PostgreSQL 16 + pgvector (Docker Compose)"
-compose up -d postgres
+section "4/9 Infra: PostgreSQL 16 + pgvector / MinIO (Docker Compose)"
+compose up -d
 for _ in $(seq 1 60); do
   if compose exec -T postgres pg_isready -U nemesisx -d nemesisx >/dev/null 2>&1; then
     break
@@ -65,7 +66,14 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 compose exec -T postgres pg_isready -U nemesisx -d nemesisx
-echo "PostgreSQL is ready"
+for _ in $(seq 1 60); do
+  if curl -fsS -m 2 http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+curl -fsS -m 3 http://127.0.0.1:9000/minio/health/live >/dev/null
+echo "PostgreSQL and MinIO are ready"
 
 section "5/9 Database: alembic upgrade head + alembic check"
 (
@@ -74,7 +82,7 @@ section "5/9 Database: alembic upgrade head + alembic check"
   "$PY_SHELL" -m alembic check
 )
 
-section "6/9 Control plane: ruff / mypy / pytest (real PostgreSQL test DB)"
+section "6/9 Control plane: ruff / mypy / pytest (real PostgreSQL, MinIO, Go runner e2e)"
 (
   cd services/control-plane
   "$PY_SHELL" -m ruff check .

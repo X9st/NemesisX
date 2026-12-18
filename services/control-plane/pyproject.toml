@@ -25,6 +25,8 @@ dependencies = [
     "cryptography>=43.0,<50.0",
     "email-validator>=2.1,<3.0",
     "pgvector>=0.3,<1.0",
+    # Milestone 2: S3/MinIO evidence capsule storage for runner uploads.
+    "minio>=7.2,<8.0",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +36,8 @@ dev = [
     "httpx>=0.27,<1.0",
     "ruff>=0.7,<1.0",
     "mypy>=1.11,<2.0",
+    "types-grpcio>=1.0,<2.0",
+    "editables>=0.5",
 ]
 
 [tool.hatch.build.targets.wheel]
