@@ -1,0 +1,21 @@
+version: v2
+
+modules:
+  - path: .
+
+lint:
+  use:
+    - STANDARD
+  except:
+    # The runner control tunnel intentionally uses domain messages
+    # (RunnerEvent / ControlCommand) as streaming envelopes instead of
+    # per-RPC Request/Response wrappers.
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    # docs/01 fixes the on-disk layout as proto/runner/v1 while the proto
+    # package stays nemesisx.runner.v1 (as specified in docs/04).
+    - PACKAGE_DIRECTORY_MATCH
+
+breaking:
+  use:
+    - FILE

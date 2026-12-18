@@ -1,0 +1,18 @@
+version: v2
+
+plugins:
+  # Go: execution-node consumes the generated gRPC client/server stubs.
+  - remote: buf.build/protocolbuffers/go
+    out: ../services/execution-node/gen
+    opt:
+      - paths=source_relative
+  - remote: buf.build/grpc/go
+    out: ../services/execution-node/gen
+    opt:
+      - paths=source_relative
+
+  # Python: control-plane consumes the generated gRPC stubs via app.gen.*
+  - remote: buf.build/protocolbuffers/python
+    out: ../services/control-plane/app/gen
+  - remote: buf.build/grpc/python
+    out: ../services/control-plane/app/gen

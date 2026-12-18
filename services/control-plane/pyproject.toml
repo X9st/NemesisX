@@ -1,0 +1,60 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nemesisx-control-plane"
+version = "0.1.0"
+description = "NemesisX Control Plane: FastAPI API, orchestration and data hub"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic>=2.8,<3.0",
+    "pydantic-settings>=2.4,<3.0",
+    "sqlalchemy[asyncio]>=2.0,<2.1",
+    "asyncpg>=0.29,<1.0",
+    "alembic>=1.13,<2.0",
+    "grpcio>=1.86,<2.0",
+    # Matches the Protobuf Python gencode version emitted by `buf generate`
+    # (remote plugins protocolbuffers/python + grpc/python, currently 7.x).
+    "protobuf>=7.37,<8.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3,<9.0",
+    "pytest-asyncio>=0.24,<2.0",
+    "httpx>=0.27,<1.0",
+    "ruff>=0.7,<1.0",
+    "mypy>=1.11,<2.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app", "tests", "migrations"]
+# Generated protobuf/gRPC stubs are produced by buf and must not be hand-edited.
+extend-exclude = ["app/gen"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+# Generated protobuf/gRPC stubs (app/gen) are not hand-written and not type-checked here.
+exclude = "app[/\\\\]gen"
+
+[[tool.mypy.overrides]]
+module = ["app.gen.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

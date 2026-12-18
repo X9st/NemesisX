@@ -1,0 +1,270 @@
+syntax = "proto3";
+
+package nemesisx.runner.v1;
+
+option go_package = "github.com/X9st/NemesisX/services/execution-node/gen/runner/v1;runnerv1";
+
+// RunnerControlService is the single outbound mTLS gRPC contract between the
+// Go execution node (nemesis-node) and the Python control plane.
+//
+// The runner always dials out; no inbound port is ever opened inside a
+// customer intranet. Commands, telemetry, alerts and evidence all reuse this
+// one encrypted tunnel.
+service RunnerControlService {
+  // EnrollRunner exchanges a one-time short-lived bootstrap token for a
+  // node-scoped mTLS client certificate. The runner generates its keypair
+  // locally and only sends a CSR; the private key never leaves the node.
+  rpc EnrollRunner(EnrollRunnerRequest) returns (EnrollRunnerResponse);
+
+  // EstablishSession is the long-lived bidirectional control stream:
+  // the control plane pushes ControlCommand messages, the runner reports
+  // heartbeats, tool output, task completions, gateway alerts and traffic
+  // telemetry batches.
+  rpc EstablishSession(stream RunnerEvent) returns (stream ControlCommand);
+
+  // UploadEvidence streams a gzip-compressed evidence capsule to the control
+  // plane, which persists it to S3/MinIO and verifies the SHA-256 checksum.
+  rpc UploadEvidence(stream EvidenceChunk) returns (UploadEvidenceResponse);
+}
+
+// ---------------------------------------------------------------------------
+// Enrollment
+// ---------------------------------------------------------------------------
+
+message EnrollRunnerRequest {
+  string bootstrap_token = 1;
+  string runner_name = 2;
+  map<string, string> labels = 3;
+  // PEM-encoded PKCS#10 certificate signing request generated on the runner.
+  string csr_pem = 4;
+  string agent_version = 5;
+}
+
+message EnrollRunnerResponse {
+  string runner_id = 1;
+  // PEM-encoded client certificate signed by the control plane CA.
+  string client_cert_pem = 2;
+  // PEM-encoded control plane CA bundle used to verify the gRPC endpoint.
+  string ca_cert_pem = 3;
+  int64 cert_expires_at_ms = 4;
+  string control_plane_endpoint = 5;
+}
+
+// ---------------------------------------------------------------------------
+// Control plane -> runner commands
+// ---------------------------------------------------------------------------
+
+enum OperationMode {
+  OPERATION_MODE_UNSPECIFIED = 0;
+  OPERATION_MODE_READ_ONLY = 1;
+  OPERATION_MODE_ACTIVE_VERIFY = 2;
+}
+
+enum ScopeRuleEffect {
+  SCOPE_RULE_EFFECT_UNSPECIFIED = 0;
+  SCOPE_RULE_EFFECT_ALLOW = 1;
+  SCOPE_RULE_EFFECT_DENY = 2;
+}
+
+enum ScopeMatchType {
+  SCOPE_MATCH_TYPE_UNSPECIFIED = 0;
+  SCOPE_MATCH_TYPE_CIDR = 1;
+  SCOPE_MATCH_TYPE_DOMAIN_WILDCARD = 2;
+  SCOPE_MATCH_TYPE_URL_REGEX = 3;
+  SCOPE_MATCH_TYPE_PORT_RANGE = 4;
+}
+
+message ScopeRule {
+  string rule_id = 1;
+  ScopeRuleEffect effect = 2;
+  ScopeMatchType match_type = 3;
+  string pattern = 4;
+  // DENY always wins over ALLOW regardless of priority.
+  int32 priority = 5;
+}
+
+message SafetyPolicy {
+  double max_qps = 1;
+  double breaker_error_rate_threshold = 2;
+  int32 breaker_window_seconds = 3;
+  repeated string allowed_http_methods = 4;
+  repeated string read_only_allowlist_paths = 5;
+  repeated string blocked_request_patterns = 6;
+  int32 max_evidence_body_bytes = 7;
+}
+
+message SyncPolicyCommand {
+  string engagement_id = 1;
+  OperationMode operation_mode = 2;
+  repeated ScopeRule scope_rules = 3;
+  SafetyPolicy safety_policy = 4;
+  int64 policy_version = 5;
+}
+
+message ExecuteToolCommand {
+  string task_id = 1;
+  string tool_name = 2;
+  string arguments_json = 3;
+  int32 timeout_seconds = 4;
+  string checkpoint_node_id = 5;
+}
+
+message ExecutePlaybookCommand {
+  string task_id = 1;
+  string playbook_id = 2;
+  string playbook_yaml = 3;
+  map<string, string> variables = 4;
+  int32 timeout_seconds = 5;
+  string checkpoint_node_id = 6;
+}
+
+message ReplayHttpCommand {
+  string task_id = 1;
+  string replay_id = 2;
+  // Raw HTTP/1.1 request bytes (request line + headers + body).
+  bytes raw_request = 3;
+  string target_url = 4;
+  int32 timeout_seconds = 5;
+  string checkpoint_node_id = 6;
+}
+
+message CancelTaskCommand {
+  string task_id = 1;
+  string reason = 2;
+}
+
+message ControlCommand {
+  string command_id = 1;
+  string engagement_id = 2;
+  oneof payload {
+    SyncPolicyCommand sync_policy = 10;
+    ExecuteToolCommand execute_tool = 11;
+    ExecutePlaybookCommand execute_playbook = 12;
+    ReplayHttpCommand replay_http = 13;
+    CancelTaskCommand cancel_task = 14;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Runner -> control plane events
+// ---------------------------------------------------------------------------
+
+enum TaskStatus {
+  TASK_STATUS_UNSPECIFIED = 0;
+  TASK_STATUS_SUCCEEDED = 1;
+  TASK_STATUS_FAILED = 2;
+  TASK_STATUS_TIMED_OUT = 3;
+  TASK_STATUS_CANCELLED = 4;
+}
+
+enum GatewayAlertType {
+  GATEWAY_ALERT_TYPE_UNSPECIFIED = 0;
+  GATEWAY_ALERT_TYPE_TARGET_DEGRADED = 1;
+  GATEWAY_ALERT_TYPE_WAF_DETECTED = 2;
+  GATEWAY_ALERT_TYPE_SCOPE_BLOCKED = 3;
+  GATEWAY_ALERT_TYPE_READ_ONLY_BLOCKED = 4;
+}
+
+message HeartbeatEvent {
+  string runner_name = 1;
+  map<string, string> labels = 2;
+  double cpu_percent = 3;
+  double memory_percent = 4;
+  int32 active_sandboxes = 5;
+  string agent_version = 6;
+  // Host:port or URL of the local SafetyGateway proxy.
+  string gateway_addr = 7;
+}
+
+message ToolOutputChunk {
+  string task_id = 1;
+  // "stdout" or "stderr".
+  string stream = 2;
+  string text = 3;
+  int64 seq = 4;
+}
+
+message TaskCompletedEvent {
+  string task_id = 1;
+  TaskStatus status = 2;
+  int32 exit_code = 3;
+  string result_json = 4;
+  string error_message = 5;
+  int64 duration_ms = 6;
+}
+
+message GatewayAlertEvent {
+  GatewayAlertType alert_type = 1;
+  string engagement_id = 2;
+  string host = 3;
+  string detail = 4;
+  double metric_value = 5;
+  string checkpoint_node_id = 6;
+  int64 timestamp_ms = 7;
+}
+
+message TrafficTelemetryBatch {
+  repeated TrafficSummary items = 1;
+}
+
+message TrafficSummary {
+  string engagement_id = 1;
+  string checkpoint_node_id = 2;
+  string method = 3;
+  string url = 4;
+  int32 status_code = 5;
+  int64 latency_ms = 6;
+  int64 response_bytes = 7;
+  // Empty when forwarded; otherwise e.g. OUT_OF_SCOPE / READ_ONLY_BLOCKED.
+  string block_reason = 8;
+  // Links the summary to an uploaded EvidenceCapsule.
+  string evidence_sha256 = 9;
+}
+
+message ReplayResultEvent {
+  string replay_id = 1;
+  string task_id = 2;
+  string engagement_id = 3;
+  string checkpoint_node_id = 4;
+  int32 status_code = 5;
+  map<string, string> headers = 6;
+  bytes body = 7;
+  bool blocked = 8;
+  string block_reason = 9;
+  int64 duration_ms = 10;
+  string evidence_sha256 = 11;
+}
+
+message RunnerEvent {
+  string runner_id = 1;
+  int64 timestamp_ms = 2;
+  oneof payload {
+    HeartbeatEvent heartbeat = 10;
+    ToolOutputChunk tool_output = 11;
+    TaskCompletedEvent task_completed = 12;
+    GatewayAlertEvent gateway_alert = 13;
+    TrafficTelemetryBatch traffic_batch = 14;
+    ReplayResultEvent replay_result = 15;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Evidence upload
+// ---------------------------------------------------------------------------
+
+message EvidenceChunk {
+  string engagement_id = 1;
+  string evidence_id = 2;
+  // e.g. "application/gzip+http".
+  string content_type = 3;
+  // Chunk payload, 256 KiB by default.
+  bytes data = 4;
+  bool is_final = 5;
+  // Full SHA-256 hex digest, carried by the final chunk.
+  string sha256_checksum = 6;
+}
+
+message UploadEvidenceResponse {
+  string evidence_id = 1;
+  string s3_object_key = 2;
+}
