@@ -9,9 +9,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.assets import router as assets_router
+from app.api.audit_logs import router as audit_logs_router
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.members import router as members_router
 from app.api.meta import router as meta_router
+from app.api.secrets import router as secrets_router
+from app.api.workspaces import router as workspaces_router
 from app.core.config import Settings, get_settings
+from app.core.errors import register_exception_handlers
+from app.core.middleware import RequestIDMiddleware
 
 API_V1_PREFIX = "/api/v1"
 
@@ -20,14 +28,14 @@ API_V1_PREFIX = "/api/v1"
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Lifecycle hook.
 
-    Milestone 0 intentionally opens no external connections (PostgreSQL, NATS,
-    S3) on startup so the skeleton boots without infrastructure running.
+    No external connections are opened on startup so /healthz works without
+    infrastructure; database sessions are created lazily per request.
     """
     yield
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the FastAPI application with CORS and routers wired up."""
+    """Build the FastAPI application with middleware, errors and routers."""
     config = settings if settings is not None else get_settings()
     application = FastAPI(
         title="NemesisX Control Plane",
@@ -45,9 +53,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         expose_headers=["X-Request-ID"],
         max_age=86400,
     )
+    application.add_middleware(RequestIDMiddleware)
+    register_exception_handlers(application)
 
     application.include_router(health_router)
-    application.include_router(meta_router, prefix=API_V1_PREFIX)
+    for router in (
+        meta_router,
+        auth_router,
+        workspaces_router,
+        members_router,
+        secrets_router,
+        assets_router,
+        audit_logs_router,
+    ):
+        application.include_router(router, prefix=API_V1_PREFIX)
     return application
 
 

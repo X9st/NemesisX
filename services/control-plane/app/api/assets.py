@@ -1,0 +1,81 @@
+"""Asset endpoints: creation, lookup and DSL-driven query."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Depends, Request, status
+
+from app.api.deps import get_client_ip, require_permission
+from app.core.envelope import envelope, pagination_meta
+from app.core.rbac import Permission
+from app.core.request_context import get_request_id
+from app.domain.context import WorkspaceContext
+from app.domain.schemas import (
+    AssetCreate,
+    AssetOut,
+    AssetQueryData,
+    AssetQueryRequest,
+)
+from app.domain.services import asset_service
+
+router = APIRouter(prefix="/workspaces/{workspace_id}/assets", tags=["assets"])
+
+_READ = Depends(require_permission(Permission.ASSET_READ))
+_WRITE = Depends(require_permission(Permission.ASSET_WRITE))
+
+
+def _asset_payload(asset: Any) -> dict[str, Any]:
+    return AssetOut.model_validate(asset).model_dump(mode="json")
+
+
+@router.post("/query")
+async def query_assets(
+    payload: AssetQueryRequest,
+    request: Request,
+    ctx: WorkspaceContext = _READ,
+) -> dict[str, Any]:
+    result = await asset_service.query_assets(
+        ctx.session,
+        ctx=ctx,
+        query=payload.query,
+        limit=payload.limit,
+        offset=payload.offset,
+    )
+    data = AssetQueryData(
+        items=[AssetOut.model_validate(asset) for asset in result.items],
+        aggregates=result.aggregates,
+    )
+    return envelope(
+        data.model_dump(mode="json"),
+        get_request_id(request),
+        pagination=pagination_meta(
+            total=result.total, limit=payload.limit, offset=payload.offset
+        ),
+    )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def create_asset(
+    payload: AssetCreate,
+    request: Request,
+    ctx: WorkspaceContext = _WRITE,
+) -> dict[str, Any]:
+    asset = await asset_service.create_asset(
+        ctx.session,
+        ctx=ctx,
+        data=payload,
+        actor_ip=get_client_ip(request),
+    )
+    return envelope(_asset_payload(asset), get_request_id(request))
+
+
+@router.get("/{asset_id}")
+async def get_asset(
+    asset_id: uuid.UUID,
+    request: Request,
+    ctx: WorkspaceContext = _READ,
+) -> dict[str, Any]:
+    asset = await asset_service.get_asset(ctx.session, ctx=ctx, asset_id=asset_id)
+    return envelope(_asset_payload(asset), get_request_id(request))

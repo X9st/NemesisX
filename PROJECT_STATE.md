@@ -1,32 +1,31 @@
 # NemesisX — PROJECT_STATE
 
 - 更新时间：2026-12-18
-- 当前阶段：**Milestone 0（脚手架、契约、本地基础设施）已完成**
-- 下一阶段：Milestone 1（数据模型、认证、多租户 RBAC、资产 DSL）
+- 当前阶段：**Milestone 1（数据底座、多租户 RBAC 与资产 DSL）实现完成，待用户验收**
+- 已提交基线：`2b403ca feat: initialize NemesisX monorepo scaffold and contracts (Milestone 0)`
+- 下一阶段（待确认后）：Milestone 2（Go 分布式执行面与物理级安全网关）
 
-## 本阶段目标
-
-按 `CLAUDE.md` Milestone 0 初始化 Monorepo 三端骨架、Protobuf 契约与 `deploy/docker-compose.yml`，并保证三端可编译/启动且 `/healthz` 返回 200。
-
-## 已完成（产物路径）
+## Milestone 1 已完成（产物路径）
 
 | 模块 | 产物 |
 | --- | --- |
-| 契约 | `proto/buf.yaml`、`proto/buf.gen.yaml`、`proto/runner/v1/runner.proto`（EnrollRunner / EstablishSession / UploadEvidence） |
-| 契约生成 | `services/execution-node/gen/runner/v1/*.pb.go`、`services/control-plane/app/gen/runner/v1/*_pb2*.py` |
-| 控制面 | `services/control-plane/pyproject.toml`、`app/main.py`、`app/api/{health,meta}.py`、`app/core/config.py`、`app/infra/contract_stubs.py`、`alembic.ini`、`migrations/`、`tests/` |
-| 执行节点 | `services/execution-node/go.mod`、`cmd/nemesis-node/main.go`、`internal/{buildinfo,config,health}`、`internal/runner/contract_test.go`、子系统包占位 |
-| 前端 | `web/`（Vite 6 + React 19 + Tailwind v4 + TanStack Router/Query + Zustand；`/healthz` 内置插件 + `/api` 代理） |
-| 基础设施 | `deploy/docker-compose.yml`、`deploy/.env.example`（PostgreSQL 16 + pgvector / NATS JetStream / MinIO + 桶初始化） |
-| 工程 | `README.md`、`.gitignore`、`scripts/selfcheck.sh` |
+| 数据模型 | `services/control-plane/app/domain/models/`（identity / asset / engagement / finding / memory / infra / audit）共 22 张表：UUIDv7 主键、TIMESTAMPTZ、软删除、GIN/HNSW 索引、`assets.source` 含 `SAST_EXTRACTED` |
+| 迁移 | `services/control-plane/migrations/versions/0001_initial_schema.py`（`CREATE EXTENSION vector`、HNSW `vector_cosine_ops`、`trg_audit_logs_immutable` 触发器）；`alembic upgrade head` / `alembic check` 通过 |
+| 安全原语 | `app/core/security.py`（Argon2id + HS256 JWT）、`app/core/crypto.py`（AES-256-GCM `enc:v1:`）、`app/core/rbac.py`（角色权限矩阵）、`app/core/ids.py`（UUIDv7）、`app/core/errors.py`（RFC 9457）、`app/core/envelope.py` |
+| 租户隔离 | `app/infra/repositories/base.py`（`TenantRepository` 强制 `workspace_id` + 软删除过滤）、`app/api/deps.py`（`require_permission`，非成员 404） |
+| DSL | `app/domain/dsl/`（lexer / parser / ast / compiler / errors）：AST 参数化编译，最大深度 6、条件 20、IN 值 50 |
+| 服务与接口 | `app/domain/services/*`、`app/api/{auth,workspaces,members,secrets,assets,audit_logs}.py`：注册/登录/me、工作空间 CRUD、成员 RBAC、Secret Vault（加密存取/reveal/删除）、资产创建与 DSL 查询、审计日志只读 |
+| 测试 | `services/control-plane/tests/`：138 项通过（覆盖安全原语、RBAC 矩阵、租户越权、审计不可变、Vault 密文、DSL 合法/非法/超限/注入、资产查询聚合与分页） |
+| 自检 | `scripts/selfcheck.sh`（9 步：Proto → Go → PostgreSQL 拉起 → Alembic → ruff/mypy/pytest → Web → compose → 源码卫生） |
+| 文档 | `README.md`（API 一览、安全要点、M1 进度）、`.env.example`（JWT / VAULT 变量） |
 
 ## 待决策
 
-1. **MinIO 镜像替代**：上游 `minio/minio`、`minio/mc` 已从 Docker Hub 移除，现采用 Chainguard 构建的 `cgr.dev/chainguard/minio` 与 `minio-client`（digest 锁定）。推荐 Milestone 0–4 沿用；Milestone 5 交付前评估是否切换 RustFS / AIStor。**需要用户确认是否接受该替代。**
-2. 本地工具链基线：`buf 1.76.0`（npm `@bufbuild/buf`）、`golangci-lint 2.16.0`、Go 工具链 1.26（`go.mod` 指令保持 1.23.0）。是否列入 CI 由用户定。
+1. 用户验收 Milestone 1 后提交本次改动（`feat: ... (Milestone 1)`）；当前按要求未 commit。
+2. 生产密钥注入方式（JWT_SECRET_KEY / VAULT_MASTER_KEY）在部署阶段的托管方案，M5 前确定。
 
 ## 下一步（≤3）
 
-1. 用户确认 Milestone 0 验收；随后进入 M1：SQLAlchemy 2.0 异步模型 + Alembic 首版迁移（UUIDv7 主键，覆盖 `docs/02` 核心表）。
-2. Argon2id 认证 / JWT / AES-256-GCM SecretVault / 不可篡改 `audit_logs`。
-3. RBAC `require_permission` 依赖注入 + 工作空间成员 API + 资产 DSL AST 编译器及单测。
+1. 用户验收 Milestone 1 并确认提交；
+2. 启动 Milestone 2：Go `nemesis-node` mTLS 注册/会话/证据上传、`internal/gateway/` 四重防线（Scope / ReadOnly / CircuitBreaker / WAF）、`internal/sandbox/`、`internal/replay/`；
+3. 同步补齐 `docs/02` 的 `engagement:switch_active_mode` 等预留权限对应接口（M2/M3）。

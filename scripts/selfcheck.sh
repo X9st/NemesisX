@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NemesisX Milestone 0 self-check (run from the repository root).
+# NemesisX Milestone 1 self-check (run from the repository root).
 # Usage: bash scripts/selfcheck.sh
 set -euo pipefail
 
@@ -7,15 +7,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 section() { printf '\n===== %s =====\n' "$1"; }
+compose() { docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example "$@"; }
+PY_SHELL=".venv/Scripts/python.exe"
+[ -x "services/control-plane/$PY_SHELL" ] || PY_SHELL=".venv/bin/python"
 
-section "1/7 Proto: buf lint"
+section "1/9 Proto: buf lint"
 (cd proto && buf lint)
 
-section "2/7 Go: gofmt / go vet / go test / go build"
+section "2/9 Go: gofmt / go vet / golangci-lint / go test / go build"
 (
   cd services/execution-node
   test -z "$(gofmt -l .)"
   go vet ./...
+  if command -v golangci-lint >/dev/null 2>&1; then
+    golangci-lint run ./...
+  elif [ -x "$HOME/go/bin/golangci-lint.exe" ]; then
+    "$HOME/go/bin/golangci-lint.exe" run ./...
+  else
+    echo "NOTE: golangci-lint not installed; run it in CI"
+  fi
   if command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1; then
     CGO_ENABLED=1 go test -race ./...
   else
@@ -25,42 +35,65 @@ section "2/7 Go: gofmt / go vet / go test / go build"
   go build -o bin/nemesis-node ./cmd/nemesis-node
 )
 
-section "3/7 Go: /healthz smoke test"
+section "3/9 Go: /healthz smoke test"
 (
   cd services/execution-node
   ./bin/nemesis-node --health-addr 127.0.0.1:8081 >/tmp/nemesis-node-selfcheck.log 2>&1 &
   NODE_PID=$!
   trap 'kill "$NODE_PID" >/dev/null 2>&1 || true' EXIT
-  for _ in $(seq 1 30); do
-    curl -fsS http://127.0.0.1:8081/healthz >/dev/null 2>&1 && break
-    sleep 0.2
+  # Windows loopback connects can fail transiently (WSAEADDRINUSE/WinError 52),
+  # so retry until a successful response is captured.
+  BODY=""
+  for _ in $(seq 1 40); do
+    if BODY="$(curl -fsS http://127.0.0.1:8081/healthz 2>/dev/null)"; then
+      break
+    fi
+    sleep 0.25
   done
-  curl -fsS http://127.0.0.1:8081/healthz
-  echo
+  if [ -z "$BODY" ]; then
+    echo "nemesis-node /healthz did not respond"; exit 1
+  fi
+  echo "$BODY"
 )
 
-section "4/7 Control plane: ruff / mypy / pytest"
+section "4/9 Infra: PostgreSQL 16 + pgvector (Docker Compose)"
+compose up -d postgres
+for _ in $(seq 1 60); do
+  if compose exec -T postgres pg_isready -U nemesisx -d nemesisx >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+compose exec -T postgres pg_isready -U nemesisx -d nemesisx
+echo "PostgreSQL is ready"
+
+section "5/9 Database: alembic upgrade head + alembic check"
 (
   cd services/control-plane
-  PY=".venv/Scripts/python.exe"
-  [ -x "$PY" ] || PY=".venv/bin/python"
-  "$PY" -m ruff check .
-  "$PY" -m mypy app
-  "$PY" -m pytest -q
+  "$PY_SHELL" -m alembic upgrade head
+  "$PY_SHELL" -m alembic check
 )
 
-section "5/7 Web: typecheck / build"
+section "6/9 Control plane: ruff / mypy / pytest (real PostgreSQL test DB)"
+(
+  cd services/control-plane
+  "$PY_SHELL" -m ruff check .
+  "$PY_SHELL" -m mypy app
+  "$PY_SHELL" -m pytest -q
+)
+
+section "7/9 Web: typecheck / build"
 (
   cd web
   npm run typecheck
   npm run build
 )
 
-section "6/7 Deploy: compose config validation"
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config -q
+section "8/9 Deploy: compose config validation"
+compose config -q
 echo "docker-compose config OK"
 
-section "7/7 Source hygiene: file length + any/ts-ignore scan"
+section "9/9 Source hygiene: file length + any/ts-ignore scan"
 (
   MAX_LINES=600
   : >/tmp/nemesisx_overlines.txt

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET = "dev-only-jwt-secret-change-me-in-production-0123456789"
+DEV_VAULT_MASTER_KEY = "bmVtZXNpc3gtZGV2LXZhdWx0LW1hc3Rlci1rZXktMDE="
 
 
 class Settings(BaseSettings):
@@ -31,7 +36,21 @@ class Settings(BaseSettings):
     s3_secret_key: str = "nemesisx-secret"
     s3_bucket: str = "nemesisx-evidence"
 
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    # --- Authentication / JWT ---
+    jwt_secret_key: str = DEV_JWT_SECRET
+    jwt_algorithm: str = "HS256"
+    jwt_issuer: str = "nemesisx-control-plane"
+    access_token_expire_minutes: int = Field(default=60, ge=1, le=1440)
+    # Registration is public during early milestones; set false once an IdP exists.
+    allow_registration: bool = True
+
+    # --- Secret Vault (AES-256-GCM) ---
+    # Base64-encoded 32-byte master key. The default is for local development only.
+    vault_master_key: str = DEV_VAULT_MASTER_KEY
+
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -42,6 +61,27 @@ class Settings(BaseSettings):
             if raw and not raw.startswith("["):
                 return [item.strip() for item in raw.split(",") if item.strip()]
         return value
+
+    @field_validator("vault_master_key")
+    @classmethod
+    def _validate_vault_master_key(cls, value: str) -> str:
+        """Ensure the master key decodes to exactly 32 bytes (AES-256)."""
+        try:
+            raw = base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("vault_master_key must be valid base64") from exc
+        if len(raw) != 32:
+            raise ValueError("vault_master_key must decode to exactly 32 bytes")
+        return value
+
+    @model_validator(mode="after")
+    def _forbid_dev_secrets_in_production(self) -> Settings:
+        if self.app_env.lower() == "production":
+            if self.jwt_secret_key == DEV_JWT_SECRET:
+                raise ValueError("JWT_SECRET_KEY must be set in production")
+            if self.vault_master_key == DEV_VAULT_MASTER_KEY:
+                raise ValueError("VAULT_MASTER_KEY must be set in production")
+        return self
 
 
 @lru_cache(maxsize=1)

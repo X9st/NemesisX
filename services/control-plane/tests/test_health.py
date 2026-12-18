@@ -6,10 +6,11 @@ import uuid
 from collections.abc import Iterator
 
 import pytest
+from fastapi.testclient import TestClient
+
 from app import __version__
 from app.core.config import Settings
 from app.main import create_app
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture()
