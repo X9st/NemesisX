@@ -90,10 +90,14 @@ section "6/9 Control plane: ruff / mypy / pytest (real PostgreSQL, MinIO, Go run
   "$PY_SHELL" -m pytest -q
 )
 
-section "7/9 Web: typecheck / build"
+section "7/9 Web: OpenAPI 3.1 export / typed client / typecheck / unit tests / build"
 (
-  cd web
+  cd services/control-plane
+  "$PY_SHELL" scripts/export_openapi.py
+  cd ../../web
+  npm run gen:api
   npm run typecheck
+  npm test
   npm run build
 )
 
@@ -105,8 +109,11 @@ section "9/9 Source hygiene: file length + any/ts-ignore scan"
 (
   MAX_LINES=600
   : >/tmp/nemesisx_overlines.txt
+  # Generated OpenAPI typings (web/src/api/schema.d.ts) are excluded from the
+  # line limit; they are regenerated from openapi.json in step 7.
   find services web/src -type f \( -name '*.py' -o -name '*.go' -o -name '*.ts' -o -name '*.tsx' \) \
     -not -path '*/.venv/*' -not -path '*/node_modules/*' -not -path '*/gen/*' -not -path '*/dist/*' \
+    -not -path '*/api/schema.d.ts' \
     -print | while IFS= read -r f; do
       n=$(wc -l < "$f")
       if [ "$n" -gt "$MAX_LINES" ]; then echo "$f ($n lines)" >>/tmp/nemesisx_overlines.txt; fi

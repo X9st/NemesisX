@@ -9,33 +9,80 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.archive import engagement_router as archive_engagement_router
+from app.api.archive import workspace_router as archive_workspace_router
 from app.api.assets import router as assets_router
 from app.api.audit_logs import router as audit_logs_router
 from app.api.auth import router as auth_router
 from app.api.engagements import engagement_router
 from app.api.engagements import workspace_router as workspace_engagements_router
+from app.api.events import router as events_router
 from app.api.findings import router as findings_router
+from app.api.findings import workspace_router as workspace_findings_router
 from app.api.health import router as health_router
+from app.api.llm_endpoints import router as llm_endpoints_router
+from app.api.llm_endpoints import workspace_router as workspace_llm_endpoints_router
 from app.api.members import router as members_router
 from app.api.meta import router as meta_router
+from app.api.notifications import router as notifications_router
+from app.api.notifications import workspace_router as workspace_notifications_router
+from app.api.overview import router as overview_router
+from app.api.playbooks import router as playbooks_router
+from app.api.playbooks import workspace_router as workspace_playbooks_router
+from app.api.replay import router as replay_router
+from app.api.retests import router as retests_router
+from app.api.runners import token_router as runner_tokens_router
+from app.api.runners import workspace_router as workspace_runners_router
 from app.api.secrets import router as secrets_router
 from app.api.workspaces import router as workspaces_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.middleware import RequestIDMiddleware
+from app.core.pki import get_pki
 from app.engine.runtime import EngineRuntime, build_engine_runtime
+from app.events import connect_event_bus
+from app.infra.evidence_store import create_evidence_store
+from app.infra.runner_grpc import GrpcEndpoints, start_control_plane_grpc
 
 API_V1_PREFIX = "/api/v1"
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Lifecycle hook.
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Start the event bus, optional embedded gRPC servers and clean shutdown."""
+    engine: EngineRuntime = application.state.engine
+    settings: Settings = getattr(application.state, "settings", engine.settings)
+    bus = await connect_event_bus(settings)
+    engine.events = bus
+    application.state.event_bus = bus
 
-    No external connections are opened on startup so /healthz works without
-    infrastructure; database sessions are created lazily per request.
-    """
-    yield
+    grpc_endpoints: GrpcEndpoints | None = None
+    if settings.grpc_embed_enabled and engine.hub is not None:
+        pki = get_pki(settings.pki_dir, settings.runner_cert_ttl_days)
+        store = create_evidence_store(settings)
+        if settings.grpc_mtls_port:
+            mtls_port = settings.grpc_mtls_port
+        else:
+            mtls_port = settings.grpc_port + 1 if settings.grpc_port else 0
+        grpc_endpoints = await start_control_plane_grpc(
+            session_factory=engine.session_factory(),
+            pki=pki,
+            hub=engine.hub,
+            evidence_store=store,
+            host=settings.grpc_host,
+            enrollment_port=settings.grpc_port,
+            mtls_port=mtls_port,
+            events=bus,
+        )
+        application.state.grpc_endpoints = grpc_endpoints
+    try:
+        yield
+    finally:
+        if grpc_endpoints is not None:
+            await grpc_endpoints.stop(grace=0.5)
+            application.state.grpc_endpoints = None
+        await bus.close_quietly()
+        await engine.aclose()
 
 
 def create_app(
@@ -55,8 +102,8 @@ def create_app(
         allow_origins=config.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-        expose_headers=["X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "Last-Event-ID"],
+        expose_headers=["X-Request-ID", "X-Archive-Sha256", "Content-Disposition"],
         max_age=86400,
     )
     application.add_middleware(RequestIDMiddleware)
@@ -73,10 +120,28 @@ def create_app(
         audit_logs_router,
         workspace_engagements_router,
         engagement_router,
+        events_router,
+        replay_router,
+        workspace_findings_router,
         findings_router,
+        retests_router,
+        workspace_playbooks_router,
+        playbooks_router,
+        workspace_runners_router,
+        runner_tokens_router,
+        workspace_llm_endpoints_router,
+        llm_endpoints_router,
+        workspace_notifications_router,
+        notifications_router,
+        archive_engagement_router,
+        archive_workspace_router,
+        overview_router,
     ):
         application.include_router(router, prefix=API_V1_PREFIX)
-    application.state.engine = engine if engine is not None else build_engine_runtime(config)
+    resolved_engine = engine if engine is not None else build_engine_runtime(config)
+    application.state.engine = resolved_engine
+    application.state.settings = config
+    application.state.event_bus = resolved_engine.events
     return application
 
 

@@ -12,7 +12,13 @@ from app.core.envelope import envelope
 from app.core.errors import ForbiddenError
 from app.core.request_context import get_request_id
 from app.core.security import create_access_token
-from app.domain.schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from app.domain.schemas import (
+    Envelope,
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserOut,
+)
 from app.domain.services import auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -28,7 +34,11 @@ def _token_response(user: Any) -> dict[str, Any]:
     return body.model_dump(mode="json")
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    responses={201: {"model": Envelope[TokenResponse]}},
+)
 async def register(
     payload: RegisterRequest, request: Request, session: DbSession
 ) -> dict[str, Any]:
@@ -43,7 +53,7 @@ async def register(
     return envelope(_token_response(user), get_request_id(request))
 
 
-@router.post("/login")
+@router.post("/login", responses={200: {"model": Envelope[TokenResponse]}})
 async def login(
     payload: LoginRequest, request: Request, session: DbSession
 ) -> dict[str, Any]:
@@ -53,7 +63,7 @@ async def login(
     return envelope(_token_response(user), get_request_id(request))
 
 
-@router.get("/me")
+@router.get("/me", responses={200: {"model": Envelope[UserOut]}})
 async def me(request: Request, current_user: CurrentUser) -> dict[str, Any]:
     return envelope(
         UserOut.model_validate(current_user).model_dump(mode="json"),

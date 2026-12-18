@@ -47,6 +47,8 @@ _TEST_TMP_ROOT = tempfile.mkdtemp(prefix="nemesisx-test-")
 os.environ.setdefault("PKI_DIR", os.path.join(_TEST_TMP_ROOT, "pki"))
 os.environ.setdefault("EVIDENCE_BACKEND", "local")
 os.environ.setdefault("EVIDENCE_LOCAL_DIR", os.path.join(_TEST_TMP_ROOT, "evidence"))
+# Milestone 4: in-memory event bus for tests (NATS tests connect explicitly).
+os.environ.setdefault("EVENT_BUS", "memory")
 
 import uuid  # noqa: E402
 from types import SimpleNamespace  # noqa: E402
@@ -55,6 +57,7 @@ from app.core.config import Settings  # noqa: E402
 from app.core.pki import get_pki  # noqa: E402
 from app.domain.models import Base  # noqa: E402
 from app.domain.services.runner_token_service import create_bootstrap_token  # noqa: E402
+from app.events import new_memory_bus  # noqa: E402
 from app.infra.db import get_engine, get_sessionmaker  # noqa: E402
 from app.infra.evidence_store import LocalEvidenceStore  # noqa: E402
 from app.infra.runner_grpc import start_control_plane_grpc  # noqa: E402
@@ -178,6 +181,7 @@ async def grpc_env(client: AsyncClient, db_session: AsyncSession) -> AsyncIterat
     pki = get_pki(settings.pki_dir, settings.runner_cert_ttl_days)
     hub = RunnerSessionHub()
     store = LocalEvidenceStore(settings.evidence_local_dir)
+    events = new_memory_bus(settings)
     endpoints = await start_control_plane_grpc(
         session_factory=get_sessionmaker(),
         pki=pki,
@@ -186,6 +190,7 @@ async def grpc_env(client: AsyncClient, db_session: AsyncSession) -> AsyncIterat
         host="127.0.0.1",
         enrollment_port=0,
         mtls_port=0,
+        events=events,
     )
     env = SimpleNamespace(
         admin_token=admin_token,
@@ -196,6 +201,7 @@ async def grpc_env(client: AsyncClient, db_session: AsyncSession) -> AsyncIterat
         hub=hub,
         store=store,
         endpoints=endpoints,
+        events=events,
     )
     try:
         yield env

@@ -17,6 +17,7 @@ from app.domain.schemas import (
     AssetOut,
     AssetQueryData,
     AssetQueryRequest,
+    Envelope,
 )
 from app.domain.services import asset_service
 
@@ -30,7 +31,7 @@ def _asset_payload(asset: Any) -> dict[str, Any]:
     return AssetOut.model_validate(asset).model_dump(mode="json")
 
 
-@router.post("/query")
+@router.post("/query", responses={200: {"model": Envelope[AssetQueryData]}})
 async def query_assets(
     payload: AssetQueryRequest,
     request: Request,
@@ -56,7 +57,11 @@ async def query_assets(
     )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    responses={201: {"model": Envelope[AssetOut]}},
+)
 async def create_asset(
     payload: AssetCreate,
     request: Request,
@@ -71,7 +76,7 @@ async def create_asset(
     return envelope(_asset_payload(asset), get_request_id(request))
 
 
-@router.get("/{asset_id}")
+@router.get("/{asset_id}", responses={200: {"model": Envelope[AssetOut]}})
 async def get_asset(
     asset_id: uuid.UUID,
     request: Request,

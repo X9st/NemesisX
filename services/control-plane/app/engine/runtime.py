@@ -16,6 +16,7 @@ from app.engine.orchestrator import Orchestrator, OrchestratorConfig, RunSummary
 from app.engine.roles import SideQuestionRole
 from app.engine.runner_bridge import HubRunnerGateway, RunnerGateway
 from app.engine.tools import ToolRegistry, build_default_tool_registry
+from app.events import EventBus, new_memory_bus
 from app.infra.db import get_sessionmaker
 from app.infra.runner_hub import RunnerSessionHub
 
@@ -31,6 +32,7 @@ class EngineRuntime:
     gateway: RunnerGateway
     config: OrchestratorConfig = field(default_factory=OrchestratorConfig)
     hub: RunnerSessionHub | None = None
+    events: EventBus = field(default_factory=new_memory_bus)
     _tasks: dict[str, asyncio.Task[RunSummary]] = field(default_factory=dict)
 
     def session_factory(self) -> async_sessionmaker[AsyncSession]:
@@ -47,6 +49,7 @@ class EngineRuntime:
             gateway=self.gateway,
             embedder=self.embedder,
             config=self.config,
+            events=self.events,
         )
 
     def _spawn(self, key: str, coroutine: Any) -> asyncio.Task[RunSummary]:
@@ -101,6 +104,7 @@ class EngineRuntime:
             await asyncio.gather(*pending, return_exceptions=True)
         self._tasks.clear()
         await self.router.aclose()
+        await self.events.close_quietly()
 
 
 def build_engine_runtime(
@@ -112,6 +116,7 @@ def build_engine_runtime(
     embedder: Embedder | None = None,
     tools: ToolRegistry | None = None,
     config: OrchestratorConfig | None = None,
+    events: EventBus | None = None,
 ) -> EngineRuntime:
     """Construct the default engine runtime (no network/DB work at build time)."""
     resolved_settings = settings or get_settings()
@@ -127,4 +132,5 @@ def build_engine_runtime(
         gateway=resolved_gateway,
         config=config or OrchestratorConfig(),
         hub=resolved_hub,
+        events=events or new_memory_bus(resolved_settings),
     )

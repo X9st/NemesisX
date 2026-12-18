@@ -1,0 +1,113 @@
+import { apiFetch, apiFetchRaw } from '@/api/http'
+import type {
+  CheckpointOut,
+  EngagementControlRequest,
+  EngagementCreate,
+  EngagementOut,
+  EngagementUpdate,
+  ForkRequest,
+  ForkResponse,
+  ReplayRequest,
+  ReplayResult,
+  RestoreResult,
+  SideQuestionOut,
+  SideQuestionRequest,
+} from '@/api/types'
+import { triggerBlobDownload } from '@/lib/download'
+
+export function listEngagements(workspaceId: string): Promise<EngagementOut[]> {
+  return apiFetch<EngagementOut[]>(`/workspaces/${workspaceId}/engagements`)
+}
+
+export function createEngagement(
+  workspaceId: string,
+  body: EngagementCreate,
+): Promise<EngagementOut> {
+  return apiFetch<EngagementOut>(`/workspaces/${workspaceId}/engagements`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function getEngagement(engagementId: string): Promise<EngagementOut> {
+  return apiFetch<EngagementOut>(`/engagements/${engagementId}`)
+}
+
+export function updateEngagement(
+  engagementId: string,
+  body: EngagementUpdate,
+): Promise<EngagementOut> {
+  return apiFetch<EngagementOut>(`/engagements/${engagementId}`, { method: 'PATCH', body })
+}
+
+export function controlEngagement(
+  engagementId: string,
+  action: EngagementControlRequest['action'],
+): Promise<EngagementOut> {
+  return apiFetch<EngagementOut>(`/engagements/${engagementId}/control`, {
+    method: 'POST',
+    body: { action },
+  })
+}
+
+export function listCheckpoints(engagementId: string, branch?: string): Promise<CheckpointOut[]> {
+  return apiFetch<CheckpointOut[]>(`/engagements/${engagementId}/checkpoints`, {
+    query: { branch },
+  })
+}
+
+export function forkCheckpoint(
+  engagementId: string,
+  checkpointId: string,
+  body: ForkRequest,
+): Promise<ForkResponse> {
+  return apiFetch<ForkResponse>(
+    `/engagements/${engagementId}/checkpoints/${checkpointId}/fork`,
+    { method: 'POST', body },
+  )
+}
+
+export function listSideQuestions(engagementId: string): Promise<SideQuestionOut[]> {
+  return apiFetch<SideQuestionOut[]>(`/engagements/${engagementId}/side-questions`)
+}
+
+export function createSideQuestion(
+  engagementId: string,
+  body: SideQuestionRequest,
+): Promise<SideQuestionOut> {
+  return apiFetch<SideQuestionOut>(`/engagements/${engagementId}/side-questions`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function replayRequest(engagementId: string, body: ReplayRequest): Promise<ReplayResult> {
+  return apiFetch<ReplayResult>(`/engagements/${engagementId}/replay`, { method: 'POST', body })
+}
+
+export async function fetchEngagementArchive(engagementId: string): Promise<Blob> {
+  const response = await apiFetchRaw(`/engagements/${engagementId}/archive`, {
+    method: 'POST',
+    headers: { Accept: 'application/zip, application/json' },
+  })
+  return response.blob()
+}
+
+export async function downloadEngagementArchive(
+  engagementId: string,
+  filename: string,
+): Promise<void> {
+  const blob = await fetchEngagementArchive(engagementId)
+  triggerBlobDownload(blob, filename.endsWith('.nmx') ? filename : `${filename}.nmx`)
+}
+
+export function restoreEngagementArchive(
+  workspaceId: string,
+  archive: Blob,
+): Promise<RestoreResult> {
+  return apiFetch<RestoreResult>(`/workspaces/${workspaceId}/archives/restore`, {
+    method: 'POST',
+    rawBody: archive,
+    headers: { 'Content-Type': 'application/zip' },
+  })
+}

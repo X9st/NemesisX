@@ -23,6 +23,7 @@ from app.infra.db import get_db
 
 if TYPE_CHECKING:
     from app.engine.runtime import EngineRuntime
+    from app.events import EventBus
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -132,3 +133,8 @@ def get_engine(request: Request) -> EngineRuntime:
     if engine is None:  # pragma: no cover - defensive
         raise RuntimeError("engine runtime is not configured")
     return engine  # type: ignore[no-any-return]
+
+
+def get_event_bus(request: Request) -> EventBus:
+    """Return the application-scoped event bus (in-memory or NATS)."""
+    return get_engine(request).events

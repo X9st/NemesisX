@@ -13,7 +13,7 @@ from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.models.identity import SecretVault
-from app.domain.schemas import SecretCreate, SecretOut, SecretRevealOut
+from app.domain.schemas import Envelope, SecretCreate, SecretOut, SecretRevealOut
 from app.domain.services import vault_service
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/secrets", tags=["secret-vault"])
@@ -32,7 +32,11 @@ def _secret_payload(secret: SecretVault) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    responses={201: {"model": Envelope[SecretOut]}},
+)
 async def create_secret(
     payload: SecretCreate,
     request: Request,
@@ -50,7 +54,7 @@ async def create_secret(
     return envelope(_secret_payload(secret), get_request_id(request))
 
 
-@router.get("")
+@router.get("", responses={200: {"model": Envelope[list[SecretOut]]}})
 async def list_secrets(
     request: Request,
     limit: int = Query(default=50, ge=1, le=200),
@@ -68,7 +72,7 @@ async def list_secrets(
     )
 
 
-@router.get("/{secret_id}")
+@router.get("/{secret_id}", responses={200: {"model": Envelope[SecretOut]}})
 async def get_secret(
     secret_id: uuid.UUID,
     request: Request,
@@ -78,7 +82,9 @@ async def get_secret(
     return envelope(_secret_payload(secret), get_request_id(request))
 
 
-@router.post("/{secret_id}/reveal")
+@router.post(
+    "/{secret_id}/reveal", responses={200: {"model": Envelope[SecretRevealOut]}}
+)
 async def reveal_secret(
     secret_id: uuid.UUID,
     request: Request,

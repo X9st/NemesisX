@@ -2,7 +2,7 @@
 
 面向企业级安全团队的人机协同自动化渗透测试与漏洞生命周期管理平台 —— **控制面（Python / FastAPI）+ 执行面（Go）+ 安全 IDE 工作台（React）** 三层事件驱动架构，跨服务契约由 Protobuf（Buf）与 OpenAPI 3.1 强制约束。
 
-> 全部设计与开发规范见 [`CLAUDE.md`](./CLAUDE.md) 与 [`docs/`](./docs)。当前进度：**Milestone 0（`2b403ca`）、Milestone 1（`9bc65f2`）、Milestone 2（`ed061b5`）已提交；Milestone 3（多智能体 DAG 编排、LLM 路由池、经验记忆、SAST 与剧本编译器）已实现，待验收**。
+> 全部设计与开发规范见 [`CLAUDE.md`](./CLAUDE.md) 与 [`docs/`](./docs)。当前进度：**Milestone 0（`2b403ca`）、Milestone 1（`9bc65f2`）、Milestone 2（`ed061b5`）、Milestone 3（`7712ae9`）已提交；Milestone 4（实时事件流、全量业务闭环与安全 IDE 前端工作台）已实现，待验收**。
 
 ## 仓库结构
 
@@ -27,7 +27,7 @@ nemesisx/
 │       ├── gen/runner/v1/          # buf generate 产物（禁止手改）
 │       └── internal/               # config / health / buildinfo + 各子系统包占位
 ├── web/                            # React 19 + Vite 6 + Tailwind v4 安全 IDE 工作台
-│   └── src/                        # api / components / features / routes / stores / styles
+│   └── src/                        # api（OpenAPI 生成类型）/ components / features（工作台、资产、漏洞、剧本…）/ routes / stores / styles
 ├── deploy/
 │   ├── docker-compose.yml          # PostgreSQL 16 + pgvector / NATS JetStream / MinIO
 │   └── .env.example
@@ -187,13 +187,58 @@ go build -o bin/nemesis-node ./cmd/nemesis-node
 - **PlaybookCompiler** `app/playbook/compiler.py`：`CONFIRMED` 漏洞读取关联 `EvidenceCapsule` 生成 `NemesisX YAML`（敏感 Header 转 `{{vault.*}}` 引用），持久化并触发一次 0-Token 自检（`STILL_VULNERABLE` 才 `is_verified=true`），写入 `RetestRun(token_cost=0)`。
 - **工具目录与 MCP** `app/engine/tools.py`、`mcp_client.py`：声明式 `ToolRegistry`（权限 `READ_ONLY` / `ACTIVE_VERIFY`，`READ_ONLY` 自动隐藏写工具）；MCP Streamable HTTP JSON-RPC 客户端（initialize / tools/list / tools/call，支持 JSON 与 SSE 响应），`readOnlyHint` 工具映射只读权限并注册为 `mcp.<server>.<tool>`。
 
+## Milestone 4：实时事件流、全量业务闭环与安全 IDE 工作台
+
+### 事件总线与 gRPC Hub 共享
+- `app/events/`：`EventBus` 抽象 + `InMemoryEventBus`（进程内缓冲与回放）+ `NatsEventBus`（JetStream 流 `NEMESISX_EVENTS`，主题 `nemesisx.events.<engagement_id>`，事件 id 即流序号，`Last-Event-ID` 通过 `BY_START_SEQUENCE` 精确续传）；`EVENT_BUS=auto|nats|memory`，NATS 不可达时自动回退内存总线不阻塞启动。
+- 事件类型（6 类）：`checkpoint.created`、`traffic.telemetry`、`tool.output.chunk`、`finding.discovered`、`gateway.alert`、`engagement.status`。Go Runner 回传的遥测/告警/工具输出在 `RunnerControlServicer` 中入总线；编排器在检查点、发现与终态转移时发布事件。
+- `lifespan` 可选内嵌 `RunnerControlService` gRPC 双监听（`GRPC_EMBED_ENABLED=true`，enrollment `GRPC_PORT` / mTLS `GRPC_MTLS_PORT` 或 `+1`），与 FastAPI 进程内引擎共享同一个 `RunnerSessionHub` 与事件总线；关闭时优雅停机。
+
+### 新增 API（`/api/v1`）
+| 方法与路径 | 说明 |
+| --- | --- |
+| `GET /engagements/{eid}/events` | SSE 实时流（Bearer 鉴权，`Last-Event-ID` 头或 `?last_event_id=` 续传，`?max_events=` 有界回放，保活注释 `: keepalive`） |
+| `POST /engagements/{eid}/replay` | 经 Runner SafetyGateway 手工重放 HTTP 请求（503/504/400 RFC 9457 映射，审计不落敏感 Header 值） |
+| `PATCH /engagements/{eid}` | 改名/描述/切换 `READ_ONLY`↔`ACTIVE_VERIFY`（切换需 `engagement:switch_active_mode`） |
+| `GET /engagements/{eid}/side-questions` | 旁路提问历史 |
+| `POST /findings/{fid}/retests` · `GET .../retests` | 复测：优先 0-Token 确定性 Playbook；`auto` 在无剧本或 INCONCLUSIVE/ERROR 时回退 AI 自适应验证（重放证据胶囊请求 + Verifier 判定，记录真实 token 消耗）；驱动 finding 状态（FIXED / REOPENED） |
+| `GET /workspaces/{wid}/findings` | 漏洞列表（`status` / `severity` / `engagement_id` 过滤） |
+| `GET /workspaces/{wid}/playbooks`、`GET/PUT /playbooks/{pid}` | 剧本库列表/详情/编辑（保存 +1 版本并重置验证状态） |
+| `GET /workspaces/{wid}/runners`、`POST /workspaces/{wid}/runner-tokens` | Runner 舰队在线状态 + 一次性 Bootstrap Token（仅存 SHA-256） |
+| `GET/POST/PATCH/DELETE /workspaces/{wid}/llm-endpoints`、`/llm-endpoints/{id}` | LLM 路由池配置管理（owner） |
+| `GET/POST/PATCH/DELETE /workspaces/{wid}/notification-channels`、`POST /notification-channels/{id}/test` | 通知渠道管理与测试投递（SSRF 校验在保存时即执行，列表隐藏密钥字段） |
+| `POST /engagements/{eid}/archive`、`POST /workspaces/{wid}/archives/restore` | 脱敏 `.nmx` ZIP 归档导出（`manifest.json` + `data/*.json` + `blobs/<sha256>`，全量 SHA-256 清单）与跨工作空间恢复（重新映射 UUID、指纹/资产去重、校验篡改/路径穿越） |
+| `GET /workspaces/{wid}/overview` | 仪表盘聚合指标 |
+
+### 通知、脱敏与归档
+- `app/notify/`：`ssrf.py`（强制 http/https、拒绝内网/回环/链路本地/元数据/URL 凭证，DNS 解析全部 IP 校验，连接固定解析 IP 并携带 `Host` + TLS `sni_hostname` 防 DNS Rebinding）、`redaction.py`（Bearer/Basic、常见 Key 形态、query 参数、字面量密钥脱敏）、`providers.py`（`FEISHU`/`DINGTALK`/`WECOM`/`SLACK`/`EMAIL`/`WEBHOOK` 六通道，飞书/钉钉签名，`dispatch_workspace_event` 按启用的 `notification_rules` 的事件类型与最低严重度路由，Vault 密钥解密后仅用于发送与脱敏）。
+- `app/archive/`：`sanitize.py` 递归脱敏敏感键与文本；`builder.py` 生成确定性 ZIP（固定时间戳、条目排序）与哈希清单；`restore.py` 校验条目路径白名单/数量/解压大小/哈希，重建战役图谱并去重。
+
+### 前端安全 IDE 工作台（`web/`）
+- **类型化客户端**：`services/control-plane/scripts/export_openapi.py` 导出 OpenAPI 3.1 至 `web/src/api/openapi.json`；`npm run gen:api` 生成 `web/src/api/schema.d.ts`（所有业务代码仅经 `@/api/types` 取 `components['schemas']`，零 `any`）。
+- **应用壳**：`/login` 登录/注册；56px Activity Bar + 48px Topbar、工作空间切换、`Ctrl/⌘+K` 命令面板、主题切换、角色徽章、`<RequirePermission />` 权限矩阵镜像。
+- **页面**：总览仪表盘、评估战役（新建/恢复 `.nmx`）、资产（`<AssetDslInput />` + 聚合指标）、漏洞中心（状态流转 + 0-Token/AI 复测 + 历史）、剧本库（`<PlaybookEditor />` Monaco YAML）、Runner 舰队（在线状态/指标/Bootstrap Token）、设置（工作区/成员/密钥库/LLM 端点/通知渠道/审计日志）。
+- **核心工作台 `/engagements/:eid`**：Allotment 三栏分屏；顶栏状态与模式徽章（切换 `ACTIVE_VERIFY` 强制二次确认）、熔断横幅（`gateway.alert` + `STALLED`）、控制按钮与 `.nmx` 导出；XYFlow 攻击路径画布（PLAN/TOOL_CALL/FINDING_DISCOVERY/COMPACTION 四类自定义节点 + 分支着色 + 时间线切换 + Fork 弹窗）；右侧检视器（思考链 / Monaco HTTP 流量编辑与重放 / 源代码）；底部抽屉（`@tanstack/react-virtual` 实时流量虚拟表 / 沙箱终端流 / 旁路提问）；`useEventStream` 基于 `fetch` 流式 SSE（Bearer、增量解析、`Last-Event-ID` 续传、指数退避重连）。
+- **红线**：`web/src` 零 `any`/`@ts-ignore`、单文件 ≤600 行、Markdown 均经 DOMPurify、图标仅 Lucide；`pnpm/npm test`（Vitest + jsdom）覆盖权限矩阵、认证与事件 Store、SSE 增量解析、Markdown 消毒、命令面板、`<RequirePermission />`、模式切换确认、攻击图、流量虚拟表、DSL 输入、漏洞详情复测、通知渠道等 66 条用例。
+
+### 本地联调
+```bash
+# 终端 1：基础设施（NATS JetStream 已在 compose 中）
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example up -d
+# 终端 2：控制面（启用内嵌 gRPC 与 NATS 事件总线，单进程共享 RunnerSessionHub）
+cd services/control-plane
+EVENT_BUS=auto GRPC_EMBED_ENABLED=true .venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# 终端 3：Web 工作台（Vite 代理 /api → 127.0.0.1:8000）
+cd web && npm run dev
+```
+
 ## 自检
 
 ```bash
 bash scripts/selfcheck.sh
 ```
 
-覆盖：`buf lint` → Go `gofmt`/`go vet`/`golangci-lint`/`go test`/`go build`(含 `nemesis-node` 可执行文件) + `/healthz` 冒烟 → 拉起 compose 全部基础设施（PostgreSQL 16 + pgvector、MinIO）→ `alembic upgrade head` + `alembic check` → 控制面 `ruff`/`mypy --strict`/`pytest`（真实 PostgreSQL、MinIO 及 Python↔Go 真实 gRPC 端到端测试）→ Web `typecheck`/`build` → `docker compose config` → 单文件行数与 `any`/`@ts-ignore` 扫描。
+覆盖：`buf lint` → Go `gofmt`/`go vet`/`golangci-lint`/`go test`/`go build`(含 `nemesis-node` 可执行文件) + `/healthz` 冒烟 → 拉起 compose 全部基础设施（PostgreSQL 16 + pgvector、NATS JetStream、MinIO）→ `alembic upgrade head` + `alembic check` → 控制面 `ruff`/`mypy --strict`/`pytest`（真实 PostgreSQL、MinIO、NATS 及 Python↔Go 真实 gRPC 端到端测试）→ 导出 OpenAPI 3.1 并生成 `web/src/api/schema.d.ts` → Web `typecheck`/`vitest`/`build` → `docker compose config` → 单文件行数与 `any`/`@ts-ignore` 扫描（生成的 `schema.d.ts` 除外）。
 
 ## 里程碑进度
 
@@ -211,7 +256,7 @@ bash scripts/selfcheck.sh
 - [x] 认证、工作空间、成员、Secret Vault、资产与审计接口 + 响应信封 / RFC 9457 错误
 - [x] 真实 PostgreSQL 16 + pgvector 的单元与集成测试
 
-**Milestone 2（已完成，待验收）**
+**Milestone 2（已完成并提交，`ed061b5`）**
 - [x] 控制面 `RunnerControlService`：`EnrollRunner`（Bootstrap Token + CSR 签发）、`EstablishSession`（心跳入库与事件记录）、`UploadEvidence`（分片 + SHA-256 + S3/MinIO 落盘），enrollment/mTLS 双监听
 - [x] Go 纯出站 mTLS 节点：注册、心跳、命令分发（`sync_policy` / `execute_tool` / `execute_playbook` / `replay_http` / `cancel_task`）
 - [x] 物理级安全网关：MITM 动态证书、Scope（DNS Rebinding 防护）/ Operation Mode / Circuit Breaker / WAF Sentinel、遥测与证据回传
@@ -219,7 +264,7 @@ bash scripts/selfcheck.sh
 - [x] 0-Token Playbook YAML 引擎与三态判定
 - [x] Go 单元测试（网关、熔断、WAF、Scope、Replay 三态、沙箱、命令分发）+ Python 真实 gRPC/端到端测试
 
-**Milestone 3（已完成，待验收）**
+**Milestone 3（已完成并提交，`7712ae9`）**
 - [x] `ModelRouter` 多供应商适配、三档路由、健康窗口、抖动退避重试、故障降级与审计落库
 - [x] 四角色 DAG 编排、CheckpointStateSnapshot、Fork 时间旅行与并行分支原子 UPSERT 去重
 - [x] 三重刹车（STALLED / 预算 wrapup / 取消广播）、70% Compactor 与独立侧边提问
@@ -228,4 +273,10 @@ bash scripts/selfcheck.sh
 - [x] PoC-to-Playbook 编译器（YAML + 0-Token 自检）与声明式工具目录 / MCP 客户端
 - [x] 36 项新增单测/集成测试（Mock LLM 全链路、Fork 并行、死循环刹车、路由故障降级、pgvector、真实样本 SAST、编译自检）
 
-不在以上里程碑内（按 `CLAUDE.md` 顺序推进）：IDE 工作台完整交互、`.nmx` 归档与全栈 compose。
+**Milestone 4（已完成，待验收）**
+- [x] `app/events/`：NATS JetStream 事件总线 + 内存回退；6 类事件由编排器/gRPC Servicer 统一发布；`lifespan` 可选内嵌 gRPC 与 `RunnerSessionHub` 共享
+- [x] SSE `GET /engagements/{eid}/events`（`Last-Event-ID` 续传）、HTTP 重放、复测（0-Token 剧本 + AI 兜底）、`.nmx` 脱敏归档导出/恢复、通知渠道与 `app/notify/`（SSRF + 脱敏）
+- [x] 支撑 API：漏洞/剧本/资产/审计读写、Runner 舰队与 Bootstrap Token、LLM 端点、通知渠道、工作空间总览
+- [x] OpenAPI 3.1 导出与类型化客户端（`web/src/api/schema.d.ts` 由 `openapi-typescript` 生成）
+- [x] 前端：登录、Activity Bar/Topbar/工作空间切换/`Ctrl+K` 命令面板、`<RequirePermission />`、总览/战役/资产/漏洞/剧本/Runner/设置页面与安全 IDE 工作台（Allotment + XYFlow + Monaco + 虚拟流量表 + SSE）
+- [x] 测试：事件总线/SSE/NATS/gRPC 嵌入式、重放、复测、剧本、Runner、LLM 端点、总览、通知（库 + API）、归档（库 + API），以及 66 条前端 Vitest 用例

@@ -57,6 +57,22 @@ class Settings(BaseSettings):
     evidence_backend: str = "s3"  # "s3" (MinIO) or "local"
     evidence_local_dir: str = "./data/evidence"
 
+    # --- Milestone 4: event bus / embedded gRPC / notifications / archive ---
+    # "memory" keeps events in-process; "nats" requires NATS JetStream;
+    # "auto" tries NATS first and falls back to the in-memory bus.
+    event_bus: str = "auto"
+    event_subject_prefix: str = "nemesisx.events"
+    event_stream_name: str = "NEMESISX_EVENTS"
+    event_buffer_size: int = Field(default=2000, ge=10, le=100_000)
+    # Embed the RunnerControlService gRPC servers into the FastAPI lifespan
+    # (shares the engine's RunnerSessionHub with the API process).
+    grpc_embed_enabled: bool = False
+    # 0 means "grpc_port + 1" (kept for compatibility with standalone mode).
+    grpc_mtls_port: int = 0
+    sse_keepalive_seconds: float = Field(default=10.0, ge=0.5, le=60.0)
+    notification_timeout_seconds: float = Field(default=10.0, ge=1.0, le=60.0)
+    archive_max_bytes: int = Field(default=200 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
+
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )

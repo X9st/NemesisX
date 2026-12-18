@@ -36,6 +36,7 @@ class RunnerSessionHub:
         self.replay_results: dict[str, runner_pb2.ReplayResultEvent] = {}
         self.tool_output: list[runner_pb2.ToolOutputChunk] = []
         self.evidence_uploads: dict[str, dict[str, Any]] = {}
+        self._task_engagements: dict[str, str] = {}
 
     # -- connection management -------------------------------------------
     async def register(self, runner_id: str) -> RunnerConnection:
@@ -93,6 +94,19 @@ class RunnerSessionHub:
     async def _notify(self) -> None:
         async with self._condition:
             self._condition.notify_all()
+
+    # -- task correlation -------------------------------------------------
+    def bind_task(self, task_id: str, engagement_id: str) -> None:
+        """Remember which engagement a dispatched runner task belongs to."""
+        if len(self._task_engagements) >= 5000:
+            oldest = next(iter(self._task_engagements), None)
+            if oldest is not None:
+                self._task_engagements.pop(oldest, None)
+        self._task_engagements[task_id] = str(engagement_id)
+
+    def task_engagement(self, task_id: str) -> str | None:
+        """Resolve the engagement id for a runner task (for event routing)."""
+        return self._task_engagements.get(task_id)
 
     # -- event recording --------------------------------------------------
     async def record_heartbeat(

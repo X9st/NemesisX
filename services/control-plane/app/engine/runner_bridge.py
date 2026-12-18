@@ -218,6 +218,7 @@ class HubRunnerGateway:
         raw_request, _path, full_url = self._build_raw_request(method, url, headers, body)
         task_id = str(uuid7())
         replay_id = str(uuid7())
+        self._hub.bind_task(task_id, engagement_id)
         self._track(engagement_id, runner_id, task_id)
         command = runner_pb2.ControlCommand(
             command_id=str(uuid7()),
@@ -275,6 +276,7 @@ class HubRunnerGateway:
     ) -> PlaybookOutcome:
         runner_id = await self._pick_runner(None)
         task_id = str(uuid7())
+        self._hub.bind_task(task_id, engagement_id)
         self._track(engagement_id, runner_id, task_id)
         command = runner_pb2.ControlCommand(
             command_id=str(uuid7()),
@@ -322,6 +324,7 @@ class HubRunnerGateway:
     ) -> ToolOutcome:
         runner_id = await self._pick_runner(None)
         task_id = str(uuid7())
+        self._hub.bind_task(task_id, engagement_id)
         self._track(engagement_id, runner_id, task_id)
         command = runner_pb2.ControlCommand(
             command_id=str(uuid7()),

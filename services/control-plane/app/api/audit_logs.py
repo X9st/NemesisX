@@ -13,14 +13,14 @@ from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.models.audit import AuditLog
-from app.domain.schemas import AuditLogOut
+from app.domain.schemas import AuditLogOut, Envelope
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/audit-logs", tags=["audit"])
 
 _AUDIT_READ = Depends(require_permission(Permission.AUDIT_READ))
 
 
-@router.get("")
+@router.get("", responses={200: {"model": Envelope[list[AuditLogOut]]}})
 async def list_audit_logs(
     request: Request,
     limit: int = Query(default=20, ge=1, le=100),

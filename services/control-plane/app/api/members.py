@@ -12,7 +12,7 @@ from app.core.envelope import envelope
 from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
-from app.domain.schemas import MemberAdd, MemberOut, MemberUpdate
+from app.domain.schemas import Envelope, MemberAdd, MemberOut, MemberUpdate
 from app.domain.services import member_service
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/members", tags=["members"])
@@ -31,7 +31,7 @@ def _member_payload(member: Any, user: Any) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-@router.get("")
+@router.get("", responses={200: {"model": Envelope[list[MemberOut]]}})
 async def list_members(
     request: Request, ctx: WorkspaceContext = _READ
 ) -> dict[str, Any]:
@@ -40,7 +40,11 @@ async def list_members(
     return envelope(items, get_request_id(request))
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    responses={201: {"model": Envelope[MemberOut]}},
+)
 async def add_member(
     payload: MemberAdd,
     request: Request,
@@ -56,7 +60,7 @@ async def add_member(
     return envelope(_member_payload(member, user), get_request_id(request))
 
 
-@router.patch("/{user_id}")
+@router.patch("/{user_id}", responses={200: {"model": Envelope[MemberOut]}})
 async def update_member(
     user_id: uuid.UUID,
     payload: MemberUpdate,

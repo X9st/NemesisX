@@ -28,6 +28,7 @@ from app.engine.orchestrator_types import OrchestratorConfig
 from app.engine.runner_bridge import RunnerGateway, body_digest
 from app.engine.state import CheckpointStateSnapshot
 from app.engine.tools import ToolRegistry, ToolSpec
+from app.events import EVENT_FINDING_DISCOVERED, EventBus
 from app.playbook.compiler import compile_and_verify_playbook
 
 
@@ -36,6 +37,7 @@ class OrchestratorToolsMixin:
     _embedder: Embedder
     _config: OrchestratorConfig
     _tools: ToolRegistry
+    _events: EventBus | None
 
     async def _execute_tool(
         self,
@@ -353,6 +355,24 @@ class OrchestratorToolsMixin:
             )
             await session.flush()
 
+        events = self._events
+        if events is not None:
+            await events.publish(
+                str(engagement.id),
+                EVENT_FINDING_DISCOVERED,
+                {
+                    "finding_id": str(finding.id),
+                    "title": finding.title,
+                    "vuln_class": finding.vuln_class,
+                    "severity": finding.severity.value,
+                    "status": finding.status.value,
+                    "engagement_id": str(engagement.id),
+                    "asset_id": str(target_asset_id),
+                    "checkpoint_node_id": str(finding_node.id),
+                    "branch": branch_name,
+                },
+                workspace_id=str(engagement.workspace_id),
+            )
         return True, finding_node.id
 
     async def _retrieve_experiences(

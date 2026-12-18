@@ -194,6 +194,20 @@ async def _upsert_playbook(
     return playbook_id
 
 
+async def build_playbook_variables(
+    session: AsyncSession, finding: Finding
+) -> dict[str, str]:
+    """Build the playbook variable map (target base URL + vault/source vars)."""
+    inputs = await _load_playbook_inputs(session, finding)
+    variables: dict[str, str] = {"target.base_url": inputs.target_base_url}
+    for key, value in inputs.variables.items():
+        if key.startswith(("target.", "vault.")):
+            variables[key] = value
+        else:
+            variables[f"vault.{key}"] = value
+    return variables
+
+
 async def compile_and_verify_playbook(
     session: AsyncSession,
     *,
@@ -210,12 +224,7 @@ async def compile_and_verify_playbook(
 
     verdict = RetestResult.INCONCLUSIVE.value
     reason = "no runner gateway available for self-check"
-    variables: dict[str, str] = {"target.base_url": inputs.target_base_url}
-    for key, value in inputs.variables.items():
-        if key.startswith(("target.", "vault.")):
-            variables[key] = value
-        else:
-            variables[f"vault.{key}"] = value
+    variables = await build_playbook_variables(session, finding)
 
     if gateway is not None:
         try:

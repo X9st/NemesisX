@@ -1,0 +1,65 @@
+import type { components } from '@/api/schema'
+
+export type Schemas = components['schemas']
+
+export type ProblemDetails = Schemas['ProblemDetails']
+export type UserOut = Schemas['UserOut']
+export type TokenResponse = Schemas['TokenResponse']
+export type RegisterRequest = Schemas['RegisterRequest']
+export type LoginRequest = Schemas['LoginRequest']
+
+export type WorkspaceOut = Schemas['WorkspaceOut']
+export type WorkspaceCreate = Schemas['WorkspaceCreate']
+export type WorkspaceUpdate = Schemas['WorkspaceUpdate']
+export type MemberOut = Schemas['MemberOut']
+export type MemberAdd = Schemas['MemberAdd']
+export type MemberUpdate = Schemas['MemberUpdate']
+
+export type SecretOut = Schemas['SecretOut']
+export type SecretCreate = Schemas['SecretCreate']
+export type SecretRevealOut = Schemas['SecretRevealOut']
+
+export type AssetOut = Schemas['AssetOut']
+export type AssetAggregates = Schemas['AssetAggregates']
+export type AssetQueryData = Schemas['AssetQueryData']
+export type AssetQueryRequest = Schemas['AssetQueryRequest']
+export type AssetCreate = Schemas['AssetCreate']
+
+export type AuditLogOut = Schemas['AuditLogOut']
+
+export type EngagementOut = Schemas['EngagementOut']
+export type EngagementCreate = Schemas['EngagementCreate']
+export type EngagementUpdate = Schemas['EngagementUpdate']
+export type EngagementControlRequest = Schemas['EngagementControlRequest']
+export type CheckpointOut = Schemas['CheckpointOut']
+export type ForkRequest = Schemas['ForkRequest']
+export type ForkResponse = Schemas['ForkResponse']
+export type SideQuestionOut = Schemas['SideQuestionOut']
+export type SideQuestionRequest = Schemas['SideQuestionRequest']
+
+export type FindingOut = Schemas['FindingOut']
+export type FindingStatusUpdate = Schemas['FindingStatusUpdate']
+export type ReplayRequest = Schemas['ReplayRequest']
+export type ReplayResult = Schemas['ReplayResult']
+export type RetestRequest = Schemas['RetestRequest']
+export type RetestOut = Schemas['RetestOut']
+export type PlaybookOut = Schemas['PlaybookOut']
+export type PlaybookUpdateRequest = Schemas['PlaybookUpdateRequest']
+
+export type RunnerOut = Schemas['RunnerOut']
+export type RunnerTokenRequest = Schemas['RunnerTokenRequest']
+export type RunnerTokenOut = Schemas['RunnerTokenOut']
+
+export type LlmEndpointOut = Schemas['LlmEndpointOut']
+export type LlmEndpointCreate = Schemas['LlmEndpointCreate']
+export type LlmEndpointUpdate = Schemas['LlmEndpointUpdate']
+export type NotificationChannelOut = Schemas['NotificationChannelOut']
+export type NotificationChannelCreate = Schemas['NotificationChannelCreate']
+export type NotificationChannelUpdate = Schemas['NotificationChannelUpdate']
+export type NotificationTestRequest = Schemas['NotificationTestRequest']
+export type NotificationTestResult = Schemas['NotificationTestResult']
+export type DeliveryResult = Schemas['DeliveryResult']
+export type NotificationRule = Schemas['NotificationRule']
+
+export type OverviewOut = Schemas['OverviewOut']
+export type RestoreResult = Schemas['RestoreResult']

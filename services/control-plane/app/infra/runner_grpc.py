@@ -22,6 +22,12 @@ from app.core.ids import uuid7
 from app.core.pki import ControlPlanePKI
 from app.domain.enums import RunnerStatus
 from app.domain.models.infra import RunnerBootstrapToken, RunnerNode
+from app.events import (
+    EVENT_GATEWAY_ALERT,
+    EVENT_TOOL_OUTPUT_CHUNK,
+    EVENT_TRAFFIC_TELEMETRY,
+    EventBus,
+)
 from app.gen.runner.v1 import runner_pb2, runner_pb2_grpc
 from app.infra.evidence_store import EvidenceStore, evidence_object_key
 from app.infra.runner_hub import RunnerConnection, RunnerSessionHub
@@ -107,12 +113,14 @@ class RunnerControlServicer(runner_pb2_grpc.RunnerControlServiceServicer):  # ty
         hub: RunnerSessionHub,
         evidence_store: EvidenceStore,
         mtls_endpoint: str,
+        events: EventBus | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._pki = pki
         self._hub = hub
         self._evidence_store = evidence_store
         self._mtls_endpoint = mtls_endpoint
+        self._events = events
 
     # -- enrollment -------------------------------------------------------
     async def EnrollRunner(self, request: Any, context: _ServicerContext) -> Any:
@@ -223,14 +231,61 @@ class RunnerControlServicer(runner_pb2_grpc.RunnerControlServiceServicer):  # ty
             await self._update_heartbeat(runner_id, event.heartbeat)
         elif payload == "traffic_batch":
             await self._hub.record_telemetry(event.traffic_batch)
+            if self._events is not None:
+                for item in event.traffic_batch.items:
+                    if not item.engagement_id:
+                        continue
+                    await self._events.publish(
+                        item.engagement_id,
+                        EVENT_TRAFFIC_TELEMETRY,
+                        {
+                            "method": item.method,
+                            "url": item.url,
+                            "status_code": int(item.status_code),
+                            "latency_ms": int(item.latency_ms),
+                            "response_bytes": int(item.response_bytes),
+                            "block_reason": item.block_reason,
+                            "evidence_sha256": item.evidence_sha256,
+                            "checkpoint_node_id": item.checkpoint_node_id,
+                        },
+                    )
         elif payload == "gateway_alert":
-            await self._hub.record_alert(runner_id, event.gateway_alert)
+            alert = event.gateway_alert
+            await self._hub.record_alert(runner_id, alert)
+            if self._events is not None and alert.engagement_id:
+                await self._events.publish(
+                    alert.engagement_id,
+                    EVENT_GATEWAY_ALERT,
+                    {
+                        "alert_type": runner_pb2.GatewayAlertType.Name(alert.alert_type),
+                        "host": alert.host,
+                        "detail": alert.detail,
+                        "metric_value": float(alert.metric_value),
+                        "checkpoint_node_id": alert.checkpoint_node_id,
+                        "runner_id": runner_id,
+                        "timestamp_ms": int(alert.timestamp_ms),
+                    },
+                )
         elif payload == "task_completed":
             await self._hub.record_task_completed(runner_id, event.task_completed)
         elif payload == "replay_result":
             await self._hub.record_replay_result(runner_id, event.replay_result)
         elif payload == "tool_output":
-            await self._hub.record_tool_output(event.tool_output)
+            chunk = event.tool_output
+            await self._hub.record_tool_output(chunk)
+            if self._events is not None:
+                engagement_id = self._hub.task_engagement(chunk.task_id)
+                if engagement_id:
+                    await self._events.publish(
+                        engagement_id,
+                        EVENT_TOOL_OUTPUT_CHUNK,
+                        {
+                            "task_id": chunk.task_id,
+                            "stream": chunk.stream,
+                            "text": chunk.text,
+                            "seq": int(chunk.seq),
+                        },
+                    )
 
     async def EstablishSession(
         self, request_iterator: Any, context: _ServicerContext
@@ -380,6 +435,7 @@ async def start_control_plane_grpc(
     host: str = "127.0.0.1",
     enrollment_port: int = 0,
     mtls_port: int = 0,
+    events: EventBus | None = None,
 ) -> GrpcEndpoints:
     """Start the enrollment listener and the mTLS listener.
 
@@ -400,6 +456,7 @@ async def start_control_plane_grpc(
         hub=hub,
         evidence_store=evidence_store,
         mtls_endpoint=mtls_address,
+        events=events,
     )
     runner_pb2_grpc.add_RunnerControlServiceServicer_to_server(servicer, mtls_server)
 

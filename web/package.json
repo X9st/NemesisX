@@ -7,23 +7,38 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "gen:api": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts --default-non-nullable=false"
   },
   "dependencies": {
+    "@monaco-editor/react": "4.7.0",
     "@tanstack/react-query": "5.108.8",
     "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-virtual": "3.15.3",
+    "@xyflow/react": "13.1.0",
+    "allotment": "1.20.6",
+    "dompurify": "3.5.1",
+    "lucide-react": "1.94.0",
+    "monaco-editor": "0.58.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zustand": "5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.2.0",
+    "jsdom": "31.3.0",
+    "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "6.4.6"
+    "vite": "6.4.6",
+    "vitest": "5.1.2"
   }
 }

@@ -28,6 +28,7 @@ from app.engine.roles import (
 from app.engine.runner_bridge import RunnerCommandTimeout, RunnerGateway
 from app.engine.state import action_hash
 from app.engine.tools import ToolRegistry
+from app.events import EventBus
 
 _TERMINAL_TOKEN_REASON = "TOKEN_BUDGET_EXCEEDED"
 _TERMINAL_STEP_REASON = "MAX_STEPS_EXCEEDED"
@@ -47,6 +48,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
         gateway: RunnerGateway,
         embedder: Embedder | None = None,
         config: OrchestratorConfig | None = None,
+        events: EventBus | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._router = router
@@ -54,6 +56,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
         self._gateway = gateway
         self._embedder: Embedder = embedder or HashEmbedder()
         self._config = config or OrchestratorConfig()
+        self._events = events
         self._strategist = StrategistRole(router)
         self._operator = OperatorRole(router)
         self._verifier = VerifierRole(router)
@@ -215,6 +218,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         engagement.status = EngagementStatus.COMPLETED
                         engagement.terminal_reason = None
                         await session.commit()
+                        await self._emit_status(engagement, resolved_branch)
                         summary.status = "COMPLETED"
                         summary.final_summary = final_summary
                         summary.steps_executed = snapshot.step_count
@@ -371,6 +375,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         engagement.status = EngagementStatus.PAUSED
                         engagement.terminal_reason = "STALLED"
                         await session.commit()
+                        await self._emit_status(engagement, resolved_branch)
                         summary.status = "STALLED"
                         summary.terminal_reason = "STALLED"
                         summary.steps_executed = snapshot.step_count

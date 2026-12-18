@@ -1,187 +1,325 @@
+import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import {
+  Activity,
+  BookOpen,
+  Boxes,
+  Bug,
+  CircleCheck,
+  Cpu,
+  OctagonX,
+  Plus,
+  Search,
+  Swords,
+  type LucideIcon,
+} from 'lucide-react'
 
 import { fetchWorkbenchHealth, type HealthResponse } from '@/api/health'
+import { fetchOverview } from '@/api/workspaces'
+import { Badge } from '@/components/ui/Badge'
+import { buttonClass } from '@/components/ui/Button'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Notice } from '@/components/ui/Notice'
+import { PageHeader, SectionHeader } from '@/components/ui/SectionHeader'
+import { CenteredSpinner } from '@/components/ui/Spinner'
+import { StatusPill } from '@/components/ui/StatusPill'
+import { useWorkspaceId } from '@/hooks/useWorkspace'
+import { errorMessage } from '@/lib/errors'
+import { formatRelativeTime, summarizeTokens } from '@/lib/format'
 
-type Tone = 'ok' | 'neutral' | 'danger'
-
-interface ServiceRow {
-  name: string
-  stack: string
-  endpoint: string
-  status: string
-  tone: Tone
+interface MetricCardProps {
+  label: string
+  value: string
+  hint?: string
+  icon: LucideIcon
+  tone?: 'default' | 'ok' | 'warn' | 'danger'
 }
 
-const ROADMAP = [
-  {
-    code: 'M1',
-    title: '数据模型与 RBAC',
-    detail: 'SQLAlchemy 2.0 异步模型、Argon2id 认证、多租户权限守卫与资产 DSL 编译器。',
-  },
-  {
-    code: 'M2',
-    title: '执行节点与安全网关',
-    detail: '单二进制 nemesis-node、四重物理防线、沙箱隔离与 0-Token 剧本执行器。',
-  },
-  {
-    code: 'M3',
-    title: 'AI 编排与灰盒 SAST',
-    detail: '四角色 DAG 状态机、检查点分叉、模型路由池与 Tree-sitter 源码分析。',
-  },
-  {
-    code: 'M4',
-    title: '安全 IDE 工作台',
-    detail: '三栏分屏、XYFlow 攻击路径画布、Monaco 检视器与实时流量瀑布流。',
-  },
-  {
-    code: 'M5',
-    title: '归档与一键部署',
-    detail: '.nmx 战役归档导出、跨工作空间恢复与 docker compose 全栈启动。',
-  },
-] as const
-
-const TONE_DOT: Record<Tone, string> = {
-  ok: 'bg-ok',
-  neutral: 'bg-ink-subtle',
-  danger: 'bg-danger',
-}
-
-const TONE_TEXT: Record<Tone, string> = {
+const METRIC_TONE: Record<NonNullable<MetricCardProps['tone']>, string> = {
+  default: 'text-ink-muted',
   ok: 'text-ok',
-  neutral: 'text-ink-muted',
+  warn: 'text-warn',
   danger: 'text-danger',
 }
 
-function Metric({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+function MetricCard({ label, value, hint, icon: Icon, tone = 'default' }: MetricCardProps) {
   return (
-    <div className="px-5 py-4">
-      <p className="text-xs text-ink-subtle">{label}</p>
-      <p className={`mt-1 text-sm text-ink ${mono ? 'font-mono text-[13px]' : 'font-medium'}`}>
-        {value}
-      </p>
+    <div className="flex flex-col gap-2 px-4 py-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] tracking-wide text-ink-subtle">{label}</p>
+        <Icon className={`size-3.5 ${METRIC_TONE[tone]}`} aria-hidden="true" />
+      </div>
+      <p className="font-mono text-xl leading-none font-semibold text-ink tabular-nums">{value}</p>
+      {hint ? <p className="text-[11px] text-ink-subtle">{hint}</p> : null}
     </div>
   )
 }
 
 export function DashboardPage() {
+  const workspaceId = useWorkspaceId()
+
+  const overviewQuery = useQuery({
+    queryKey: ['overview', workspaceId],
+    queryFn: () => fetchOverview(workspaceId ?? ''),
+    enabled: Boolean(workspaceId),
+    refetchInterval: 30_000,
+  })
+
   const healthQuery = useQuery<HealthResponse>({
     queryKey: ['healthz', 'workbench'],
     queryFn: ({ signal }) => fetchWorkbenchHealth(signal),
     refetchInterval: 30_000,
   })
 
-  const checking = healthQuery.isPending
-  const online = healthQuery.data?.status === 'ok'
-  const healthText = checking ? '检测中' : online ? '在线' : '不可达'
-  const healthTone: Tone = checking ? 'neutral' : online ? 'ok' : 'danger'
-
-  const services: readonly ServiceRow[] = [
-    {
-      name: 'Control Plane',
-      stack: 'FastAPI · Python',
-      endpoint: 'http://127.0.0.1:8000',
-      status: 'M0 骨架 · /healthz',
-      tone: 'neutral',
-    },
-    {
-      name: 'Execution Node',
-      stack: 'Go · nemesis-node',
-      endpoint: 'gRPC · mTLS（M2 接入）',
-      status: 'M0 骨架 · CLI 启动',
-      tone: 'neutral',
-    },
-    {
-      name: 'Workbench',
-      stack: 'React 19 · Vite 6',
-      endpoint: 'http://127.0.0.1:5173',
-      status: online ? `在线 · ${healthQuery.data?.service ?? 'nemesisx-web'}` : healthText,
-      tone: healthTone,
-    },
-  ]
+  const healthOk = healthQuery.data?.status === 'ok'
+  const overview = overviewQuery.data
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-8 md:px-10 md:py-10">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium tracking-[0.14em] text-ink-subtle uppercase">
-            NemesisX Workbench
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">总览</h1>
-          <p className="mt-2 max-w-xl text-sm text-ink-muted">
-            当前为 Milestone 0 脚手架阶段：全局工作台外壳与导航已就绪，各业务模块将在后续里程碑按域接入。
-          </p>
-        </div>
-        <div
-          className="inline-flex items-center gap-2 rounded-md border border-line bg-panel px-3 py-1.5 text-xs"
-          role="status"
-          aria-live="polite"
-        >
-          <span className={`size-2 rounded-full ${TONE_DOT[healthTone]}`} aria-hidden="true" />
-          <span className="text-ink-muted">Workbench</span>
-          <span className={`font-medium ${TONE_TEXT[healthTone]}`}>{healthText}</span>
-        </div>
-      </header>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-6">
+        <PageHeader
+          eyebrow="Overview"
+          title="总览"
+          description="安全态势、活跃战役与执行面健康状态一览。"
+          actions={
+            <>
+              <Link
+                to="/engagements"
+                search={{ new: '1' }}
+                className={buttonClass('primary')}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                新建战役
+              </Link>
+              <Link to="/assets" className={buttonClass('secondary')}>
+                <Search className="size-3.5" aria-hidden="true" />
+                资产检索
+              </Link>
+            </>
+          }
+        />
 
-      <section
-        aria-label="工作台关键指标"
-        className="mt-8 grid grid-cols-1 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-      >
-        <Metric label="当前里程碑" value="M0 · 脚手架" />
-        <Metric label="前端栈" value="React 19 · Vite 6" />
-        <Metric label="控制面代理" value="/api → 127.0.0.1:8000" mono />
-      </section>
+        {!workspaceId ? (
+          <Notice tone="warn">
+            尚未选择工作空间。请前往{' '}
+            <Link to="/settings" className="underline">
+              设置 → 工作区
+            </Link>{' '}
+            创建工作空间后再开始评估。
+          </Notice>
+        ) : null}
 
-      <section className="mt-10" aria-labelledby="services-heading">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 id="services-heading" className="text-sm font-semibold tracking-tight text-ink">
-            服务骨架
-          </h2>
-          <span className="text-xs text-ink-subtle">Milestone 0 · 三端独立启动</span>
-        </div>
-        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
-          {services.map((service) => (
-            <li
-              key={service.name}
-              className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5"
+        {overviewQuery.isError ? (
+          <Notice tone="danger">
+            概览数据加载失败：{errorMessage(overviewQuery.error)}
+          </Notice>
+        ) : null}
+
+        {workspaceId && overviewQuery.isPending ? (
+          <CenteredSpinner label="正在加载概览…" />
+        ) : null}
+
+        {overview ? (
+          <>
+            <section
+              aria-label="关键指标"
+              className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-5"
             >
-              <span
-                className={`size-2 shrink-0 rounded-full ${TONE_DOT[service.tone]}`}
-                aria-hidden="true"
-              />
-              <div className="min-w-36">
-                <p className="text-sm font-medium text-ink">{service.name}</p>
-                <p className="text-xs text-ink-subtle">{service.stack}</p>
+              <div className="bg-panel">
+                <MetricCard
+                  label="评估战役"
+                  value={`${overview.engagements.running}/${overview.engagements.total}`}
+                  hint={`运行中 / 总数 · 草稿 ${overview.engagements.draft}`}
+                  icon={Swords}
+                />
               </div>
-              <code className="font-mono text-xs text-ink-muted">{service.endpoint}</code>
-              <span className={`ml-auto text-xs ${TONE_TEXT[service.tone]}`}>
-                {service.status}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+              <div className="bg-panel">
+                <MetricCard
+                  label="已确认漏洞"
+                  value={String(overview.findings.confirmed)}
+                  hint={`共 ${overview.findings.total} 条 · 待研判 ${overview.findings.triaging}`}
+                  icon={Bug}
+                  tone={overview.findings.confirmed > 0 ? 'danger' : 'default'}
+                />
+              </div>
+              <div className="bg-panel">
+                <MetricCard
+                  label="全局资产"
+                  value={String(overview.assets.total)}
+                  hint="工作空间内全部资产"
+                  icon={Boxes}
+                />
+              </div>
+              <div className="bg-panel">
+                <MetricCard
+                  label="确定性剧本"
+                  value={`${overview.playbooks.verified}/${overview.playbooks.total}`}
+                  hint="已验证 / 总数"
+                  icon={BookOpen}
+                  tone={overview.playbooks.verified > 0 ? 'ok' : 'default'}
+                />
+              </div>
+              <div className="bg-panel">
+                <MetricCard
+                  label="执行节点"
+                  value={`${overview.runners.online}/${overview.runners.total}`}
+                  hint="在线 / 总数"
+                  icon={Cpu}
+                  tone={overview.runners.total > 0 && overview.runners.online === 0 ? 'warn' : 'ok'}
+                />
+              </div>
+            </section>
 
-      <section className="mt-10" aria-labelledby="roadmap-heading">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 id="roadmap-heading" className="text-sm font-semibold tracking-tight text-ink">
-            后续里程碑
-          </h2>
-          <span className="text-xs text-ink-subtle">按依赖顺序推进</span>
-        </div>
-        <ol className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
-          {ROADMAP.map((item) => (
-            <li key={item.code} className="flex gap-4 px-5 py-3.5">
-              <span className="mt-0.5 w-7 shrink-0 font-mono text-xs text-ink-subtle">
-                {item.code}
-              </span>
-              <div>
-                <p className="text-sm font-medium text-ink">{item.title}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">{item.detail}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <section className="lg:col-span-2" aria-labelledby="recent-engagements">
+                <SectionHeader
+                  title="最近的战役"
+                  description="点击进入安全 IDE 工作台继续探索"
+                  actions={
+                    <Link
+                      to="/engagements"
+                      className="text-xs text-accent transition-colors duration-150 hover:underline"
+                    >
+                      查看全部
+                    </Link>
+                  }
+                />
+                <div id="recent-engagements" className="mt-3">
+                  {(overview.recent_engagements ?? []).length === 0 ? (
+                    <EmptyState
+                      icon={<Swords className="size-4" aria-hidden="true" />}
+                      title="还没有评估战役"
+                      description="创建第一个战役，配置运行模式与 Runner 选择器后即可开始。"
+                      action={
+                        <Link
+                          to="/engagements"
+                          search={{ new: '1' }}
+                          className={buttonClass('primary', 'sm')}
+                        >
+                          新建战役
+                        </Link>
+                      }
+                    />
+                  ) : (
+                    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+                      {(overview.recent_engagements ?? []).map((engagement) => (
+                        <li key={engagement.id}>
+                          <Link
+                            to="/engagements/$eid"
+                            params={{ eid: engagement.id }}
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors duration-150 hover:bg-panel-raised"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-ink">
+                                {engagement.name}
+                              </span>
+                              <span className="mt-0.5 block font-mono text-[11px] text-ink-subtle">
+                                {engagement.id}
+                              </span>
+                            </span>
+                            <Badge tone={engagement.operation_mode === 'ACTIVE_VERIFY' ? 'warn' : 'neutral'}>
+                              {engagement.operation_mode === 'ACTIVE_VERIFY' ? '主动验证' : '只读'}
+                            </Badge>
+                            <StatusPill status={engagement.status} />
+                            <span className="w-24 text-right font-mono text-[11px] text-ink-subtle">
+                              {summarizeTokens(engagement.token_usage)} tok
+                            </span>
+                            <span className="w-20 text-right text-[11px] text-ink-subtle">
+                              {formatRelativeTime(engagement.updated_at)}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </section>
+
+              <section aria-labelledby="health-heading" className="flex flex-col gap-3">
+                <SectionHeader title="服务健康" description="控制面与工作台探测" />
+                <div
+                  id="health-heading"
+                  className="flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel"
+                >
+                  <div className="flex items-center gap-2.5 px-4 py-3">
+                    <span
+                      className={`size-2 rounded-full ${healthOk ? 'bg-ok' : healthQuery.isPending ? 'bg-ink-subtle' : 'bg-danger'}`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-ink">Workbench</p>
+                      <p className="font-mono text-[11px] text-ink-subtle">/healthz</p>
+                    </div>
+                    <span className="text-[11px] text-ink-muted">
+                      {healthQuery.isPending ? '检测中' : healthOk ? '在线' : '不可达'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5 px-4 py-3">
+                    <span
+                      className={`size-2 rounded-full ${overviewQuery.isError ? 'bg-danger' : 'bg-ok'}`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-ink">Control Plane</p>
+                      <p className="font-mono text-[11px] text-ink-subtle">/api/v1</p>
+                    </div>
+                    <span className="text-[11px] text-ink-muted">
+                      {overviewQuery.isError ? '不可达' : overviewQuery.isSuccess ? '在线' : '检测中'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-line bg-panel p-4">
+                  <div className="flex items-center gap-2 text-xs font-medium text-ink">
+                    <Activity className="size-3.5 text-accent" aria-hidden="true" />
+                    快捷操作
+                  </div>
+                  <div className="mt-3 flex flex-col gap-2">
+                    <Link
+                      to="/engagements"
+                      search={{ new: '1' }}
+                      className="flex items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-2 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
+                    >
+                      <Plus className="size-3.5 text-ink-subtle" aria-hidden="true" />
+                      新建评估战役
+                    </Link>
+                    <Link
+                      to="/engagements"
+                      className="flex items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-2 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
+                    >
+                      <Swords className="size-3.5 text-ink-subtle" aria-hidden="true" />
+                      进入安全 IDE 工作台
+                    </Link>
+                    <Link
+                      to="/assets"
+                      className="flex items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-2 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
+                    >
+                      <Search className="size-3.5 text-ink-subtle" aria-hidden="true" />
+                      资产 DSL 检索
+                    </Link>
+                  </div>
+                </div>
+
+                {overview.findings.confirmed > 0 ? (
+                  <Notice tone="danger" actions={<Link to="/findings" className="underline">查看</Link>}>
+                    <span className="inline-flex items-center gap-1">
+                      <OctagonX className="size-3" aria-hidden="true" />
+                      有 {overview.findings.confirmed} 条漏洞已确认，建议尽快复测或修复。
+                    </span>
+                  </Notice>
+                ) : overview.findings.total > 0 ? (
+                  <Notice tone="ok">
+                    <span className="inline-flex items-center gap-1">
+                      <CircleCheck className="size-3" aria-hidden="true" />
+                      当前无已确认的高风险漏洞。
+                    </span>
+                  </Notice>
+                ) : null}
+              </section>
+            </div>
+          </>
+        ) : null}
+      </div>
     </div>
   )
 }

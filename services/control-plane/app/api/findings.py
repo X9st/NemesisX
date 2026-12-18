@@ -5,18 +5,25 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, DbSession, get_client_ip, get_engine
+from app.api.deps import (
+    CurrentUser,
+    DbSession,
+    get_client_ip,
+    get_engine,
+    require_permission,
+)
 from app.core.envelope import envelope
 from app.core.errors import ForbiddenError, NotFoundError
 from app.core.rbac import Permission, has_permission
 from app.core.request_context import get_request_id
-from app.domain.enums import FindingStatus
+from app.domain.context import WorkspaceContext
+from app.domain.enums import FindingStatus, Severity
 from app.domain.models.asset import Asset
 from app.domain.models.finding import Finding
-from app.domain.schemas import FindingOut, FindingStatusUpdate
+from app.domain.schemas import Envelope, FindingOut, FindingStatusUpdate
 from app.domain.services.audit_service import record_audit
 from app.domain.services.finding_service import transition_finding_status
 from app.domain.services.workspace_service import resolve_workspace_role
@@ -24,9 +31,49 @@ from app.engine.memory import MemoryService
 from app.playbook.compiler import compile_and_verify_playbook
 
 router = APIRouter(prefix="/findings", tags=["findings"])
+workspace_router = APIRouter(
+    prefix="/workspaces/{workspace_id}/findings", tags=["findings"]
+)
 
 
-@router.patch("/{finding_id}/status")
+@workspace_router.get(
+    "", responses={200: {"model": Envelope[list[FindingOut]]}}
+)
+async def list_workspace_findings(
+    request: Request,
+    workspace_id: uuid.UUID,
+    engagement_id: uuid.UUID | None = Query(default=None),
+    status_filter: FindingStatus | None = Query(default=None, alias="status"),
+    severity: Severity | None = Query(default=None),
+    ctx: WorkspaceContext = Depends(require_permission(Permission.WORKSPACE_READ)),
+) -> dict[str, Any]:
+    del workspace_id
+    stmt = select(Finding).where(
+        Finding.workspace_id == ctx.workspace_id,
+        Finding.deleted_at.is_(None),
+    )
+    if engagement_id is not None:
+        stmt = stmt.where(Finding.engagement_id == engagement_id)
+    if status_filter is not None:
+        stmt = stmt.where(Finding.status == status_filter)
+    if severity is not None:
+        stmt = stmt.where(Finding.severity == severity)
+    rows = (
+        (
+            await ctx.session.execute(
+                stmt.order_by(Finding.created_at.desc(), Finding.id.desc()).limit(500)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    items = [FindingOut.model_validate(row).model_dump(mode="json") for row in rows]
+    return envelope(items, get_request_id(request))
+
+
+@router.patch(
+    "/{finding_id}/status", responses={200: {"model": Envelope[FindingOut]}}
+)
 async def update_finding_status(
     finding_id: uuid.UUID,
     payload: FindingStatusUpdate,
