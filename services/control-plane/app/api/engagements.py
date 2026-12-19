@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -24,7 +23,7 @@ from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.enums import EngagementStatus
 from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
-from app.domain.models.finding import Finding, Playbook
+from app.domain.models.finding import Finding
 from app.domain.schemas import (
     CheckpointOut,
     EngagementControlRequest,
@@ -351,89 +350,6 @@ async def update_engagement(
     return envelope(
         _engagement_payload(engagement, counts_map.get(engagement.id, FindingCounts())),
         get_request_id(request),
-    )
-
-
-_ACTIVE_ENGAGEMENT_STATUSES = (
-    EngagementStatus.QUEUED,
-    EngagementStatus.RUNNING,
-    EngagementStatus.PAUSED,
-    EngagementStatus.DEGRADED,
-)
-
-
-@engagement_router.delete("/{engagement_id}")
-async def delete_engagement(
-    engagement_id: uuid.UUID,
-    request: Request,
-    ctx: EngagementContext = Depends(
-        require_engagement_permission(Permission.ENGAGEMENT_CREATE_AND_RUN)
-    ),
-) -> dict[str, Any]:
-    """Soft delete a non-running engagement and cascade-hide its findings."""
-    del engagement_id
-    engagement = ctx.engagement
-    if engagement.status in _ACTIVE_ENGAGEMENT_STATUSES:
-        raise ConflictError(
-            "任务正在运行或处于活动状态，请先停止或取消任务后再删除"
-        )
-    now = datetime.now(UTC)
-    findings = (
-        (
-            await ctx.session.execute(
-                select(Finding).where(
-                    Finding.engagement_id == engagement.id,
-                    Finding.deleted_at.is_(None),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    finding_ids = [row.id for row in findings]
-    playbooks: list[Playbook] = []
-    if finding_ids:
-        playbooks = list(
-            (
-                await ctx.session.execute(
-                    select(Playbook).where(
-                        Playbook.finding_id.in_(finding_ids),
-                        Playbook.deleted_at.is_(None),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-    for finding_row in findings:
-        finding_row.deleted_at = now
-    for playbook_row in playbooks:
-        playbook_row.deleted_at = now
-    engagement.deleted_at = now
-    await ctx.session.flush()
-    await record_audit(
-        ctx.session,
-        workspace_id=engagement.workspace_id,
-        actor_user_id=ctx.user.id,
-        actor_ip=get_client_ip(request),
-        action="engagement.deleted",
-        resource_type="engagement",
-        resource_id=str(engagement.id),
-        before={
-            "name": engagement.name,
-            "status": engagement.status.value,
-            "operation_mode": engagement.operation_mode.value,
-            "runner_selector": dict(engagement.runner_selector or {}),
-            "safety_policy": dict(engagement.safety_policy or {}),
-        },
-        after={
-            "deleted": True,
-            "deleted_findings": len(findings),
-            "deleted_playbooks": len(playbooks),
-        },
-    )
-    return envelope(
-        {"id": str(engagement.id), "deleted": True}, get_request_id(request)
     )
 
 

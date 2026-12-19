@@ -340,7 +340,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Engagement
-         * @description Soft delete a non-running engagement and cascade-hide its findings.
+         * @description Soft delete a non-running engagement and optionally clean related data.
          */
         delete: operations["delete_engagement_api_v1_engagements__engagement_id__delete"];
         options?: never;
@@ -1079,6 +1079,37 @@ export interface components {
             source_code_ref?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /**
+         * EngagementDeleteOptions
+         * @description Optional related-data cleanup switches for DELETE /engagements/{id}.
+         */
+        EngagementDeleteOptions: {
+            /**
+             * Delete Assets
+             * @default false
+             */
+            delete_assets?: boolean;
+            /**
+             * Delete Findings
+             * @default false
+             */
+            delete_findings?: boolean;
+            /**
+             * Delete Playbooks
+             * @default false
+             */
+            delete_playbooks?: boolean;
+            /**
+             * Delete Evidence
+             * @default false
+             */
+            delete_evidence?: boolean;
+            /**
+             * Delete Llm Logs
+             * @default false
+             */
+            delete_llm_logs?: boolean;
         };
         /**
          * EngagementInterventionRequest
@@ -3341,7 +3372,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EngagementDeleteOptions"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

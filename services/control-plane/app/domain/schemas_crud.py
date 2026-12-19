@@ -87,6 +87,16 @@ class EngagementUpdate(BaseModel):
         return value
 
 
+class EngagementDeleteOptions(BaseModel):
+    """Optional related-data cleanup switches for DELETE /engagements/{id}."""
+
+    delete_assets: bool = False
+    delete_findings: bool = False
+    delete_playbooks: bool = False
+    delete_evidence: bool = False
+    delete_llm_logs: bool = False
+
+
 class EngagementInterventionRequest(BaseModel):
     """Operator instruction injected into the active branch / draft start."""
 

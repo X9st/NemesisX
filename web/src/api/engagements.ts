@@ -3,6 +3,7 @@ import type {
   CheckpointOut,
   EngagementControlRequest,
   EngagementCreate,
+  EngagementDeleteOptions,
   EngagementInterventionRequest,
   EngagementOut,
   EngagementUpdate,
@@ -41,8 +42,14 @@ export function updateEngagement(
   return apiFetch<EngagementOut>(`/engagements/${engagementId}`, { method: 'PATCH', body })
 }
 
-export function deleteEngagement(engagementId: string): Promise<void> {
-  return apiFetch<void>(`/engagements/${engagementId}`, { method: 'DELETE' })
+export function deleteEngagement(
+  engagementId: string,
+  options?: EngagementDeleteOptions,
+): Promise<void> {
+  return apiFetch<void>(`/engagements/${engagementId}`, {
+    method: 'DELETE',
+    ...(options ? { body: options } : {}),
+  })
 }
 
 export function controlEngagement(

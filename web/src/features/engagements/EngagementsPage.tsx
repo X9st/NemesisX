@@ -10,14 +10,14 @@ import {
   listEngagements,
   updateEngagement,
 } from '@/api/engagements'
-import type { EngagementOut } from '@/api/types'
+import type { EngagementDeleteOptions, EngagementOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/SectionHeader'
 import { CenteredSpinner } from '@/components/ui/Spinner'
 import { CreateEngagementDialog } from '@/features/engagements/CreateEngagementDialog'
+import { DeleteEngagementDialog } from '@/features/engagements/DeleteEngagementDialog'
 import { EditEngagementDrawer } from '@/features/engagements/EditEngagementDrawer'
 import { EngagementsTable } from '@/features/engagements/EngagementsTable'
 import { EngagementsToolbar } from '@/features/engagements/EngagementsToolbar'
@@ -180,16 +180,19 @@ export function EngagementsPage() {
     }
   }
 
-  const onConfirmDelete = async (): Promise<void> => {
+  const onConfirmDelete = async (options: EngagementDeleteOptions): Promise<void> => {
     if (!deleteTarget) {
       return
     }
     setDeleting(true)
     setDeleteError(null)
     try {
-      await deleteEngagement(deleteTarget.id)
+      await deleteEngagement(deleteTarget.id, options)
       await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['assets', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['findings', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['playbooks', workspaceId] })
       toast.success(`已删除渗透任务「${deleteTarget.name}」`)
       setDeleteTarget(null)
     } catch (err) {
@@ -314,20 +317,12 @@ export function EngagementsPage() {
             engagement={editTarget}
             onClose={() => setEditTarget(null)}
           />
-          <ConfirmDialog
+          <DeleteEngagementDialog
             open={Boolean(deleteTarget)}
-            title="删除渗透任务"
-            description={
-              <>
-                确定删除渗透任务「
-                <span className="font-medium text-ink">{deleteTarget?.name}</span>
-                」吗？删除后任务将从列表隐藏，其关联的漏洞与复测脚本也会一并隐藏。
-              </>
-            }
-            confirmLabel="确认删除"
+            engagement={deleteTarget}
             loading={deleting}
             error={deleteError}
-            onConfirm={() => void onConfirmDelete()}
+            onConfirm={(options) => void onConfirmDelete(options)}
             onClose={closeDelete}
           />
         </>

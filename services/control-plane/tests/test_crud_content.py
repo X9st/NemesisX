@@ -175,8 +175,17 @@ async def test_engagement_edit_delete_cascades_and_audit(
     finding_id, playbook_id = await _seed_finding_and_playbook(
         client, db_session, token, ws_id, eid
     )
-    deleted = await client.delete(
-        f"/api/v1/engagements/{eid}", headers=bearer(token)
+    deleted = await client.request(
+        "DELETE",
+        f"/api/v1/engagements/{eid}",
+        json={
+            "delete_assets": True,
+            "delete_findings": True,
+            "delete_playbooks": True,
+            "delete_evidence": True,
+            "delete_llm_logs": True,
+        },
+        headers=bearer(token),
     )
     assert deleted.status_code == 200, deleted.text
     assert deleted.json()["data"] == {"id": eid, "deleted": True}

@@ -1707,7 +1707,7 @@
           "engagements"
         ],
         "summary": "Delete Engagement",
-        "description": "Soft delete a non-running engagement and cascade-hide its findings.",
+        "description": "Soft delete a non-running engagement and optionally clean related data.",
         "operationId": "delete_engagement_api_v1_engagements__engagement_id__delete",
         "security": [
           {
@@ -1726,6 +1726,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EngagementDeleteOptions"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4641,6 +4658,38 @@
           "name"
         ],
         "title": "EngagementCreate"
+      },
+      "EngagementDeleteOptions": {
+        "properties": {
+          "delete_assets": {
+            "type": "boolean",
+            "title": "Delete Assets",
+            "default": false
+          },
+          "delete_findings": {
+            "type": "boolean",
+            "title": "Delete Findings",
+            "default": false
+          },
+          "delete_playbooks": {
+            "type": "boolean",
+            "title": "Delete Playbooks",
+            "default": false
+          },
+          "delete_evidence": {
+            "type": "boolean",
+            "title": "Delete Evidence",
+            "default": false
+          },
+          "delete_llm_logs": {
+            "type": "boolean",
+            "title": "Delete Llm Logs",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "EngagementDeleteOptions",
+        "description": "Optional related-data cleanup switches for DELETE /engagements/{id}."
       },
       "EngagementInterventionRequest": {
         "properties": {

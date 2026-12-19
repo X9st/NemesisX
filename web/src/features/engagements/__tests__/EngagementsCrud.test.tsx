@@ -87,21 +87,31 @@ describe('EngagementsPage CRUD', () => {
     )
   })
 
-  it('删除任务需要二次确认', async () => {
+  it('删除任务弹出专属确认弹窗并提交清理选项', async () => {
     renderPage()
     await screen.findByText('旧任务')
     fireEvent.click(screen.getByRole('button', { name: '删除 旧任务' }))
-    const dialog = await screen.findByRole('dialog', { name: '删除渗透任务' })
-    expect(dialog).toHaveTextContent('旧任务')
-    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }))
-    await waitFor(() => expect(api.deleteEngagement).toHaveBeenCalledWith('eng-1'))
+    const dialog = await screen.findByRole('dialog', { name: '确认删除任务「旧任务」？' })
+    expect(dialog).toHaveTextContent('同时清理关联数据')
+    expect(within(dialog).getByRole('checkbox', { name: '全部删除' })).not.toBeChecked()
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '关联漏洞' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除' }))
+    await waitFor(() =>
+      expect(api.deleteEngagement).toHaveBeenCalledWith('eng-1', {
+        delete_assets: false,
+        delete_findings: true,
+        delete_playbooks: false,
+        delete_evidence: false,
+        delete_llm_logs: false,
+      }),
+    )
   })
 
   it('RUNNING 状态任务在前端直接拦截并提示先停止', async () => {
     renderPage()
     await screen.findByText('运行中任务')
     fireEvent.click(screen.getByRole('button', { name: '删除 运行中任务' }))
-    expect(screen.queryByRole('dialog', { name: '删除渗透任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(api.deleteEngagement).not.toHaveBeenCalled()
     expect(toastMock.toast.error).toHaveBeenCalledWith(
       '任务正在运行或处于活动状态，请先停止或取消任务后再删除',
