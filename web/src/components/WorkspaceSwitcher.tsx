@@ -53,21 +53,21 @@ export function WorkspaceSwitcher() {
         aria-expanded={open}
         aria-label="切换工作空间"
         onClick={() => setOpen((value) => !value)}
-        className="flex h-8 max-w-56 items-center gap-2 rounded-md border border-line bg-panel-raised px-2.5 text-xs text-ink transition-colors duration-150 hover:border-line-strong"
+        className="flex h-9 max-w-64 items-center gap-2 rounded-md border border-line bg-panel-raised px-3 text-sm text-ink transition-colors duration-150 hover:border-line-strong"
       >
-        <Layers className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+        <Layers className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
         <span className="truncate">{current ? current.name : '选择工作空间'}</span>
-        <ChevronDown className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+        <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
       </button>
 
       {open ? (
         <div
           role="menu"
           aria-label="工作空间列表"
-          className="absolute top-9 left-0 z-50 w-72 rounded-lg border border-line bg-panel p-1 shadow-xl"
+          className="absolute top-10 left-0 z-50 w-80 rounded-lg border border-line bg-panel p-1 shadow-xl"
         >
           {workspaces.length === 0 ? (
-            <p className="px-2.5 py-3 text-xs text-ink-subtle">
+            <p className="px-2.5 py-3 text-sm text-ink-subtle">
               暂无工作空间，请前往「设置 → 工作区」创建。
             </p>
           ) : (
@@ -80,18 +80,18 @@ export function WorkspaceSwitcher() {
                   role="menuitem"
                   onClick={() => select(workspace.id)}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors duration-150',
+                    'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors duration-150',
                     active ? 'bg-accent-soft text-ink' : 'text-ink-muted hover:bg-panel-raised hover:text-ink',
                   )}
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{workspace.name}</span>
-                    <span className="mt-0.5 block truncate font-mono text-[10px] text-ink-subtle">
+                    <span className="mt-0.5 block truncate font-mono text-[12px] text-ink-subtle">
                       {workspace.slug} · {roleLabel(workspace.role)}
                     </span>
                   </span>
                   {active ? (
-                    <Check className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                    <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />
                   ) : null}
                 </button>
               )

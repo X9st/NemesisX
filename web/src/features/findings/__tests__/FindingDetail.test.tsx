@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   listRetests: vi.fn(),
   createRetest: vi.fn(),
   updateFindingStatus: vi.fn(),
+  updateFinding: vi.fn(),
+  deleteFinding: vi.fn(),
 }))
 
 vi.mock('@/api/findings', () => api)
@@ -119,5 +121,63 @@ describe('FindingDetail', () => {
     renderDetail(makeFinding({ status: 'TRIAGING' }))
     expect(screen.getByRole('button', { name: '标记为已确认' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'PoC 脚本复测' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
+  })
+
+  it('编辑漏洞通过抽屉回填并提交 PATCH', async () => {
+    api.updateFinding.mockResolvedValue(
+      makeFinding({ title: '更新后的漏洞标题', severity: 'CRITICAL', cvss_score: 9.8 }),
+    )
+    renderDetail(makeFinding())
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }))
+
+    const drawer = await screen.findByRole('dialog', { name: '编辑漏洞信息' })
+    expect(within(drawer).getByLabelText('漏洞标题')).toHaveValue('订单查询接口存在 SQL 注入')
+    expect(within(drawer).getByLabelText('严重等级')).toHaveValue('HIGH')
+
+    fireEvent.change(within(drawer).getByLabelText('漏洞标题'), {
+      target: { value: '更新后的漏洞标题' },
+    })
+    fireEvent.change(within(drawer).getByLabelText('严重等级'), {
+      target: { value: 'CRITICAL' },
+    })
+    fireEvent.change(within(drawer).getByLabelText('CVSS 评分'), {
+      target: { value: '9.8' },
+    })
+    fireEvent.click(within(drawer).getByRole('button', { name: '保存更改' }))
+
+    await waitFor(() =>
+      expect(api.updateFinding).toHaveBeenCalledWith(
+        'finding-1',
+        expect.objectContaining({
+          title: '更新后的漏洞标题',
+          severity: 'CRITICAL',
+          cvss_score: 9.8,
+        }),
+      ),
+    )
+  })
+
+  it('删除漏洞需要二次确认并在确认后调用接口', async () => {
+    api.deleteFinding.mockResolvedValue(undefined)
+    const onDeleted = vi.fn()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <FindingDetail finding={makeFinding()} onDeleted={onDeleted} />
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    const dialog = await screen.findByRole('dialog', { name: '删除漏洞' })
+    expect(dialog).toHaveTextContent('订单查询接口存在 SQL 注入')
+    expect(api.deleteFinding).not.toHaveBeenCalled()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }))
+    await waitFor(() => expect(api.deleteFinding).toHaveBeenCalledWith('finding-1'))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled())
   })
 })

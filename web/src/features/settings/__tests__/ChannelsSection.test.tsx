@@ -67,6 +67,12 @@ describe('ChannelsSection', () => {
         name: '飞书-新渠道',
         channel_type: 'FEISHU',
         config_json: { webhook_url: 'https://open.feishu.cn/open-apis/bot/v2/hook/new' },
+        rules: [
+          {
+            event_types: ['finding.discovered', 'finding.confirmed', 'gateway.alert'],
+            min_severity: null,
+          },
+        ],
       }),
     )
   })

@@ -1,11 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Eye, Plus, Trash } from 'lucide-react'
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 
-import { createSecret, deleteSecret, listSecrets, revealSecret } from '@/api/settings'
-import type { SecretRevealOut } from '@/api/types'
+import {
+  createSecret,
+  deleteSecret,
+  listSecrets,
+  revealSecret,
+  updateSecret,
+} from '@/api/settings'
+import type { SecretOut, SecretRevealOut, SecretUpdate } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { JsonBlock } from '@/components/ui/JsonBlock'
@@ -35,6 +42,7 @@ export function SecretsSection() {
   const canManage = can('vault:manage_secrets')
 
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [editingSecret, setEditingSecret] = useState<SecretOut | null>(null)
   const [name, setName] = useState('')
   const [secretType, setSecretType] = useState<SecretType>('LLM_KEY')
   const [llmKey, setLlmKey] = useState('')
@@ -47,6 +55,9 @@ export function SecretsSection() {
   const [pageError, setPageError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [revealed, setRevealed] = useState<SecretRevealOut | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<SecretOut | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const secretsQuery = useQuery({
     queryKey: ['secrets', workspaceId],
@@ -59,6 +70,7 @@ export function SecretsSection() {
   }
 
   const resetDrawer = (): void => {
+    setEditingSecret(null)
     setName('')
     setSecretType('LLM_KEY')
     setLlmKey('')
@@ -73,40 +85,68 @@ export function SecretsSection() {
     setDrawerOpen(true)
   }
 
-  const closeDrawer = (): void => {
-    setDrawerOpen(false)
-    resetDrawer()
+  const openEditDrawer = (secret: SecretOut): void => {
+    setEditingSecret(secret)
+    setName(secret.name)
+    setSecretType(secret.secret_type)
+    setLlmKey('')
+    setGitToken('')
+    setWebhookSecret('')
+    setAuthRows([createKeyValueRow()])
+    setDrawerError(null)
+    setDrawerOpen(true)
   }
 
-  const buildPayload = (): Record<string, string> | null => {
+  const closeDrawer = (): void => {
+    if (!pending) {
+      setDrawerOpen(false)
+      resetDrawer()
+    }
+  }
+
+  const collectPayload = (
+    requireValue: boolean,
+  ): Record<string, string> | undefined | null => {
     if (secretType === 'LLM_KEY') {
       const value = llmKey.trim()
       if (!value) {
-        setDrawerError('请输入模型 API Key')
-        return null
+        if (requireValue) {
+          setDrawerError('请输入模型 API Key')
+          return null
+        }
+        return undefined
       }
       return { api_key: value }
     }
     if (secretType === 'GIT_TOKEN') {
       const value = gitToken.trim()
       if (!value) {
-        setDrawerError('请输入代码仓库访问令牌')
-        return null
+        if (requireValue) {
+          setDrawerError('请输入代码仓库访问令牌')
+          return null
+        }
+        return undefined
       }
       return { token: value }
     }
     if (secretType === 'WEBHOOK_SECRET') {
       const value = webhookSecret.trim()
       if (!value) {
-        setDrawerError('请输入 Webhook 签名密钥')
-        return null
+        if (requireValue) {
+          setDrawerError('请输入 Webhook 签名密钥')
+          return null
+        }
+        return undefined
       }
       return { secret: value }
     }
     const record = keyValueRowsToRecord(authRows)
     if (Object.keys(record).length === 0) {
-      setDrawerError('请至少填写一组认证信息（如 Authorization / Cookie）')
-      return null
+      if (requireValue) {
+        setDrawerError('请至少填写一组认证信息（如 Authorization / Cookie）')
+        return null
+      }
+      return undefined
     }
     return record
   }
@@ -121,22 +161,31 @@ export function SecretsSection() {
       setDrawerError('请输入凭证名称')
       return
     }
-    const payload = buildPayload()
+    const payload = collectPayload(!editingSecret)
     if (payload === null) {
       return
     }
     setPending(true)
     try {
-      await createSecret(workspaceId, {
-        name: name.trim(),
-        secret_type: secretType,
-        payload,
-      })
+      if (editingSecret) {
+        const body: SecretUpdate = { name: name.trim() }
+        if (payload !== undefined) {
+          body.payload = payload
+        }
+        await updateSecret(workspaceId, editingSecret.id, body)
+        toast.success('凭证已更新')
+      } else {
+        await createSecret(workspaceId, {
+          name: name.trim(),
+          secret_type: secretType,
+          payload: payload ?? {},
+        })
+        toast.success('凭证已加密保存')
+      }
       await refresh()
-      toast.success('凭证已加密保存')
       closeDrawer()
     } catch (err) {
-      setDrawerError(errorMessage(err, '创建凭证失败'))
+      setDrawerError(errorMessage(err, editingSecret ? '更新凭证失败' : '创建凭证失败'))
     } finally {
       setPending(false)
     }
@@ -158,23 +207,24 @@ export function SecretsSection() {
     }
   }
 
-  const onDelete = async (secretId: string): Promise<void> => {
-    if (!workspaceId) {
+  const onConfirmDelete = async (): Promise<void> => {
+    if (!workspaceId || !deleteTarget) {
       return
     }
-    setBusyId(secretId)
-    setPageError(null)
+    setDeleting(true)
+    setDeleteError(null)
     try {
-      await deleteSecret(workspaceId, secretId)
-      if (revealed?.id === secretId) {
+      await deleteSecret(workspaceId, deleteTarget.id)
+      if (revealed?.id === deleteTarget.id) {
         setRevealed(null)
       }
       await refresh()
-      toast.success('凭证已删除')
+      toast.success(`已删除凭证「${deleteTarget.name}」`)
+      setDeleteTarget(null)
     } catch (err) {
-      setPageError(errorMessage(err, '删除凭证失败'))
+      setDeleteError(errorMessage(err, '删除凭证失败'))
     } finally {
-      setBusyId(null)
+      setDeleting(false)
     }
   }
 
@@ -243,7 +293,7 @@ export function SecretsSection() {
             <li key={secret.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-ink">{secret.name}</p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-ink-subtle">
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-ink-subtle">
                   <ShortId id={secret.id} label="凭证 ID" />
                   <span>· 更新于 {formatDateTime(secret.updated_at)}</span>
                 </p>
@@ -261,9 +311,21 @@ export function SecretsSection() {
               <Button
                 size="sm"
                 variant="ghost"
-                loading={busyId === secret.id}
-                icon={<Trash className="size-3" aria-hidden="true" />}
-                onClick={() => void onDelete(secret.id)}
+                icon={<Pencil className="size-3" aria-hidden="true" />}
+                onClick={() => openEditDrawer(secret)}
+                aria-label={`编辑凭证 ${secret.name}`}
+              >
+                编辑
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                icon={<Trash2 className="size-3" aria-hidden="true" />}
+                onClick={() => {
+                  setDeleteError(null)
+                  setDeleteTarget(secret)
+                }}
+                aria-label={`删除凭证 ${secret.name}`}
               >
                 删除
               </Button>
@@ -274,12 +336,18 @@ export function SecretsSection() {
 
       <SlideDrawer
         open={drawerOpen}
-        title="新建凭证"
-        description="凭证会以 AES-256-GCM 加密保存，明文不会写入日志；请根据凭证类型填写对应内容。"
+        title={editingSecret ? '编辑凭证' : '新建凭证'}
+        description={
+          editingSecret
+            ? '可修改凭证名称或轮换密钥值；密钥值留空表示保持不变，新值同样以 AES-256-GCM 加密保存。'
+            : '凭证会以 AES-256-GCM 加密保存，明文不会写入日志；请根据凭证类型填写对应内容。'
+        }
         onClose={closeDrawer}
         footer={
           <>
-            <Button onClick={closeDrawer}>取消</Button>
+            <Button onClick={closeDrawer} disabled={pending}>
+              取消
+            </Button>
             <Button
               variant="primary"
               type="submit"
@@ -287,7 +355,7 @@ export function SecretsSection() {
               loading={pending}
               icon={<Plus className="size-3.5" aria-hidden="true" />}
             >
-              保存凭证
+              {editingSecret ? '保存更改' : '保存凭证'}
             </Button>
           </>
         }
@@ -302,10 +370,15 @@ export function SecretsSection() {
               autoFocus
             />
           </Field>
-          <Field label="凭证类型" htmlFor="secret-type">
+          <Field
+            label="凭证类型"
+            htmlFor="secret-type"
+            hint={editingSecret ? '凭证类型创建后不可变更；如需更换类型请新建凭证' : undefined}
+          >
             <Select
               id="secret-type"
               value={secretType}
+              disabled={Boolean(editingSecret)}
               onChange={(event) => {
                 setSecretType(event.target.value as SecretType)
                 setDrawerError(null)
@@ -320,7 +393,15 @@ export function SecretsSection() {
           </Field>
 
           {secretType === 'LLM_KEY' ? (
-            <Field label="API Key" htmlFor="secret-llm-key" hint="例如 sk-...，将用于模型路由调用">
+            <Field
+              label={editingSecret ? '新的 API Key（可选）' : 'API Key'}
+              htmlFor="secret-llm-key"
+              hint={
+                editingSecret
+                  ? '留空保持现有密钥值不变；填写后将轮换为新值'
+                  : '例如 sk-...，将用于模型路由调用'
+              }
+            >
               <Input
                 id="secret-llm-key"
                 type="password"
@@ -334,7 +415,15 @@ export function SecretsSection() {
           ) : null}
 
           {secretType === 'GIT_TOKEN' ? (
-            <Field label="访问令牌" htmlFor="secret-git-token" hint="GitHub / GitLab 等代码仓库的访问令牌">
+            <Field
+              label={editingSecret ? '新的访问令牌（可选）' : '访问令牌'}
+              htmlFor="secret-git-token"
+              hint={
+                editingSecret
+                  ? '留空保持现有令牌不变；填写后将轮换为新值'
+                  : 'GitHub / GitLab 等代码仓库的访问令牌'
+              }
+            >
               <Input
                 id="secret-git-token"
                 type="password"
@@ -348,7 +437,15 @@ export function SecretsSection() {
           ) : null}
 
           {secretType === 'WEBHOOK_SECRET' ? (
-            <Field label="签名密钥" htmlFor="secret-webhook" hint="用于通知回调的签名校验">
+            <Field
+              label={editingSecret ? '新的签名密钥（可选）' : '签名密钥'}
+              htmlFor="secret-webhook"
+              hint={
+                editingSecret
+                  ? '留空保持现有密钥不变；填写后将轮换为新值'
+                  : '用于通知回调的签名校验'
+              }
+            >
               <Input
                 id="secret-webhook"
                 type="password"
@@ -363,9 +460,13 @@ export function SecretsSection() {
 
           {secretType === 'TARGET_AUTH' ? (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-ink-muted">认证信息键值</span>
-              <p className="text-[11px] text-ink-subtle">
-                例如键 Authorization 对应值 Bearer token，或键 Cookie 对应会话 Cookie。
+              <span className="text-xs font-medium text-ink-muted">
+                {editingSecret ? '新的认证信息键值（可选）' : '认证信息键值'}
+              </span>
+              <p className="text-[13px] text-ink-subtle">
+                {editingSecret
+                  ? '留空保持现有认证信息不变；填写后将整体替换为新值。例如键 Authorization 对应值 Bearer token。'
+                  : '例如键 Authorization 对应值 Bearer token，或键 Cookie 对应会话 Cookie。'}
               </p>
               <KeyValueEditor
                 rows={authRows}
@@ -381,6 +482,27 @@ export function SecretsSection() {
           {drawerError ? <Notice tone="danger">{drawerError}</Notice> : null}
         </form>
       </SlideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="删除凭证"
+        description={
+          <>
+            确定删除凭证「<span className="font-medium text-ink">{deleteTarget?.name}</span>
+            」吗？若该凭证仍被模型路由或通知渠道引用，系统会阻止删除并提示引用位置。
+          </>
+        }
+        confirmLabel="确认删除"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onConfirmDelete()}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteTarget(null)
+            setDeleteError(null)
+          }
+        }}
+      />
     </div>
   )
 }

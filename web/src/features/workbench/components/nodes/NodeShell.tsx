@@ -58,18 +58,18 @@ export function NodeShell({
         >
           {icon}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink">
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
           {data.label}
         </span>
         {data.badge ? (
-          <span className="shrink-0 rounded bg-panel-raised px-1 py-0.5 font-mono text-[10px] leading-none text-ink-muted">
+          <span className="shrink-0 rounded bg-panel-raised px-1 py-0.5 font-mono text-[12px] leading-none text-ink-muted">
             {data.badge}
           </span>
         ) : null}
       </div>
       {children}
       {data.subtitle ? (
-        <p className="mt-1 truncate font-mono text-[10px] leading-relaxed text-ink-subtle">
+        <p className="mt-1 truncate font-mono text-[12px] leading-relaxed text-ink-subtle">
           {data.subtitle}
         </p>
       ) : null}

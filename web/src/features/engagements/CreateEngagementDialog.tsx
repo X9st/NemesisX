@@ -253,7 +253,7 @@ export function CreateEngagementDialog({
                     <Icon className="size-3.5 shrink-0" aria-hidden="true" />
                     {option.label}
                   </span>
-                  <span className="text-[11px] leading-relaxed text-ink-subtle">
+                  <span className="text-[13px] leading-relaxed text-ink-subtle">
                     {option.description}
                   </span>
                 </label>
@@ -279,7 +279,7 @@ export function CreateEngagementDialog({
               aria-hidden="true"
             />
             高级配置
-            <span className="ml-1 text-[11px] font-normal text-ink-subtle">
+            <span className="ml-1 text-[13px] font-normal text-ink-subtle">
               步数上限 / Token 预算 / 扫描节点条件
             </span>
           </summary>
@@ -316,7 +316,7 @@ export function CreateEngagementDialog({
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-ink-muted">扫描节点条件</span>
-              <p className="text-[11px] text-ink-subtle">
+              <p className="text-[13px] text-ink-subtle">
                 仅调度标签匹配的在线扫描节点；留空表示任意在线节点。
               </p>
               <KeyValueEditor

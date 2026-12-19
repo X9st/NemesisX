@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from typing import Any
 
@@ -263,6 +264,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                     step_hash = action_hash(tool_name, arguments)
                     spec = self._tools.get(tool_name)
                     tool_error = False
+                    tool_started = time.monotonic()
                     if spec is None or not self._tools.is_visible(tool_name, mode):
                         result: dict[str, Any] = {
                             "error": f"tool {tool_name!r} is unavailable in {mode} mode",
@@ -282,6 +284,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                             result = {"error": str(exc), "status_code": 0, "blocked": False}
                             tool_error = True
 
+                    duration_ms = max(0, int((time.monotonic() - tool_started) * 1000))
                     snapshot.step_count += 1
                     if step_hash not in snapshot.attempted_action_hashes:
                         snapshot.attempted_action_hashes.append(step_hash)
@@ -304,6 +307,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         "tool": tool_name,
                         "arguments": arguments,
                         "action_hash": step_hash,
+                        "duration_ms": duration_ms,
                         "result": self._summarize_result(result),
                     }
                     parent_id = await self._save_checkpoint(

@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash, UserPlus } from 'lucide-react'
+import { Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
 
 import { addMember, listMembers, removeMember, updateMember } from '@/api/workspaces'
 import type { MemberAdd, MemberOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
@@ -42,8 +43,14 @@ export function MembersSection() {
   const [role, setRole] = useState<AssignableRole>('REDTEAM_OPERATOR')
   const [drawerError, setDrawerError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const [pageError, setPageError] = useState<string | null>(null)
-  const [busyUserId, setBusyUserId] = useState<string | null>(null)
+
+  const [editTarget, setEditTarget] = useState<MemberOut | null>(null)
+  const [editRole, setEditRole] = useState<AssignableRole>('REDTEAM_OPERATOR')
+  const [editError, setEditError] = useState<string | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<MemberOut | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const membersQuery = useQuery({
     queryKey: ['members', workspaceId],
@@ -90,37 +97,53 @@ export function MembersSection() {
     }
   }
 
-  const onChangeRole = async (member: MemberOut, nextRole: AssignableRole): Promise<void> => {
-    if (!workspaceId) {
-      return
-    }
-    setBusyUserId(member.user_id)
-    setPageError(null)
-    try {
-      await updateMember(workspaceId, member.user_id, { role: nextRole })
-      await refresh()
-      toast.success(`已将 ${member.display_name} 的角色调整为 ${ROLE_LABEL[nextRole]}`)
-    } catch (err) {
-      setPageError(errorMessage(err, '修改角色失败'))
-    } finally {
-      setBusyUserId(null)
+  const openEditRole = (member: MemberOut): void => {
+    setEditRole(member.role)
+    setEditError(null)
+    setEditTarget(member)
+  }
+
+  const closeEditRole = (): void => {
+    if (!savingEdit) {
+      setEditTarget(null)
+      setEditError(null)
     }
   }
 
-  const onRemove = async (member: MemberOut): Promise<void> => {
-    if (!workspaceId) {
+  const onSaveRole = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (!workspaceId || !editTarget) {
       return
     }
-    setBusyUserId(member.user_id)
-    setPageError(null)
+    setSavingEdit(true)
+    setEditError(null)
     try {
-      await removeMember(workspaceId, member.user_id)
+      await updateMember(workspaceId, editTarget.user_id, { role: editRole })
       await refresh()
-      toast.success(`已移除成员 ${member.display_name}`)
+      toast.success(`已将 ${editTarget.display_name} 的角色调整为 ${ROLE_LABEL[editRole]}`)
+      setEditTarget(null)
     } catch (err) {
-      setPageError(errorMessage(err, '移除成员失败'))
+      setEditError(errorMessage(err, '修改角色失败'))
     } finally {
-      setBusyUserId(null)
+      setSavingEdit(false)
+    }
+  }
+
+  const onConfirmRemove = async (): Promise<void> => {
+    if (!workspaceId || !deleteTarget) {
+      return
+    }
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await removeMember(workspaceId, deleteTarget.user_id)
+      await refresh()
+      toast.success(`已移除成员 ${deleteTarget.display_name}`)
+      setDeleteTarget(null)
+    } catch (err) {
+      setDeleteError(errorMessage(err, '移除成员失败'))
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -144,7 +167,6 @@ export function MembersSection() {
         }
       />
 
-      {pageError ? <Notice tone="danger">{pageError}</Notice> : null}
       {!canManage ? (
         <Notice tone="warn">当前角色没有成员管理权限，仅可查看成员列表。</Notice>
       ) : null}
@@ -165,7 +187,7 @@ export function MembersSection() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-line text-[11px] tracking-wide text-ink-subtle">
+                <tr className="border-b border-line text-[13px] tracking-wide text-ink-subtle">
                   <th className="px-4 py-2.5 font-medium">成员</th>
                   <th className="px-3 py-2.5 font-medium">角色</th>
                   <th className="px-3 py-2.5 font-medium">加入时间</th>
@@ -177,47 +199,43 @@ export function MembersSection() {
                   <tr key={member.user_id}>
                     <td className="px-4 py-2.5">
                       <span className="block font-medium text-ink">{member.display_name}</span>
-                      <span className="block font-mono text-[11px] text-ink-subtle">{member.email}</span>
+                      <span className="block font-mono text-[13px] text-ink-subtle">{member.email}</span>
                     </td>
                     <td className="px-3 py-2.5">
-                      {canManage ? (
-                        <Select
-                          aria-label={`修改 ${member.email} 的角色`}
-                          value={member.role}
-                          disabled={busyUserId === member.user_id}
-                          onChange={(event) =>
-                            void onChangeRole(member, event.target.value as AssignableRole)
-                          }
-                          className="h-7 w-44 text-[11px]"
-                        >
-                          {ASSIGNABLE_ROLES.map((item) => (
-                            <option key={item} value={item}>
-                              {ROLE_LABEL[item]}
-                            </option>
-                          ))}
-                        </Select>
-                      ) : (
-                        <Badge tone="neutral">
-                          {ROLE_LABEL[member.role] ?? member.role}
-                        </Badge>
-                      )}
+                      <Badge tone="neutral">
+                        {ROLE_LABEL[member.role] ?? member.role}
+                      </Badge>
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-[11px] text-ink-subtle">
+                    <td className="px-3 py-2.5 font-mono text-[13px] text-ink-subtle">
                       {formatDateTime(member.created_at)}
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       {canManage ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          loading={busyUserId === member.user_id}
-                          icon={<Trash className="size-3" aria-hidden="true" />}
-                          onClick={() => void onRemove(member)}
-                        >
-                          移除
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={<Pencil className="size-3" aria-hidden="true" />}
+                            onClick={() => openEditRole(member)}
+                            aria-label={`编辑成员 ${member.display_name}`}
+                          >
+                            编辑角色
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            icon={<Trash2 className="size-3" aria-hidden="true" />}
+                            onClick={() => {
+                              setDeleteError(null)
+                              setDeleteTarget(member)
+                            }}
+                            aria-label={`移除成员 ${member.display_name}`}
+                          >
+                            移除
+                          </Button>
+                        </div>
                       ) : (
-                        <span className="text-[11px] text-ink-subtle">—</span>
+                        <span className="text-[13px] text-ink-subtle">—</span>
                       )}
                     </td>
                   </tr>
@@ -275,6 +293,71 @@ export function MembersSection() {
           {drawerError ? <Notice tone="danger">{drawerError}</Notice> : null}
         </form>
       </SlideDrawer>
+
+      <SlideDrawer
+        open={Boolean(editTarget)}
+        title="编辑成员角色"
+        description="修改成员在当前工作空间的角色；系统会阻止降级最后一名所有者。"
+        onClose={closeEditRole}
+        footer={
+          <>
+            <Button onClick={closeEditRole} disabled={savingEdit}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form="member-role-form"
+              loading={savingEdit}
+            >
+              保存更改
+            </Button>
+          </>
+        }
+      >
+        <form id="member-role-form" onSubmit={onSaveRole} className="flex flex-col gap-4" noValidate>
+          <div className="rounded-md border border-line bg-canvas px-3 py-2.5">
+            <p className="text-xs font-medium text-ink">{editTarget?.display_name}</p>
+            <p className="mt-0.5 font-mono text-[13px] text-ink-subtle">{editTarget?.email}</p>
+          </div>
+          <Field label="工作空间角色" htmlFor="member-edit-role">
+            <Select
+              id="member-edit-role"
+              value={editRole}
+              onChange={(event) => setEditRole(event.target.value as AssignableRole)}
+            >
+              {ASSIGNABLE_ROLES.map((item) => (
+                <option key={item} value={item}>
+                  {ROLE_LABEL[item]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {editError ? <Notice tone="danger">{editError}</Notice> : null}
+        </form>
+      </SlideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="移除成员"
+        description={
+          <>
+            确定将成员「
+            <span className="font-medium text-ink">{deleteTarget?.display_name}</span>」
+            （{deleteTarget?.email}）移出当前工作空间吗？移除后该成员将无法访问此空间内的任何数据。
+          </>
+        }
+        confirmLabel="确认移除"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onConfirmRemove()}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteTarget(null)
+            setDeleteError(null)
+          }
+        }}
+      />
     </div>
   )
 }

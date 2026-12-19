@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
@@ -14,7 +15,7 @@ from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.domain.context import WorkspaceContext
 from app.domain.dsl import compile_asset_query
 from app.domain.models.asset import Asset
-from app.domain.schemas import AssetAggregates, AssetCreate
+from app.domain.schemas import AssetAggregates, AssetCreate, AssetUpdate
 from app.domain.services.audit_service import record_audit
 from app.infra.repositories import AssetRepository
 
@@ -123,6 +124,154 @@ async def get_asset(
     if asset is None:
         raise NotFoundError("Asset not found")
     return asset
+
+
+def _asset_snapshot(asset: Asset) -> dict[str, object]:
+    return {
+        "asset_type": asset.asset_type.value,
+        "identifier": asset.identifier,
+        "normalized_host": asset.normalized_host,
+        "port": asset.port,
+        "tech_stack": list(asset.tech_stack or []),
+        "tags": list(asset.tags or []),
+        "risk_score": asset.risk_score,
+    }
+
+
+async def update_asset(
+    session: AsyncSession,
+    *,
+    ctx: WorkspaceContext,
+    asset_id: uuid.UUID,
+    data: AssetUpdate,
+    actor_ip: str | None,
+) -> Asset:
+    asset = await get_asset(session, ctx=ctx, asset_id=asset_id)
+    before = _asset_snapshot(asset)
+    changes = data.model_dump(exclude_unset=True)
+    new_type = asset.asset_type
+    if "asset_type" in changes and changes["asset_type"] is not None:
+        new_type = changes["asset_type"]
+    new_identifier = asset.identifier
+    if "identifier" in changes and changes["identifier"] is not None:
+        new_identifier = str(changes["identifier"]).strip()
+        if not new_identifier:
+            raise UnprocessableError("资产标识不能为空")
+
+    if new_type is not asset.asset_type or new_identifier != asset.identifier:
+        conflict = await session.scalar(
+            select(Asset.id).where(
+                Asset.workspace_id == ctx.workspace_id,
+                Asset.asset_type == new_type,
+                Asset.identifier == new_identifier,
+                Asset.id != asset.id,
+            )
+        )
+        if conflict is not None:
+            raise ConflictError(
+                "An asset with this type and identifier already exists in the workspace"
+            )
+        asset.asset_type = new_type
+        asset.identifier = new_identifier
+        if "identifier" in changes:
+            asset.normalized_host = normalize_host(new_identifier)
+
+    if "port" in changes:
+        asset.port = changes["port"]
+    if "tech_stack" in changes and changes["tech_stack"] is not None:
+        asset.tech_stack = list(changes["tech_stack"])
+    if "tags" in changes and changes["tags"] is not None:
+        asset.tags = list(changes["tags"])
+    if "risk_score" in changes and changes["risk_score"] is not None:
+        asset.risk_score = float(changes["risk_score"])
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        raise ConflictError(
+            "An asset with this type and identifier already exists in the workspace"
+        ) from exc
+    await session.refresh(asset)
+    await record_audit(
+        session,
+        workspace_id=ctx.workspace_id,
+        actor_user_id=ctx.user.id,
+        actor_ip=actor_ip,
+        action="asset.updated",
+        resource_type="asset",
+        resource_id=str(asset.id),
+        before=before,
+        after=_asset_snapshot(asset),
+    )
+    return asset
+
+
+async def delete_asset(
+    session: AsyncSession,
+    *,
+    ctx: WorkspaceContext,
+    asset_id: uuid.UUID,
+    actor_ip: str | None,
+) -> Asset:
+    asset = await get_asset(session, ctx=ctx, asset_id=asset_id)
+    before = _asset_snapshot(asset)
+    asset.deleted_at = datetime.now(UTC)
+    await session.flush()
+    await record_audit(
+        session,
+        workspace_id=ctx.workspace_id,
+        actor_user_id=ctx.user.id,
+        actor_ip=actor_ip,
+        action="asset.deleted",
+        resource_type="asset",
+        resource_id=str(asset.id),
+        before=before,
+    )
+    return asset
+
+
+async def bulk_delete_assets(
+    session: AsyncSession,
+    *,
+    ctx: WorkspaceContext,
+    asset_ids: list[uuid.UUID],
+    actor_ip: str | None,
+) -> list[Asset]:
+    rows = list(
+        (
+            await session.execute(
+                select(Asset).where(
+                    Asset.workspace_id == ctx.workspace_id,
+                    Asset.deleted_at.is_(None),
+                    Asset.id.in_(set(asset_ids)),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return []
+    now = datetime.now(UTC)
+    for row in rows:
+        row.deleted_at = now
+    await session.flush()
+    await record_audit(
+        session,
+        workspace_id=ctx.workspace_id,
+        actor_user_id=ctx.user.id,
+        actor_ip=actor_ip,
+        action="asset.bulk_deleted",
+        resource_type="asset",
+        resource_id=None,
+        after={
+            "count": len(rows),
+            "items": [
+                {"id": str(row.id), "identifier": row.identifier}
+                for row in rows[:50]
+            ],
+        },
+    )
+    return rows
 
 
 async def query_assets(

@@ -67,7 +67,7 @@ export function SourceCodeTab({ checkpoint, sourceCodeRef }: SourceCodeTabProps)
 
       {hypothesis ? (
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             源码风险线索
           </h3>
           <div className="mt-2 rounded-md border border-line bg-canvas p-3">
@@ -78,10 +78,10 @@ export function SourceCodeTab({ checkpoint, sourceCodeRef }: SourceCodeTabProps)
 
       {code ? (
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             源码片段
           </h3>
-          <pre className="mt-2 max-h-96 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-[11px] leading-relaxed text-ink-muted">
+          <pre className="mt-2 max-h-96 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-[13px] leading-relaxed text-ink-muted">
             {code}
           </pre>
         </section>
@@ -89,7 +89,7 @@ export function SourceCodeTab({ checkpoint, sourceCodeRef }: SourceCodeTabProps)
 
       {sourceCodeRef ? (
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             源码引用
           </h3>
           <div className="mt-2">

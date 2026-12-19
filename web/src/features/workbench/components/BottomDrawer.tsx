@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ChevronDown, ChevronUp, MessageSquare, Network, Terminal } from 'lucide-react'
 
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
@@ -8,13 +7,17 @@ import { SideQuestionsPanel } from '@/features/workbench/components/SideQuestion
 import { TrafficTable } from '@/features/workbench/components/TrafficTable'
 import type { TerminalEntry, TrafficEntry } from '@/stores/eventStore'
 
-type DrawerTab = 'traffic' | 'terminal' | 'questions'
+export type DrawerTab = 'traffic' | 'terminal' | 'questions'
 
 interface BottomDrawerProps {
   engagementId: string
   checkpointId: string | null
   traffic: readonly TrafficEntry[]
   terminal: readonly TerminalEntry[]
+  activeTab: DrawerTab
+  collapsed: boolean
+  onTabChange: (tab: DrawerTab) => void
+  onCollapsedChange: (collapsed: boolean) => void
   onClearTerminal: () => void
 }
 
@@ -23,11 +26,12 @@ export function BottomDrawer({
   checkpointId,
   traffic,
   terminal,
+  activeTab,
+  collapsed,
+  onTabChange,
+  onCollapsedChange,
   onClearTerminal,
 }: BottomDrawerProps) {
-  const [active, setActive] = useState<DrawerTab>('traffic')
-  const [collapsed, setCollapsed] = useState(false)
-
   const tabs: TabItem[] = [
     {
       id: 'traffic',
@@ -59,16 +63,16 @@ export function BottomDrawer({
       <div className="flex shrink-0 items-center gap-1 pr-2">
         <Tabs
           tabs={tabs}
-          active={active}
+          active={activeTab}
           onChange={(id) => {
-            setActive(id as DrawerTab)
-            setCollapsed(false)
+            onTabChange(id as DrawerTab)
+            onCollapsedChange(false)
           }}
           className="min-w-0 flex-1 border-b-0"
         />
         <button
           type="button"
-          onClick={() => setCollapsed((value) => !value)}
+          onClick={() => onCollapsedChange(!collapsed)}
           aria-label={collapsed ? '展开底部抽屉' : '收起底部抽屉'}
           aria-expanded={!collapsed}
           className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
@@ -83,11 +87,11 @@ export function BottomDrawer({
 
       {!collapsed ? (
         <div className="min-h-0 flex-1">
-          {active === 'traffic' ? <TrafficTable rows={traffic} /> : null}
-          {active === 'terminal' ? (
+          {activeTab === 'traffic' ? <TrafficTable rows={traffic} /> : null}
+          {activeTab === 'terminal' ? (
             <SandboxTerminal chunks={terminal} onClear={onClearTerminal} />
           ) : null}
-          {active === 'questions' ? (
+          {activeTab === 'questions' ? (
             <SideQuestionsPanel engagementId={engagementId} checkpointId={checkpointId} />
           ) : null}
         </div>

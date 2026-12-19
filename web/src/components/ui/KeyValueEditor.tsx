@@ -94,7 +94,7 @@ export function KeyValueEditor({
   return (
     <div className="flex flex-col gap-2">
       {rows.length === 0 ? (
-        <p className="rounded-md border border-dashed border-line px-3 py-2 text-[11px] text-ink-subtle">
+        <p className="rounded-md border border-dashed border-line px-3 py-2 text-[13px] text-ink-subtle">
           {emptyText}
         </p>
       ) : (
@@ -143,14 +143,14 @@ export function KeyValueEditor({
       ) : null}
       {pendingSuggestions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-ink-subtle">常用标签：</span>
+          <span className="text-[13px] text-ink-subtle">常用标签：</span>
           {pendingSuggestions.map((suggestion) => (
             <button
               key={`${suggestion.key}=${suggestion.value}`}
               type="button"
               disabled={disabled}
               onClick={() => addSuggestion(suggestion)}
-              className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
+              className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
             >
               + {suggestion.label}
             </button>

@@ -27,13 +27,13 @@ export function ThoughtChainTab({ checkpoint }: { checkpoint: CheckpointOut }) {
   return (
     <div className="flex flex-col gap-4 p-3">
       <section>
-        <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle">节点信息</h3>
+        <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle">节点信息</h3>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <Badge tone="accent">{nodeTypeLabel(checkpoint.node_type)}</Badge>
           <Badge tone={checkpoint.branch_name === 'main' ? 'neutral' : 'accent'}>
             {branchLabel(checkpoint.branch_name)}
           </Badge>
-          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-subtle">
+          <span className="inline-flex items-center gap-1 font-mono text-[13px] text-ink-subtle">
             <ShortId id={checkpoint.id} label="节点 ID" />
             <span>· {formatDateTime(checkpoint.created_at)}</span>
           </span>
@@ -41,7 +41,7 @@ export function ThoughtChainTab({ checkpoint }: { checkpoint: CheckpointOut }) {
       </section>
 
       <section>
-        <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+        <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
           推理摘要
         </h3>
         <div className="mt-2 rounded-md border border-line bg-canvas p-3">
@@ -51,7 +51,7 @@ export function ThoughtChainTab({ checkpoint }: { checkpoint: CheckpointOut }) {
 
       {goals.length > 0 ? (
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             当前目标
           </h3>
           <ul className="mt-2 flex list-disc flex-col gap-1 pl-4 text-xs leading-relaxed text-ink-muted">
@@ -63,7 +63,7 @@ export function ThoughtChainTab({ checkpoint }: { checkpoint: CheckpointOut }) {
       ) : null}
 
       <section>
-        <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+        <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
           节点数据
         </h3>
         <div className="mt-2">
@@ -72,7 +72,7 @@ export function ThoughtChainTab({ checkpoint }: { checkpoint: CheckpointOut }) {
       </section>
 
       <section>
-        <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+        <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
           状态快照
         </h3>
         <div className="mt-2">

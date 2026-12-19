@@ -1,10 +1,12 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { CirclePlay } from 'lucide-react'
 import {
   Background,
   Controls,
   ReactFlow,
+  type Edge,
   type NodeTypes,
+  type ReactFlowInstance,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
@@ -14,7 +16,7 @@ import { CompactionNode } from '@/features/workbench/components/nodes/Compaction
 import { FindingNode } from '@/features/workbench/components/nodes/FindingNode'
 import { PlanNode } from '@/features/workbench/components/nodes/PlanNode'
 import { ToolCallNode } from '@/features/workbench/components/nodes/ToolCallNode'
-import { buildGraph } from '@/features/workbench/graph/buildGraph'
+import { buildGraph, type FlowNode } from '@/features/workbench/graph/buildGraph'
 
 const nodeTypes = {
   plan: PlanNode,
@@ -31,6 +33,7 @@ interface AttackGraphProps {
   starting?: boolean
   startLabel?: string
   onStart?: () => void
+  focusRequest?: { nodeId: string; seq: number } | null
 }
 
 export function AttackGraph({
@@ -41,12 +44,26 @@ export function AttackGraph({
   starting = false,
   startLabel = '立即启动任务',
   onStart,
+  focusRequest = null,
 }: AttackGraphProps) {
+  const flowRef = useRef<ReactFlowInstance<FlowNode & { selected: boolean }, Edge> | null>(null)
   const { nodes, edges } = useMemo(() => buildGraph(checkpoints), [checkpoints])
   const decoratedNodes = useMemo(
     () => nodes.map((node) => ({ ...node, selected: node.id === selectedId })),
     [nodes, selectedId],
   )
+
+  useEffect(() => {
+    if (!focusRequest) {
+      return
+    }
+    void flowRef.current?.fitView({
+      nodes: [{ id: focusRequest.nodeId }],
+      padding: 0.4,
+      duration: 300,
+      maxZoom: 1.2,
+    })
+  }, [focusRequest])
 
   return (
     <div className="relative h-full w-full">
@@ -63,6 +80,9 @@ export function AttackGraph({
         elementsSelectable
         defaultEdgeOptions={{ type: 'smoothstep' }}
         proOptions={{ hideAttribution: true }}
+        onInit={(instance) => {
+          flowRef.current = instance
+        }}
         onNodeClick={(_event, node) => onSelect(node.id)}
         aria-label="攻击路径拓扑画布"
       >

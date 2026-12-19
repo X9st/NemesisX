@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { LogIn, ShieldCheck, UserPlus } from 'lucide-react'
 
 import { login, register } from '@/api/auth'
+import logoUrl from '@/assets/nemesisx-logo.png'
 import { Button } from '@/components/ui/Button'
 import { Field, Input } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
@@ -74,42 +75,57 @@ export function LoginPage() {
     <div className="flex min-h-dvh w-full bg-canvas text-ink">
       <div className="hidden w-1/2 flex-col justify-between border-r border-line bg-panel p-10 lg:flex">
         <div>
-          <p className="font-mono text-xs font-bold tracking-[0.24em] text-accent">NEMESISX</p>
-          <h1 className="mt-6 max-w-md text-2xl leading-tight font-semibold tracking-tight text-ink">
+          <div className="flex items-center gap-3">
+            <img
+              src={logoUrl}
+              alt="NemesisX 标志"
+              width={48}
+              height={48}
+              draggable={false}
+              className="size-12 shrink-0 object-contain"
+            />
+            <div>
+              <p className="font-mono text-base leading-none font-bold tracking-[0.18em] text-ink">
+                NEMESISX
+              </p>
+              <p className="mt-1.5 text-xs font-medium text-ink-muted">安全渗透工作台</p>
+            </div>
+          </div>
+          <h1 className="mt-8 max-w-lg text-2xl leading-tight font-semibold tracking-tight text-ink">
             面向授权测试的 AI 原生安全工作台
           </h1>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-muted">
+          <p className="mt-4 max-w-lg text-sm leading-relaxed text-ink-muted">
             把每一次渗透任务当作可回溯、可分支、可复测的工程项目来管理。
           </p>
         </div>
-        <ul className="flex flex-col gap-3">
+        <ul className="flex flex-col gap-3.5">
           {HIGHLIGHTS.map((item) => (
-            <li key={item} className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted">
-              <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+            <li key={item} className="flex items-start gap-2.5 text-sm leading-relaxed text-ink-muted">
+              <ShieldCheck className="mt-1 size-4 shrink-0 text-accent" aria-hidden="true" />
               {item}
             </li>
           ))}
         </ul>
-        <p className="font-mono text-[11px] text-ink-subtle">control-plane · /api/v1</p>
+        <p className="font-mono text-[13px] text-ink-subtle">control-plane · /api/v1</p>
       </div>
 
-      <div className="flex flex-1 items-center justify-center p-6">
-        <div className="w-full max-w-sm">
-          <div className="mb-6">
-            <p className="font-mono text-[11px] tracking-[0.18em] text-ink-subtle uppercase">
+      <div className="flex flex-1 items-center justify-center p-6 lg:p-8">
+        <div className="w-full max-w-md">
+          <div className="mb-7">
+            <p className="font-mono text-[13px] font-semibold tracking-[0.16em] text-ink-subtle uppercase">
               {mode === 'login' ? '账号登录' : '新账号注册'}
             </p>
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
+            <h2 className="mt-2 text-xl font-semibold tracking-tight text-ink">
               {mode === 'login' ? '登录工作台' : '注册新账号'}
             </h2>
-            <p className="mt-1 text-xs text-ink-muted">
+            <p className="mt-2 text-sm text-ink-muted">
               {mode === 'login'
                 ? '使用工作台账号登录，所有操作按工作空间角色权限控制。'
                 : '首次注册的账号将成为系统管理员，可创建工作空间并邀请成员。'}
             </p>
           </div>
 
-          <form onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
+          <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
             {mode === 'register' ? (
               <Field label="显示名称" htmlFor="login-display-name">
                 <Input

@@ -215,8 +215,8 @@ class RunnerControlServicer(runner_pb2_grpc.RunnerControlServiceServicer):  # ty
                 node = await session.get(RunnerNode, uuid.UUID(runner_id))
                 if node is None:
                     return
-                if heartbeat.labels:
-                    node.labels = {str(k): str(v) for k, v in dict(heartbeat.labels).items()}
+                # Labels are managed in the control plane (enrollment presets and
+                # manual edits); heartbeats only refresh runtime telemetry/status.
                 node.metrics = {
                     "cpu_percent": float(heartbeat.cpu_percent),
                     "memory_percent": float(heartbeat.memory_percent),

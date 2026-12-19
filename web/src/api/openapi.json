@@ -373,6 +373,22 @@
               "format": "uuid",
               "title": "Workspace Id"
             }
+          },
+          {
+            "name": "confirm_name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirm Name"
+            }
           }
         ],
         "responses": {
@@ -833,6 +849,75 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "secret-vault"
+        ],
+        "summary": "Update Secret",
+        "operationId": "update_secret_api_v1_workspaces__workspace_id__secrets__secret_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "secret_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Secret Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Secret Api V1 Workspaces  Workspace Id  Secrets  Secret Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_SecretOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "secret-vault"
@@ -1134,6 +1219,194 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Update Asset",
+        "operationId": "update_asset_api_v1_workspaces__workspace_id__assets__asset_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Asset Api V1 Workspaces  Workspace Id  Assets  Asset Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_AssetOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Delete Asset",
+        "operationId": "delete_asset_api_v1_workspaces__workspace_id__assets__asset_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Asset Api V1 Workspaces  Workspace Id  Assets  Asset Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/assets/bulk-delete": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Bulk Delete Assets",
+        "operationId": "bulk_delete_assets_api_v1_workspaces__workspace_id__assets_bulk_delete_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetBulkDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Bulk Delete Assets Api V1 Workspaces  Workspace Id  Assets Bulk Delete Post",
+                  "$ref": "#/components/schemas/Envelope_AssetBulkDeleteOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/workspaces/{workspace_id}/audit-logs": {
@@ -1413,6 +1686,55 @@
                   "additionalProperties": true,
                   "title": "Response Update Engagement Api V1 Engagements  Engagement Id  Patch",
                   "$ref": "#/components/schemas/Envelope_EngagementOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Delete Engagement",
+        "description": "Soft delete a non-running engagement and cascade-hide its findings.",
+        "operationId": "delete_engagement_api_v1_engagements__engagement_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Engagement Api V1 Engagements  Engagement Id  Delete"
                 }
               }
             }
@@ -1739,6 +2061,68 @@
         }
       }
     },
+    "/api/v1/engagements/{engagement_id}/interventions": {
+      "post": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Submit Intervention",
+        "description": "Inject a human command; start drafts or fork + continue active runs.",
+        "operationId": "submit_intervention_api_v1_engagements__engagement_id__interventions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementInterventionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Submit Intervention Api V1 Engagements  Engagement Id  Interventions Post",
+                  "$ref": "#/components/schemas/Envelope_CheckpointOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engagements/{engagement_id}/events": {
       "get": {
         "tags": [
@@ -2009,6 +2393,115 @@
                   "additionalProperties": true,
                   "title": "Response List Workspace Findings Api V1 Workspaces  Workspace Id  Findings Get",
                   "$ref": "#/components/schemas/Envelope_list_FindingOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/findings/{finding_id}": {
+      "patch": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Update Finding",
+        "operationId": "update_finding_api_v1_findings__finding_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Finding Api V1 Findings  Finding Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_FindingOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "findings"
+        ],
+        "summary": "Delete Finding",
+        "operationId": "delete_finding_api_v1_findings__finding_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Finding Api V1 Findings  Finding Id  Delete"
                 }
               }
             }
@@ -2356,6 +2849,54 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "playbooks"
+        ],
+        "summary": "Delete Playbook",
+        "operationId": "delete_playbook_api_v1_playbooks__playbook_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "playbook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Playbook Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Playbook Api V1 Playbooks  Playbook Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/workspaces/{workspace_id}/runners": {
@@ -2471,6 +3012,65 @@
       }
     },
     "/api/v1/runners/{runner_id}": {
+      "patch": {
+        "tags": [
+          "runners"
+        ],
+        "summary": "Update Runner",
+        "operationId": "update_runner_api_v1_runners__runner_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Runner Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Runner Api V1 Runners  Runner Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_RunnerOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "runners"
@@ -3340,6 +3940,46 @@
         ],
         "title": "AssetAggregates"
       },
+      "AssetBulkDeleteOut": {
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "title": "Deleted"
+          },
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "title": "AssetBulkDeleteOut"
+      },
+      "AssetBulkDeleteRequest": {
+        "properties": {
+          "asset_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Asset Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asset_ids"
+        ],
+        "title": "AssetBulkDeleteRequest"
+      },
       "AssetCreate": {
         "properties": {
           "asset_type": {
@@ -3624,6 +4264,91 @@
           "GIT_REPO"
         ],
         "title": "AssetType"
+      },
+      "AssetUpdate": {
+        "properties": {
+          "asset_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identifier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "tech_stack": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tech Stack"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
+          "risk_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Score"
+          }
+        },
+        "type": "object",
+        "title": "AssetUpdate"
       },
       "AuditLogOut": {
         "properties": {
@@ -3917,6 +4642,34 @@
         ],
         "title": "EngagementCreate"
       },
+      "EngagementInterventionRequest": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Instruction"
+          },
+          "branch_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instruction"
+        ],
+        "title": "EngagementInterventionRequest",
+        "description": "Operator instruction injected into the active branch / draft start."
+      },
       "EngagementOut": {
         "properties": {
           "id": {
@@ -3987,6 +4740,9 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Token Usage"
+          },
+          "finding_counts": {
+            "$ref": "#/components/schemas/FindingCounts"
           },
           "created_at": {
             "type": "string",
@@ -4068,10 +4824,52 @@
                 "type": "null"
               }
             ]
+          },
+          "runner_selector": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Selector"
+          },
+          "safety_policy": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safety Policy"
           }
         },
         "type": "object",
         "title": "EngagementUpdate"
+      },
+      "Envelope_AssetBulkDeleteOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AssetBulkDeleteOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[AssetBulkDeleteOut]"
       },
       "Envelope_AssetOut_": {
         "properties": {
@@ -4079,7 +4877,7 @@
             "$ref": "#/components/schemas/AssetOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4095,7 +4893,7 @@
             "$ref": "#/components/schemas/AssetQueryData"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4105,13 +4903,29 @@
         ],
         "title": "Envelope[AssetQueryData]"
       },
+      "Envelope_CheckpointOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CheckpointOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[CheckpointOut]"
+      },
       "Envelope_EngagementOut_": {
         "properties": {
           "data": {
             "$ref": "#/components/schemas/EngagementOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4127,7 +4941,7 @@
             "$ref": "#/components/schemas/FindingOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4143,7 +4957,7 @@
             "$ref": "#/components/schemas/ForkResponse"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4159,7 +4973,7 @@
             "$ref": "#/components/schemas/LlmEndpointOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4175,7 +4989,7 @@
             "$ref": "#/components/schemas/LlmEndpointProbeOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4191,7 +5005,7 @@
             "$ref": "#/components/schemas/MemberOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4207,7 +5021,7 @@
             "$ref": "#/components/schemas/NotificationChannelOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4223,7 +5037,7 @@
             "$ref": "#/components/schemas/NotificationTestResult"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4239,7 +5053,7 @@
             "$ref": "#/components/schemas/OverviewOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4255,7 +5069,7 @@
             "$ref": "#/components/schemas/PlaybookOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4271,7 +5085,7 @@
             "$ref": "#/components/schemas/ReplayResult"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4287,7 +5101,7 @@
             "$ref": "#/components/schemas/RestoreResult"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4303,7 +5117,7 @@
             "$ref": "#/components/schemas/RetestOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4313,13 +5127,29 @@
         ],
         "title": "Envelope[RetestOut]"
       },
+      "Envelope_RunnerOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RunnerOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[RunnerOut]"
+      },
       "Envelope_RunnerTokenOut_": {
         "properties": {
           "data": {
             "$ref": "#/components/schemas/RunnerTokenOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4335,7 +5165,7 @@
             "$ref": "#/components/schemas/SecretOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4351,7 +5181,7 @@
             "$ref": "#/components/schemas/SecretRevealOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4367,7 +5197,7 @@
             "$ref": "#/components/schemas/SideQuestionOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4383,7 +5213,7 @@
             "$ref": "#/components/schemas/TokenResponse"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4399,7 +5229,7 @@
             "$ref": "#/components/schemas/UserOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4415,7 +5245,7 @@
             "$ref": "#/components/schemas/WorkspaceOut"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4435,7 +5265,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4455,7 +5285,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4475,7 +5305,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4495,7 +5325,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4515,7 +5345,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4535,7 +5365,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4555,7 +5385,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4575,7 +5405,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4595,7 +5425,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4615,7 +5445,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4635,7 +5465,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4655,7 +5485,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4675,7 +5505,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4695,7 +5525,7 @@
             "title": "Data"
           },
           "meta": {
-            "$ref": "#/components/schemas/app__domain__schemas__ResponseMeta"
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
           }
         },
         "type": "object",
@@ -4704,6 +5534,32 @@
           "meta"
         ],
         "title": "Envelope[list[WorkspaceOut]]"
+      },
+      "FindingCounts": {
+        "properties": {
+          "critical": {
+            "type": "integer",
+            "title": "Critical",
+            "default": 0
+          },
+          "high": {
+            "type": "integer",
+            "title": "High",
+            "default": 0
+          },
+          "medium": {
+            "type": "integer",
+            "title": "Medium",
+            "default": 0
+          },
+          "low": {
+            "type": "integer",
+            "title": "Low",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "FindingCounts"
       },
       "FindingOut": {
         "properties": {
@@ -4845,6 +5701,72 @@
           "status"
         ],
         "title": "FindingStatusUpdate"
+      },
+      "FindingUpdate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cvss_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cvss Score"
+          },
+          "description_md": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description Md"
+          },
+          "remediation_md": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remediation Md"
+          }
+        },
+        "type": "object",
+        "title": "FindingUpdate"
       },
       "ForkRequest": {
         "properties": {
@@ -5266,6 +6188,16 @@
               }
             ],
             "title": "Weight"
+          },
+          "health_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LlmHealthStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5514,6 +6446,13 @@
             "type": "boolean",
             "title": "Is Enabled"
           },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationRule"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -5594,6 +6533,21 @@
               }
             ],
             "title": "Is Enabled"
+          },
+          "rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/NotificationRule"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rules"
           }
         },
         "type": "object",
@@ -6447,6 +7401,39 @@
         "type": "object",
         "title": "RunnerTokenRequest"
       },
+      "RunnerUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "labels": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "title": "RunnerUpdate"
+      },
       "SecretCreate": {
         "properties": {
           "name": {
@@ -6557,6 +7544,50 @@
           "WEBHOOK_SECRET"
         ],
         "title": "SecretType"
+      },
+      "SecretUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object",
+                "minProperties": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "title": "SecretUpdate"
       },
       "Severity": {
         "type": "string",
@@ -6943,7 +7974,7 @@
         "title": "ResponseMeta",
         "description": "Per-request tracing metadata attached to every v1 response."
       },
-      "app__domain__schemas__ResponseMeta": {
+      "app__domain__schemas_crud__ResponseMeta": {
         "properties": {
           "request_id": {
             "type": "string",

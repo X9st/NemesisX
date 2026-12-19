@@ -55,20 +55,20 @@ export function Modal({ open, title, onClose, children, footer, width = 'md' }: 
           WIDTHS[width],
         )}
       >
-        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <h2 className="text-sm font-semibold tracking-tight text-ink">{title}</h2>
+        <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+          <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭对话框"
-            className="flex size-7 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
+            className="flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
           >
-            <X className="size-4" aria-hidden="true" />
+            <X className="size-[18px]" aria-hidden="true" />
           </button>
         </header>
-        <div className="px-4 py-4">{children}</div>
+        <div className="px-5 py-5">{children}</div>
         {footer ? (
-          <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
+          <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3.5">
             {footer}
           </footer>
         ) : null}

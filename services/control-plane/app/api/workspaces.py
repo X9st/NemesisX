@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.api.deps import CurrentUser, DbSession, get_client_ip, require_permission
 from app.core.envelope import envelope
+from app.core.errors import BadRequestError
 from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
@@ -94,8 +95,12 @@ async def update_workspace(
 @router.delete("/{workspace_id}")
 async def delete_workspace(
     request: Request,
+    confirm_name: str | None = Query(default=None),
     ctx: WorkspaceContext = Depends(require_permission(Permission.WORKSPACE_DELETE)),
 ) -> dict[str, Any]:
+    workspace = await workspace_service.get_workspace(ctx.session, ctx.workspace_id)
+    if confirm_name is None or confirm_name.strip() != workspace.name:
+        raise BadRequestError("请输入完整的工作空间名称以确认删除")
     await workspace_service.delete_workspace(
         ctx.session, ctx=ctx, actor_ip=get_client_ip(request)
     )

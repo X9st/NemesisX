@@ -201,7 +201,8 @@ export interface paths {
         delete: operations["delete_secret_api_v1_workspaces__workspace_id__secrets__secret_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Secret */
+        patch: operations["update_secret_api_v1_workspaces__workspace_id__secrets__secret_id__patch"];
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/secrets/{secret_id}/reveal": {
@@ -266,6 +267,25 @@ export interface paths {
         get: operations["get_asset_api_v1_workspaces__workspace_id__assets__asset_id__get"];
         put?: never;
         post?: never;
+        /** Delete Asset */
+        delete: operations["delete_asset_api_v1_workspaces__workspace_id__assets__asset_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Asset */
+        patch: operations["update_asset_api_v1_workspaces__workspace_id__assets__asset_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/assets/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Delete Assets */
+        post: operations["bulk_delete_assets_api_v1_workspaces__workspace_id__assets_bulk_delete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -318,7 +338,11 @@ export interface paths {
         get: operations["get_engagement_api_v1_engagements__engagement_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Engagement
+         * @description Soft delete a non-running engagement and cascade-hide its findings.
+         */
+        delete: operations["delete_engagement_api_v1_engagements__engagement_id__delete"];
         options?: never;
         head?: never;
         /** Update Engagement */
@@ -394,6 +418,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engagements/{engagement_id}/interventions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Intervention
+         * @description Inject a human command; start drafts or fork + continue active runs.
+         */
+        post: operations["submit_intervention_api_v1_engagements__engagement_id__interventions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/engagements/{engagement_id}/events": {
         parameters: {
             query?: never;
@@ -449,6 +493,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/{finding_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Finding */
+        delete: operations["delete_finding_api_v1_findings__finding_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Finding */
+        patch: operations["update_finding_api_v1_findings__finding_id__patch"];
         trace?: never;
     };
     "/api/v1/findings/{finding_id}/status": {
@@ -515,7 +577,8 @@ export interface paths {
         /** Update Playbook */
         put: operations["update_playbook_api_v1_playbooks__playbook_id__put"];
         post?: never;
-        delete?: never;
+        /** Delete Playbook */
+        delete: operations["delete_playbook_api_v1_playbooks__playbook_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -572,7 +635,8 @@ export interface paths {
         delete: operations["delete_runner_api_v1_runners__runner_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Update Runner */
+        patch: operations["update_runner_api_v1_runners__runner_id__patch"];
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/llm-endpoints": {
@@ -776,6 +840,18 @@ export interface components {
             /** Avg Risk */
             avg_risk: number | null;
         };
+        /** AssetBulkDeleteOut */
+        AssetBulkDeleteOut: {
+            /** Deleted */
+            deleted: number;
+            /** Ids */
+            ids?: string[];
+        };
+        /** AssetBulkDeleteRequest */
+        AssetBulkDeleteRequest: {
+            /** Asset Ids */
+            asset_ids: string[];
+        };
         /** AssetCreate */
         AssetCreate: {
             asset_type: components["schemas"]["AssetType"];
@@ -881,6 +957,20 @@ export interface components {
          * @enum {string}
          */
         AssetType: "DOMAIN" | "IP" | "CIDR" | "WEB_APP" | "API_ENDPOINT" | "GIT_REPO";
+        /** AssetUpdate */
+        AssetUpdate: {
+            asset_type?: components["schemas"]["AssetType"] | null;
+            /** Identifier */
+            identifier?: string | null;
+            /** Port */
+            port?: number | null;
+            /** Tech Stack */
+            tech_stack?: string[] | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Risk Score */
+            risk_score?: number | null;
+        };
         /** AuditLogOut */
         AuditLogOut: {
             /**
@@ -990,6 +1080,16 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /**
+         * EngagementInterventionRequest
+         * @description Operator instruction injected into the active branch / draft start.
+         */
+        EngagementInterventionRequest: {
+            /** Instruction */
+            instruction: string;
+            /** Branch Name */
+            branch_name?: string | null;
+        };
         /** EngagementOut */
         EngagementOut: {
             /**
@@ -1026,6 +1126,7 @@ export interface components {
             token_usage: {
                 [key: string]: unknown;
             };
+            finding_counts?: components["schemas"]["FindingCounts"];
             /**
              * Created At
              * Format: date-time
@@ -1049,116 +1150,139 @@ export interface components {
             /** Description */
             description?: string | null;
             operation_mode?: components["schemas"]["OperationMode"] | null;
+            /** Runner Selector */
+            runner_selector?: {
+                [key: string]: string;
+            } | null;
+            /** Safety Policy */
+            safety_policy?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** Envelope[AssetBulkDeleteOut] */
+        Envelope_AssetBulkDeleteOut_: {
+            data: components["schemas"]["AssetBulkDeleteOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[AssetOut] */
         Envelope_AssetOut_: {
             data: components["schemas"]["AssetOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[AssetQueryData] */
         Envelope_AssetQueryData_: {
             data: components["schemas"]["AssetQueryData"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[CheckpointOut] */
+        Envelope_CheckpointOut_: {
+            data: components["schemas"]["CheckpointOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[EngagementOut] */
         Envelope_EngagementOut_: {
             data: components["schemas"]["EngagementOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[FindingOut] */
         Envelope_FindingOut_: {
             data: components["schemas"]["FindingOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[ForkResponse] */
         Envelope_ForkResponse_: {
             data: components["schemas"]["ForkResponse"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[LlmEndpointOut] */
         Envelope_LlmEndpointOut_: {
             data: components["schemas"]["LlmEndpointOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[LlmEndpointProbeOut] */
         Envelope_LlmEndpointProbeOut_: {
             data: components["schemas"]["LlmEndpointProbeOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[MemberOut] */
         Envelope_MemberOut_: {
             data: components["schemas"]["MemberOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[NotificationChannelOut] */
         Envelope_NotificationChannelOut_: {
             data: components["schemas"]["NotificationChannelOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[NotificationTestResult] */
         Envelope_NotificationTestResult_: {
             data: components["schemas"]["NotificationTestResult"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[OverviewOut] */
         Envelope_OverviewOut_: {
             data: components["schemas"]["OverviewOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[PlaybookOut] */
         Envelope_PlaybookOut_: {
             data: components["schemas"]["PlaybookOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[ReplayResult] */
         Envelope_ReplayResult_: {
             data: components["schemas"]["ReplayResult"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[RestoreResult] */
         Envelope_RestoreResult_: {
             data: components["schemas"]["RestoreResult"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[RetestOut] */
         Envelope_RetestOut_: {
             data: components["schemas"]["RetestOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[RunnerOut] */
+        Envelope_RunnerOut_: {
+            data: components["schemas"]["RunnerOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[RunnerTokenOut] */
         Envelope_RunnerTokenOut_: {
             data: components["schemas"]["RunnerTokenOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[SecretOut] */
         Envelope_SecretOut_: {
             data: components["schemas"]["SecretOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[SecretRevealOut] */
         Envelope_SecretRevealOut_: {
             data: components["schemas"]["SecretRevealOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[SideQuestionOut] */
         Envelope_SideQuestionOut_: {
             data: components["schemas"]["SideQuestionOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[TokenResponse] */
         Envelope_TokenResponse_: {
             data: components["schemas"]["TokenResponse"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[UserOut] */
         Envelope_UserOut_: {
             data: components["schemas"]["UserOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[WorkspaceOut] */
         Envelope_WorkspaceOut_: {
             data: components["schemas"]["WorkspaceOut"];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[dict[str, str]] */
         Envelope_dict_str__str__: {
@@ -1166,85 +1290,108 @@ export interface components {
             data: {
                 [key: string]: string;
             };
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[AuditLogOut]] */
         Envelope_list_AuditLogOut__: {
             /** Data */
             data: components["schemas"]["AuditLogOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[CheckpointOut]] */
         Envelope_list_CheckpointOut__: {
             /** Data */
             data: components["schemas"]["CheckpointOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[EngagementOut]] */
         Envelope_list_EngagementOut__: {
             /** Data */
             data: components["schemas"]["EngagementOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[FindingOut]] */
         Envelope_list_FindingOut__: {
             /** Data */
             data: components["schemas"]["FindingOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[LlmEndpointOut]] */
         Envelope_list_LlmEndpointOut__: {
             /** Data */
             data: components["schemas"]["LlmEndpointOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[MemberOut]] */
         Envelope_list_MemberOut__: {
             /** Data */
             data: components["schemas"]["MemberOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[NotificationChannelOut]] */
         Envelope_list_NotificationChannelOut__: {
             /** Data */
             data: components["schemas"]["NotificationChannelOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[PlaybookOut]] */
         Envelope_list_PlaybookOut__: {
             /** Data */
             data: components["schemas"]["PlaybookOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[RetestOut]] */
         Envelope_list_RetestOut__: {
             /** Data */
             data: components["schemas"]["RetestOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[RunnerOut]] */
         Envelope_list_RunnerOut__: {
             /** Data */
             data: components["schemas"]["RunnerOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[SecretOut]] */
         Envelope_list_SecretOut__: {
             /** Data */
             data: components["schemas"]["SecretOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[SideQuestionOut]] */
         Envelope_list_SideQuestionOut__: {
             /** Data */
             data: components["schemas"]["SideQuestionOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[WorkspaceOut]] */
         Envelope_list_WorkspaceOut__: {
             /** Data */
             data: components["schemas"]["WorkspaceOut"][];
-            meta: components["schemas"]["app__domain__schemas__ResponseMeta"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** FindingCounts */
+        FindingCounts: {
+            /**
+             * Critical
+             * @default 0
+             */
+            critical?: number;
+            /**
+             * High
+             * @default 0
+             */
+            high?: number;
+            /**
+             * Medium
+             * @default 0
+             */
+            medium?: number;
+            /**
+             * Low
+             * @default 0
+             */
+            low?: number;
         };
         /** FindingOut */
         FindingOut: {
@@ -1303,6 +1450,18 @@ export interface components {
         /** FindingStatusUpdate */
         FindingStatusUpdate: {
             status: components["schemas"]["FindingStatus"];
+        };
+        /** FindingUpdate */
+        FindingUpdate: {
+            /** Title */
+            title?: string | null;
+            severity?: components["schemas"]["Severity"] | null;
+            /** Cvss Score */
+            cvss_score?: number | null;
+            /** Description Md */
+            description_md?: string | null;
+            /** Remediation Md */
+            remediation_md?: string | null;
         };
         /** ForkRequest */
         ForkRequest: {
@@ -1434,6 +1593,7 @@ export interface components {
             secret_vault_id?: string | null;
             /** Weight */
             weight?: number | null;
+            health_status?: components["schemas"]["LlmHealthStatus"] | null;
         };
         /**
          * LlmHealthStatus
@@ -1553,6 +1713,8 @@ export interface components {
             secret_vault_id: string | null;
             /** Is Enabled */
             is_enabled: boolean;
+            /** Rules */
+            rules?: components["schemas"]["NotificationRule"][];
             /**
              * Created At
              * Format: date-time
@@ -1576,6 +1738,8 @@ export interface components {
             secret_vault_id?: string | null;
             /** Is Enabled */
             is_enabled?: boolean | null;
+            /** Rules */
+            rules?: components["schemas"]["NotificationRule"][] | null;
         };
         /** NotificationRule */
         NotificationRule: {
@@ -1952,6 +2116,15 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** RunnerUpdate */
+        RunnerUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Labels */
+            labels?: {
+                [key: string]: string;
+            } | null;
+        };
         /** SecretCreate */
         SecretCreate: {
             /** Name */
@@ -2011,6 +2184,19 @@ export interface components {
          * @enum {string}
          */
         SecretType: "LLM_KEY" | "GIT_TOKEN" | "TARGET_AUTH" | "WEBHOOK_SECRET";
+        /** SecretUpdate */
+        SecretUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            } | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * Severity
          * @enum {string}
@@ -2170,7 +2356,7 @@ export interface components {
          * ResponseMeta
          * @description Envelope metadata; extra keys (e.g. pagination) are preserved.
          */
-        app__domain__schemas__ResponseMeta: {
+        app__domain__schemas_crud__ResponseMeta: {
             /** Request Id */
             request_id: string;
             /** Pagination */
@@ -2401,7 +2587,9 @@ export interface operations {
     };
     delete_workspace_api_v1_workspaces__workspace_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                confirm_name?: string | null;
+            };
             header?: never;
             path: {
                 workspace_id: string;
@@ -2738,6 +2926,42 @@ export interface operations {
             };
         };
     };
+    update_secret_api_v1_workspaces__workspace_id__secrets__secret_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SecretOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reveal_secret_api_v1_workspaces__workspace_id__secrets__secret_id__reveal_post: {
         parameters: {
             query?: never;
@@ -2872,6 +3096,111 @@ export interface operations {
             };
         };
     };
+    delete_asset_api_v1_workspaces__workspace_id__assets__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_asset_api_v1_workspaces__workspace_id__assets__asset_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AssetOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_delete_assets_api_v1_workspaces__workspace_id__assets_bulk_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetBulkDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AssetBulkDeleteOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_audit_logs_api_v1_workspaces__workspace_id__audit_logs_get: {
         parameters: {
             query?: {
@@ -2990,6 +3319,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_EngagementOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_engagement_api_v1_engagements__engagement_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -3208,6 +3570,41 @@ export interface operations {
             };
         };
     };
+    submit_intervention_api_v1_engagements__engagement_id__interventions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementInterventionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CheckpointOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     stream_engagement_events_api_v1_engagements__engagement_id__events_get: {
         parameters: {
             query?: {
@@ -3328,6 +3725,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_list_FindingOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_finding_api_v1_findings__finding_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_finding_api_v1_findings__finding_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_FindingOut_"];
                 };
             };
             /** @description Validation Error */
@@ -3539,6 +4004,39 @@ export interface operations {
             };
         };
     };
+    delete_playbook_api_v1_playbooks__playbook_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                playbook_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_runners_api_v1_workspaces__workspace_id__runners_get: {
         parameters: {
             query?: never;
@@ -3623,6 +4121,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_dict_str__str__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_runner_api_v1_runners__runner_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RunnerOut_"];
                 };
             };
             /** @description Validation Error */

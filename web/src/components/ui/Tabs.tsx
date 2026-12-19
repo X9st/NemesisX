@@ -33,8 +33,8 @@ export function Tabs({ tabs, active, onChange, className, size = 'sm' }: TabsPro
             aria-selected={selected}
             onClick={() => onChange(tab.id)}
             className={cn(
-              'inline-flex items-center gap-1.5 border-b-2 px-2.5 transition-colors duration-150',
-              size === 'sm' ? 'h-8 text-[11px]' : 'h-9 text-xs',
+              'inline-flex items-center gap-1.5 border-b-2 px-3 transition-colors duration-150',
+              size === 'sm' ? 'h-9 text-[13px]' : 'h-11 text-sm',
               selected
                 ? 'border-accent text-ink'
                 : 'border-transparent text-ink-muted hover:text-ink',
@@ -43,7 +43,7 @@ export function Tabs({ tabs, active, onChange, className, size = 'sm' }: TabsPro
             {tab.icon}
             {tab.label}
             {typeof tab.count === 'number' ? (
-              <span className="rounded bg-panel-raised px-1 font-mono text-[10px] text-ink-subtle">
+              <span className="rounded bg-panel-raised px-1.5 font-mono text-[12px] text-ink-subtle">
                 {tab.count}
               </span>
             ) : null}

@@ -25,6 +25,67 @@ export function formatDateTime(value: string | null | undefined): string {
   return `${date.getFullYear()}-${PAD(date.getMonth() + 1)}-${PAD(date.getDate())} ${PAD(date.getHours())}:${PAD(date.getMinutes())}:${PAD(date.getSeconds())}`
 }
 
+/** Compact list timestamp, e.g. `12-19 13:38`. */
+export function formatCompactDateTime(value: string | null | undefined): string {
+  const date = toDate(value)
+  if (!date) {
+    return '—'
+  }
+  return `${PAD(date.getMonth() + 1)}-${PAD(date.getDate())} ${PAD(date.getHours())}:${PAD(date.getMinutes())}`
+}
+
+/** Compact compact number for token counters: 12.4K / 3.2M / 1.1B. */
+export function formatCompactNumber(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '—'
+  }
+  const abs = Math.abs(value)
+  const trim = (n: number): string => n.toFixed(1).replace(/\.0$/, '')
+  if (abs >= 1_000_000_000) {
+    return `${trim(value / 1_000_000_000)}B`
+  }
+  if (abs >= 1_000_000) {
+    return `${trim(value / 1_000_000)}M`
+  }
+  if (abs >= 1_000) {
+    return `${trim(value / 1_000)}K`
+  }
+  return String(Math.round(value))
+}
+
+/** Format `token_usage` as `入 12.4K · 出 3.2K`; `0` when there is no usage. */
+export function formatTokenUsage(usage: Record<string, unknown> | null | undefined): string {
+  const prompt = typeof usage?.prompt_tokens === 'number' ? usage.prompt_tokens : 0
+  const completion =
+    typeof usage?.completion_tokens === 'number' ? usage.completion_tokens : 0
+  const total = typeof usage?.total_tokens === 'number' ? usage.total_tokens : prompt + completion
+  if (prompt <= 0 && completion <= 0 && total <= 0) {
+    return '0'
+  }
+  return `入 ${formatCompactNumber(prompt)} · 出 ${formatCompactNumber(completion)}`
+}
+
+/** Compact elapsed duration, e.g. `3h 4m` / `12m` / `45s`. */
+export function formatCompactDuration(totalSeconds: number | null | undefined): string {
+  if (totalSeconds === null || totalSeconds === undefined || !Number.isFinite(totalSeconds)) {
+    return '—'
+  }
+  const seconds = Math.max(0, Math.floor(totalSeconds))
+  const days = Math.floor(seconds / 86_400)
+  const hours = Math.floor((seconds % 86_400) / 3_600)
+  const minutes = Math.floor((seconds % 3_600) / 60)
+  if (days > 0) {
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`
+  }
+  if (hours > 0) {
+    return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
+  }
+  if (minutes > 0) {
+    return `${minutes}m`
+  }
+  return `${seconds}s`
+}
+
 export function formatTime(value: string | null | undefined): string {
   const date = toDate(value)
   if (!date) {

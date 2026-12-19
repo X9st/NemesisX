@@ -15,3 +15,7 @@ export function updatePlaybook(
 ): Promise<PlaybookOut> {
   return apiFetch<PlaybookOut>(`/playbooks/${playbookId}`, { method: 'PUT', body })
 }
+
+export function deletePlaybook(playbookId: string): Promise<void> {
+  return apiFetch<void>(`/playbooks/${playbookId}`, { method: 'DELETE' })
+}

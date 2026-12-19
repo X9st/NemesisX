@@ -46,12 +46,12 @@ export function BreakerBanner({ status, terminalReason }: BreakerBannerProps) {
             <Badge tone={danger ? 'danger' : 'warn'}>
               {gatewayAlertLabel(latest.alert_type)}
             </Badge>
-            <span className="font-mono text-[11px]">{latest.host || '—'}</span>
+            <span className="font-mono text-[13px]">{latest.host || '—'}</span>
             <span className="min-w-0 flex-1 truncate" title={latest.detail}>
               {latest.detail || '安全护栏触发熔断或告警'}
             </span>
             {latest.metric_value !== null ? (
-              <span className="font-mono text-[11px] opacity-80">
+              <span className="font-mono text-[13px] opacity-80">
                 {latest.metric_value.toFixed(2)}
               </span>
             ) : null}
@@ -67,7 +67,7 @@ export function BreakerBanner({ status, terminalReason }: BreakerBannerProps) {
         ) : null}
       </div>
       {alerts.length > 1 ? (
-        <p className="mt-1 px-1 text-[11px] text-ink-subtle">
+        <p className="mt-1 px-1 text-[13px] text-ink-subtle">
           另有 {alerts.length - 1} 条安全护栏告警待确认
         </p>
       ) : null}

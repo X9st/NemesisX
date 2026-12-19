@@ -12,7 +12,7 @@ export function ToolCallNode({ data, selected, showHandles }: WorkbenchNodeProps
       iconClass={data.blocked ? 'bg-danger/10 text-danger' : 'bg-panel-raised text-ink-muted'}
     >
       {data.blocked ? (
-        <p className="mt-1 rounded bg-danger/10 px-1.5 py-0.5 text-[10px] text-danger">
+        <p className="mt-1 rounded bg-danger/10 px-1.5 py-0.5 text-[12px] text-danger">
           安全护栏已拦截该请求
         </p>
       ) : null}

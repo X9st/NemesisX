@@ -95,7 +95,7 @@ export function RestoreArchiveDialog({ open, workspaceId, onClose }: RestoreArch
           />
         </Field>
         {file ? (
-          <p className="font-mono text-[11px] text-ink-subtle">
+          <p className="font-mono text-[13px] text-ink-subtle">
             已选择：{file.name}（{Math.max(1, Math.round(file.size / 1024))} KB）
           </p>
         ) : null}
@@ -103,7 +103,7 @@ export function RestoreArchiveDialog({ open, workspaceId, onClose }: RestoreArch
         {result ? (
           <div className="rounded-md border border-ok/30 bg-ok/10 p-3 text-xs text-ok">
             <p className="font-medium">导入完成：{result.name}</p>
-            <p className="mt-1 font-mono text-[11px] text-ink-muted">
+            <p className="mt-1 font-mono text-[13px] text-ink-muted">
               任务 <ShortId id={result.engagement_id} label="任务 ID" /> · 资产 {result.assets} · 检查点 {result.checkpoints} · 漏洞{' '}
               {result.findings} · 脚本 {result.playbooks} · 证据 {result.evidence_capsules} · AI 助手提问{' '}
               {result.side_questions} · 复测 {result.retests} · 附件 {result.blobs}

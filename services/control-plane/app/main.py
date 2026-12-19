@@ -15,6 +15,9 @@ from app.api.archive import workspace_router as archive_workspace_router
 from app.api.assets import router as assets_router
 from app.api.audit_logs import router as audit_logs_router
 from app.api.auth import router as auth_router
+from app.api.engagement_interventions import (
+    engagement_router as intervention_engagement_router,
+)
 from app.api.engagements import engagement_router
 from app.api.engagements import workspace_router as workspace_engagements_router
 from app.api.events import router as events_router
@@ -156,6 +159,7 @@ def create_app(
         audit_logs_router,
         workspace_engagements_router,
         engagement_router,
+        intervention_engagement_router,
         events_router,
         replay_router,
         workspace_findings_router,

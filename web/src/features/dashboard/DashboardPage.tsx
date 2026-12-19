@@ -48,11 +48,11 @@ function MetricCard({ label, value, hint, icon: Icon, tone = 'default' }: Metric
   return (
     <div className="flex flex-col gap-2 px-4 py-3.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] tracking-wide text-ink-subtle">{label}</p>
+        <p className="text-[13px] tracking-wide text-ink-subtle">{label}</p>
         <Icon className={`size-3.5 ${METRIC_TONE[tone]}`} aria-hidden="true" />
       </div>
       <p className="font-mono text-xl leading-none font-semibold text-ink tabular-nums">{value}</p>
-      {hint ? <p className="text-[11px] text-ink-subtle">{hint}</p> : null}
+      {hint ? <p className="text-[13px] text-ink-subtle">{hint}</p> : null}
     </div>
   )
 }
@@ -78,7 +78,7 @@ export function DashboardPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-6 px-6 py-6 lg:px-8">
+      <div className="flex w-full flex-col gap-6 px-6 py-8 lg:px-10">
         <PageHeader
           title="总览"
           description="安全态势、进行中的渗透任务与扫描节点状态一览。"
@@ -218,7 +218,7 @@ export function DashboardPage() {
                                 {engagement.name}
                               </span>
                             </Link>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-ink-subtle">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-ink-subtle">
                               <ShortId id={engagement.id} label="任务 ID" />
                               <span>· 创建于 {formatRelativeTime(engagement.created_at)}</span>
                             </div>
@@ -227,10 +227,10 @@ export function DashboardPage() {
                             {operationModeLabel(engagement.operation_mode)}
                           </Badge>
                           <StatusPill status={engagement.status} />
-                          <span className="w-24 text-right font-mono text-[11px] text-ink-subtle">
+                          <span className="w-24 text-right font-mono text-[13px] text-ink-subtle">
                             {summarizeTokens(engagement.token_usage)} tok
                           </span>
-                          <span className="w-20 text-right text-[11px] text-ink-subtle">
+                          <span className="w-20 text-right text-[13px] text-ink-subtle">
                             {formatRelativeTime(engagement.updated_at)}
                           </span>
                         </li>
@@ -253,9 +253,9 @@ export function DashboardPage() {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium text-ink">工作台前端</p>
-                      <p className="font-mono text-[11px] text-ink-subtle">/healthz</p>
+                      <p className="font-mono text-[13px] text-ink-subtle">/healthz</p>
                     </div>
-                    <span className="text-[11px] text-ink-muted">
+                    <span className="text-[13px] text-ink-muted">
                       {healthQuery.isPending ? '检测中' : healthOk ? '在线' : '不可达'}
                     </span>
                   </div>
@@ -266,9 +266,9 @@ export function DashboardPage() {
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium text-ink">控制面服务</p>
-                      <p className="font-mono text-[11px] text-ink-subtle">/api/v1</p>
+                      <p className="font-mono text-[13px] text-ink-subtle">/api/v1</p>
                     </div>
-                    <span className="text-[11px] text-ink-muted">
+                    <span className="text-[13px] text-ink-muted">
                       {overviewQuery.isError ? '不可达' : overviewQuery.isSuccess ? '在线' : '检测中'}
                     </span>
                   </div>

@@ -13,7 +13,7 @@ from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.models.identity import SecretVault
-from app.domain.schemas import Envelope, SecretCreate, SecretOut, SecretRevealOut
+from app.domain.schemas import Envelope, SecretCreate, SecretOut, SecretRevealOut, SecretUpdate
 from app.domain.services import vault_service
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/secrets", tags=["secret-vault"])
@@ -103,6 +103,25 @@ async def reveal_secret(
         payload=payload,
     )
     return envelope(body.model_dump(mode="json"), get_request_id(request))
+
+
+@router.patch("/{secret_id}", responses={200: {"model": Envelope[SecretOut]}})
+async def update_secret(
+    secret_id: uuid.UUID,
+    payload: SecretUpdate,
+    request: Request,
+    ctx: WorkspaceContext = _VAULT,
+) -> dict[str, Any]:
+    secret = await vault_service.update_secret(
+        ctx.session,
+        ctx=ctx,
+        secret_id=secret_id,
+        name=payload.name,
+        payload=payload.payload,
+        metadata=payload.metadata,
+        actor_ip=get_client_ip(request),
+    )
+    return envelope(_secret_payload(secret), get_request_id(request))
 
 
 @router.delete("/{secret_id}")

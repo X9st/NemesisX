@@ -72,18 +72,18 @@ export function SlideDrawer({
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold tracking-tight text-ink">{title}</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
             {description ? (
-              <p className="mt-1 text-xs leading-relaxed text-ink-subtle">{description}</p>
+              <p className="mt-1 text-sm leading-relaxed text-ink-muted">{description}</p>
             ) : null}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="关闭抽屉"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
           >
-            <X className="size-4" aria-hidden="true" />
+            <X className="size-[18px]" aria-hidden="true" />
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>

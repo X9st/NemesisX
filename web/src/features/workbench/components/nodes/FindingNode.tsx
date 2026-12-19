@@ -13,7 +13,7 @@ export function FindingNode({ data, selected, showHandles }: WorkbenchNodeProps)
       iconClass="bg-danger/10 text-danger"
     >
       {data.severity ? (
-        <p className="mt-1 text-[10px] text-danger">严重级别：{severityLabel(data.severity ?? '')}</p>
+        <p className="mt-1 text-[12px] text-danger">严重级别：{severityLabel(data.severity ?? '')}</p>
       ) : null}
     </NodeShell>
   )

@@ -13,10 +13,13 @@ from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.schemas import (
+    AssetBulkDeleteOut,
+    AssetBulkDeleteRequest,
     AssetCreate,
     AssetOut,
     AssetQueryData,
     AssetQueryRequest,
+    AssetUpdate,
     Envelope,
 )
 from app.domain.services import asset_service
@@ -84,3 +87,57 @@ async def get_asset(
 ) -> dict[str, Any]:
     asset = await asset_service.get_asset(ctx.session, ctx=ctx, asset_id=asset_id)
     return envelope(_asset_payload(asset), get_request_id(request))
+
+
+@router.patch("/{asset_id}", responses={200: {"model": Envelope[AssetOut]}})
+async def update_asset(
+    asset_id: uuid.UUID,
+    payload: AssetUpdate,
+    request: Request,
+    ctx: WorkspaceContext = _WRITE,
+) -> dict[str, Any]:
+    asset = await asset_service.update_asset(
+        ctx.session,
+        ctx=ctx,
+        asset_id=asset_id,
+        data=payload,
+        actor_ip=get_client_ip(request),
+    )
+    return envelope(_asset_payload(asset), get_request_id(request))
+
+
+@router.delete("/{asset_id}")
+async def delete_asset(
+    asset_id: uuid.UUID,
+    request: Request,
+    ctx: WorkspaceContext = _WRITE,
+) -> dict[str, Any]:
+    await asset_service.delete_asset(
+        ctx.session,
+        ctx=ctx,
+        asset_id=asset_id,
+        actor_ip=get_client_ip(request),
+    )
+    return envelope(
+        {"id": str(asset_id), "deleted": True}, get_request_id(request)
+    )
+
+
+@router.post(
+    "/bulk-delete", responses={200: {"model": Envelope[AssetBulkDeleteOut]}}
+)
+async def bulk_delete_assets(
+    payload: AssetBulkDeleteRequest,
+    request: Request,
+    ctx: WorkspaceContext = _WRITE,
+) -> dict[str, Any]:
+    deleted = await asset_service.bulk_delete_assets(
+        ctx.session,
+        ctx=ctx,
+        asset_ids=list(payload.asset_ids),
+        actor_ip=get_client_ip(request),
+    )
+    result = AssetBulkDeleteOut(
+        deleted=len(deleted), ids=[row.id for row in deleted]
+    )
+    return envelope(result.model_dump(mode="json"), get_request_id(request))

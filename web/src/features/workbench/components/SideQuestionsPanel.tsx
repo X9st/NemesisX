@@ -26,12 +26,12 @@ function SideQuestionItem({ item }: { item: SideQuestionOut }) {
         <p className="min-w-0 flex-1 text-xs leading-relaxed break-words text-ink">
           {item.question_md}
         </p>
-        <span className="shrink-0 font-mono text-[10px] text-ink-subtle">
+        <span className="shrink-0 font-mono text-[12px] text-ink-subtle">
           {formatRelativeTime(item.created_at)}
         </span>
       </div>
       {item.checkpoint_node_id ? (
-        <p className="mt-1 flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+        <p className="mt-1 flex items-center gap-1 font-mono text-[12px] text-ink-subtle">
           上下文检查点 <ShortId id={item.checkpoint_node_id} label="节点 ID" />
         </p>
       ) : null}
@@ -95,7 +95,7 @@ export function SideQuestionsPanel({ engagementId, checkpointId }: SideQuestions
           <div className="flex h-full flex-col items-center justify-center gap-2 py-4 text-center">
             <MessageSquare className="size-4 text-ink-subtle" aria-hidden="true" />
             <p className="text-xs text-ink-muted">还没有向 AI 助手提问</p>
-            <p className="max-w-sm text-[11px] leading-relaxed text-ink-subtle">
+            <p className="max-w-sm text-[13px] leading-relaxed text-ink-subtle">
               向 AI 助手提问不会干扰当前任务执行；若已选中画布节点，问题会自动附带该节点的上下文。
             </p>
           </div>
@@ -145,7 +145,7 @@ export function SideQuestionsPanel({ engagementId, checkpointId }: SideQuestions
           </Button>
         </div>
         {checkpointId ? (
-          <p className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+          <p className="mt-1.5 flex items-center gap-1 font-mono text-[12px] text-ink-subtle">
             附带检查点上下文：<ShortId id={checkpointId} label="节点 ID" />
           </p>
         ) : null}

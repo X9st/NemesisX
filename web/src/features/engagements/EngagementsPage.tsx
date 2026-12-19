@@ -1,31 +1,41 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Download, FolderOpen, Plus, Swords } from 'lucide-react'
+import { Swords } from 'lucide-react'
 
-import { downloadEngagementArchive, listEngagements } from '@/api/engagements'
+import {
+  controlEngagement,
+  deleteEngagement,
+  downloadEngagementArchive,
+  listEngagements,
+  updateEngagement,
+} from '@/api/engagements'
 import type { EngagementOut } from '@/api/types'
-import { RequirePermission } from '@/components/RequirePermission'
-import { Badge } from '@/components/ui/Badge'
-import { Button, buttonClass } from '@/components/ui/Button'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { PageHeader } from '@/components/ui/SectionHeader'
 import { CenteredSpinner } from '@/components/ui/Spinner'
-import { ShortId } from '@/components/ui/ShortId'
-import { StatusPill } from '@/components/ui/StatusPill'
 import { CreateEngagementDialog } from '@/features/engagements/CreateEngagementDialog'
+import { EditEngagementDrawer } from '@/features/engagements/EditEngagementDrawer'
+import { EngagementsTable } from '@/features/engagements/EngagementsTable'
+import { EngagementsToolbar } from '@/features/engagements/EngagementsToolbar'
 import { RestoreArchiveDialog } from '@/features/engagements/RestoreArchiveDialog'
+import {
+  PAGE_SIZE,
+  filterEngagements,
+  isBlockedFromDelete,
+  readSearchFlag,
+  sortEngagements,
+  type SortKey,
+  type SortState,
+  type ToggleSpec,
+} from '@/features/engagements/engagementListUtils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
-import { operationModeLabel, operationModeTone } from '@/lib/labels'
-import { formatRelativeTime, summarizeTokens } from '@/lib/format'
 import { toast } from '@/stores/toastStore'
-
-function readSearchFlag(value: unknown): boolean {
-  return value === '1' || value === 'true'
-}
 
 export function EngagementsPage() {
   const workspaceId = useWorkspaceId()
@@ -33,9 +43,22 @@ export function EngagementsPage() {
   const queryClient = useQueryClient()
   const { can } = usePermissions()
   const rawSearch = useSearch({ strict: false }) as unknown as Record<string, unknown>
+  const canManage = can('engagement:create_and_run')
+  const canExport = can('evidence:export_raw')
+
   const [createOpen, setCreateOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [exportingId, setExportingId] = useState<string | null>(null)
+  const [controllingId, setControllingId] = useState<string | null>(null)
+  const [editTarget, setEditTarget] = useState<EngagementOut | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<EngagementOut | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [modeFilter, setModeFilter] = useState('')
+  const [sort, setSort] = useState<SortState | null>(null)
+  const [page, setPage] = useState(1)
 
   useEffect(() => {
     if (readSearchFlag(rawSearch.new)) {
@@ -56,6 +79,33 @@ export function EngagementsPage() {
     enabled: Boolean(workspaceId),
   })
 
+  const engagements = useMemo(() => engagementsQuery.data ?? [], [engagementsQuery.data])
+  const filtered = useMemo(
+    () => filterEngagements(engagements, { search, statusFilter, modeFilter }),
+    [engagements, search, statusFilter, modeFilter],
+  )
+  const sorted = useMemo(() => sortEngagements(filtered, sort), [filtered, sort])
+
+  const total = sorted.length
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages)
+    }
+  }, [page, totalPages])
+  const safePage = Math.min(page, totalPages)
+  const pageItems = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+
+  const onSort = (key: SortKey): void => {
+    setPage(1)
+    setSort((current) => {
+      if (current?.key === key) {
+        return { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+      }
+      return { key, direction: key === 'created_at' ? 'desc' : 'asc' }
+    })
+  }
+
   const onExport = async (engagement: EngagementOut): Promise<void> => {
     setExportingId(engagement.id)
     try {
@@ -68,33 +118,93 @@ export function EngagementsPage() {
     }
   }
 
-  const engagements = engagementsQuery.data ?? []
+  const onControl = async (
+    engagement: EngagementOut,
+    action: ToggleSpec['action'],
+  ): Promise<void> => {
+    setControllingId(engagement.id)
+    try {
+      await controlEngagement(engagement.id, action)
+      await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
+      toast.success(
+        action === 'pause'
+          ? `已暂停任务「${engagement.name}」`
+          : `已启动任务「${engagement.name}」`,
+      )
+    } catch (err) {
+      toast.error(errorMessage(err, '更新任务状态失败'))
+    } finally {
+      setControllingId(null)
+    }
+  }
+
+  const onRename = async (
+    engagement: EngagementOut,
+    name: string,
+  ): Promise<boolean> => {
+    try {
+      const updated = await updateEngagement(engagement.id, { name })
+      queryClient.setQueryData<EngagementOut[]>(
+        ['engagements', workspaceId],
+        (current) =>
+          current?.map((item) =>
+            item.id === engagement.id
+              ? { ...item, name: updated?.name ?? name }
+              : item,
+          ) ?? current,
+      )
+      await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
+      toast.success(`已重命名为「${name}」`)
+      return true
+    } catch (err) {
+      toast.error(errorMessage(err, '重命名任务失败'))
+      return false
+    }
+  }
+
+  const requestDelete = (engagement: EngagementOut): void => {
+    if (isBlockedFromDelete(engagement.status)) {
+      toast.error('任务正在运行或处于活动状态，请先停止或取消任务后再删除')
+      return
+    }
+    setDeleteError(null)
+    setDeleteTarget(engagement)
+  }
+
+  const closeDelete = (): void => {
+    if (!deleting) {
+      setDeleteError(null)
+      setDeleteTarget(null)
+    }
+  }
+
+  const onConfirmDelete = async (): Promise<void> => {
+    if (!deleteTarget) {
+      return
+    }
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteEngagement(deleteTarget.id)
+      await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
+      toast.success(`已删除渗透任务「${deleteTarget.name}」`)
+      setDeleteTarget(null)
+    } catch (err) {
+      setDeleteError(errorMessage(err, '删除渗透任务失败'))
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-5 px-6 py-6 lg:px-8">
+      <div className="flex w-full flex-col gap-5 px-6 py-8 lg:px-10">
         <PageHeader
           title="渗透任务"
           description="每个渗透任务对应一次可回溯、可分叉的授权测试，进入工作台即可查看实时攻击路径与每一步推理。"
-          actions={
-            <>
-              <RequirePermission permission="engagement:create_and_run" fallback={null}>
-                <Button
-                  icon={<FolderOpen className="size-3.5" aria-hidden="true" />}
-                  onClick={() => setRestoreOpen(true)}
-                >
-                  导入任务包
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={<Plus className="size-3.5" aria-hidden="true" />}
-                  onClick={() => setCreateOpen(true)}
-                >
-                  新建渗透任务
-                </Button>
-              </RequirePermission>
-            </>
-          }
         />
 
         {!workspaceId ? (
@@ -113,6 +223,30 @@ export function EngagementsPage() {
           </Notice>
         ) : null}
 
+        {workspaceId ? (
+          <EngagementsToolbar
+            search={search}
+            statusFilter={statusFilter}
+            modeFilter={modeFilter}
+            total={total}
+            canManage={canManage}
+            onSearchChange={(value) => {
+              setSearch(value)
+              setPage(1)
+            }}
+            onStatusChange={(value) => {
+              setStatusFilter(value)
+              setPage(1)
+            }}
+            onModeChange={(value) => {
+              setModeFilter(value)
+              setPage(1)
+            }}
+            onImport={() => setRestoreOpen(true)}
+            onCreate={() => setCreateOpen(true)}
+          />
+        ) : null}
+
         {workspaceId && engagementsQuery.isPending ? (
           <CenteredSpinner label="正在加载渗透任务…" />
         ) : null}
@@ -123,94 +257,33 @@ export function EngagementsPage() {
             title="还没有渗透任务"
             description="新建渗透任务并选择「仅信息收集」或「允许漏洞验证」模式，随后进入安全工作台观察 AI 的每一步推理与工具调用。"
             action={
-              <RequirePermission permission="engagement:create_and_run" fallback={null}>
+              canManage ? (
                 <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
                   新建渗透任务
                 </Button>
-              </RequirePermission>
+              ) : undefined
             }
           />
         ) : null}
 
         {engagements.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-line bg-panel">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line text-[11px] tracking-wide text-ink-subtle">
-                    <th className="px-4 py-2.5 font-medium">任务</th>
-                    <th className="px-3 py-2.5 font-medium">状态</th>
-                    <th className="px-3 py-2.5 font-medium">验证模式</th>
-                    <th className="px-3 py-2.5 text-right font-medium">Token 用量</th>
-                    <th className="px-3 py-2.5 font-medium">更新时间</th>
-                    <th className="px-4 py-2.5 text-right font-medium">操作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {engagements.map((engagement) => (
-                    <tr key={engagement.id} className="transition-colors duration-150 hover:bg-panel-raised">
-                      <td className="px-4 py-3">
-                        <Link
-                          to="/engagements/$eid"
-                          params={{ eid: engagement.id }}
-                          className="block min-w-0"
-                        >
-                          <span className="block truncate font-medium text-ink hover:text-accent">
-                            {engagement.name}
-                          </span>
-                        </Link>
-                        <div className="mt-0.5">
-                          <ShortId id={engagement.id} label="任务 ID" className="text-[11px]" />
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <StatusPill status={engagement.status} />
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge tone={operationModeTone(engagement.operation_mode)}>
-                          {operationModeLabel(engagement.operation_mode)}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono text-[11px] text-ink-muted tabular-nums">
-                        {summarizeTokens(engagement.token_usage)}
-                      </td>
-                      <td className="px-3 py-3 text-[11px] text-ink-subtle">
-                        {formatRelativeTime(engagement.updated_at)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {can('evidence:export_raw') ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              loading={exportingId === engagement.id}
-                              icon={<Download className="size-3" aria-hidden="true" />}
-                              onClick={() => void onExport(engagement)}
-                              title="导出 .nmx 任务包"
-                              aria-label={`导出 ${engagement.name} 任务包`}
-                            >
-                              导出
-                            </Button>
-                          ) : null}
-                          <Link
-                            to="/engagements/$eid"
-                            params={{ eid: engagement.id }}
-                            className={buttonClass('secondary', 'sm')}
-                          >
-                            进入工作台
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-[11px] text-ink-subtle">
-              <Archive className="size-3" aria-hidden="true" />
-              共 {engagements.length} 个渗透任务 · 支持 .nmx 任务包导出与导入
-            </div>
-          </div>
+          <EngagementsTable
+            items={pageItems}
+            total={total}
+            page={safePage}
+            sort={sort}
+            canManage={canManage}
+            canExport={canExport}
+            controllingId={controllingId}
+            exportingId={exportingId}
+            onSort={onSort}
+            onPageChange={setPage}
+            onControl={(engagement, action) => void onControl(engagement, action)}
+            onEdit={setEditTarget}
+            onRename={onRename}
+            onRequestDelete={requestDelete}
+            onExport={(engagement) => void onExport(engagement)}
+          />
         ) : null}
       </div>
 
@@ -234,6 +307,28 @@ export function EngagementsPage() {
               setRestoreOpen(false)
               clearSearch()
             }}
+          />
+          <EditEngagementDrawer
+            open={Boolean(editTarget)}
+            workspaceId={workspaceId}
+            engagement={editTarget}
+            onClose={() => setEditTarget(null)}
+          />
+          <ConfirmDialog
+            open={Boolean(deleteTarget)}
+            title="删除渗透任务"
+            description={
+              <>
+                确定删除渗透任务「
+                <span className="font-medium text-ink">{deleteTarget?.name}</span>
+                」吗？删除后任务将从列表隐藏，其关联的漏洞与复测脚本也会一并隐藏。
+              </>
+            }
+            confirmLabel="确认删除"
+            loading={deleting}
+            error={deleteError}
+            onConfirm={() => void onConfirmDelete()}
+            onClose={closeDelete}
           />
         </>
       ) : null}

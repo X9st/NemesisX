@@ -6,7 +6,7 @@ import {
   CirclePause,
   CirclePlay,
   Download,
-  ListTree,
+  MessageSquareText,
   Network,
   Square,
 } from 'lucide-react'
@@ -32,7 +32,9 @@ import {
 import type { ConnectionState } from '@/stores/eventStore'
 import { toast } from '@/stores/toastStore'
 
-export type WorkbenchViewMode = 'graph' | 'timeline'
+import type { WorkbenchViewMode } from '@/stores/layoutStore'
+
+export type { WorkbenchViewMode }
 
 const CONNECTION_META: Record<ConnectionState, { label: string; dot: string; text: string }> = {
   idle: { label: '未连接', dot: 'bg-ink-subtle', text: 'text-ink-subtle' },
@@ -57,6 +59,14 @@ interface WorkbenchHeaderProps {
   viewMode: WorkbenchViewMode
   onViewModeChange: (mode: WorkbenchViewMode) => void
   connection: ConnectionState
+  outcome: {
+    assets: number
+    findings: number
+    traffic: number
+    dangerFindings: boolean
+  }
+  onOpenFindings: () => void
+  onOpenTraffic: () => void
   onUpdated: () => void
 }
 
@@ -69,6 +79,9 @@ export function WorkbenchHeader({
   viewMode,
   onViewModeChange,
   connection,
+  outcome,
+  onOpenFindings,
+  onOpenTraffic,
   onUpdated,
 }: WorkbenchHeaderProps) {
   const { can } = usePermissions()
@@ -110,23 +123,23 @@ export function WorkbenchHeader({
 
   return (
     <header className="shrink-0 border-b border-line bg-panel">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
         <Link
           to="/engagements"
           aria-label="返回任务列表"
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
+          className="flex size-9 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
         >
-          <ArrowLeft className="size-4" aria-hidden="true" />
+          <ArrowLeft className="size-[18px]" aria-hidden="true" />
         </Link>
 
         <div className="min-w-0">
-          <h1 className="max-w-72 truncate text-sm font-semibold tracking-tight text-ink">
+          <h1 className="max-w-80 truncate text-base leading-tight font-semibold tracking-tight text-ink">
             {engagement.name}
           </h1>
-          <p className="hidden text-[11px] text-ink-subtle md:block">
+          <p className="hidden text-[13px] text-ink-muted md:block">
             安全护栏模式：{operationModeLabel(engagement.operation_mode)} · 所有出站请求都会经过安全护栏校验与记录
           </p>
-          <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-ink-subtle">
+          <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] text-ink-subtle">
             <ShortId id={engagement.id} label="任务 ID" />
             <span>· 更新于 {formatRelativeTime(engagement.updated_at)} · Token{' '}
             {summarizeTokens(engagement.token_usage)}</span>
@@ -143,6 +156,42 @@ export function WorkbenchHeader({
             onUpdated()
           }}
         />
+
+        <div
+          className="flex items-center gap-1.5"
+          role="group"
+          aria-label="任务战果"
+        >
+          <span
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-canvas px-2 text-[13px] text-ink-muted"
+            title="当前任务关联资产数量"
+          >
+            资产 <span className="font-mono text-ink tabular-nums">{outcome.assets}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onOpenFindings}
+            title="查看已发现漏洞"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-canvas px-2 text-[13px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink"
+          >
+            {outcome.dangerFindings ? (
+              <span
+                className="size-1.5 rounded-full bg-danger"
+                title="存在高危或严重漏洞"
+                aria-label="存在高危或严重漏洞"
+              />
+            ) : null}
+            漏洞 <span className="font-mono text-ink tabular-nums">{outcome.findings}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenTraffic}
+            title="查看实时流量"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-canvas px-2 text-[13px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink"
+          >
+            流量 <span className="font-mono text-ink tabular-nums">{outcome.traffic}</span>
+          </button>
+        </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {status === 'DRAFT' ? (
@@ -210,14 +259,14 @@ export function WorkbenchHeader({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-1.5">
-        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <span className="whitespace-nowrap text-[11px] text-ink-subtle">探索路径</span>
+      <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2">
+        <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+          <span className="whitespace-nowrap text-xs font-medium text-ink-muted">探索路径</span>
           <Select
             aria-label="按探索路径过滤"
             value={branchFilter}
             onChange={(event) => onBranchFilterChange(event.target.value)}
-            className="h-7 w-36 text-[11px]"
+            className="w-40!"
           >
             <option value="all">全部路径</option>
             {branches.map((branch) => (
@@ -228,30 +277,32 @@ export function WorkbenchHeader({
           </Select>
         </div>
 
-        <div className="flex items-center gap-1 rounded-md border border-line bg-canvas p-0.5" role="group" aria-label="主视图切换">
+        <div className="flex items-center gap-1 rounded-md border border-line bg-canvas p-1" role="group" aria-label="主视图切换">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'conversation'}
+            onClick={() => onViewModeChange('conversation')}
+            className={cn(
+              'inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-[13px] transition-colors duration-150',
+              viewMode === 'conversation'
+                ? 'bg-accent-soft text-accent'
+                : 'text-ink-muted hover:text-ink',
+            )}
+          >
+            <MessageSquareText className="size-3.5" aria-hidden="true" />
+            对话流
+          </button>
           <button
             type="button"
             aria-pressed={viewMode === 'graph'}
             onClick={() => onViewModeChange('graph')}
             className={cn(
-              'inline-flex h-6 items-center gap-1 rounded px-2 text-[11px] transition-colors duration-150',
+              'inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-[13px] transition-colors duration-150',
               viewMode === 'graph' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink',
             )}
           >
-            <Network className="size-3" aria-hidden="true" />
-            画布
-          </button>
-          <button
-            type="button"
-            aria-pressed={viewMode === 'timeline'}
-            onClick={() => onViewModeChange('timeline')}
-            className={cn(
-              'inline-flex h-6 items-center gap-1 rounded px-2 text-[11px] transition-colors duration-150',
-              viewMode === 'timeline' ? 'bg-accent-soft text-accent' : 'text-ink-muted hover:text-ink',
-            )}
-          >
-            <ListTree className="size-3" aria-hidden="true" />
-            时间线
+            <Network className="size-3.5" aria-hidden="true" />
+            拓扑画布
           </button>
         </div>
 
@@ -263,7 +314,7 @@ export function WorkbenchHeader({
 
         <span
           className={cn(
-            'ml-auto inline-flex items-center gap-1.5 rounded-md border border-line bg-canvas px-2 py-0.5 text-[11px]',
+            'ml-auto inline-flex items-center gap-1.5 rounded-md border border-line bg-canvas px-2.5 py-1 text-[13px]',
             conn.text,
           )}
           role="status"

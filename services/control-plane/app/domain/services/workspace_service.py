@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +15,8 @@ from app.core.errors import ConflictError, NotFoundError
 from app.core.ids import uuid7
 from app.core.rbac import Role
 from app.domain.context import WorkspaceContext
-from app.domain.enums import WorkspaceRole
+from app.domain.enums import EngagementStatus, WorkspaceRole
+from app.domain.models.engagement import Engagement
 from app.domain.models.identity import User, Workspace, WorkspaceMember
 from app.domain.services.audit_service import record_audit
 
@@ -162,6 +163,34 @@ async def update_workspace(
     return workspace
 
 
+_ACTIVE_ENGAGEMENT_STATUSES = (
+    EngagementStatus.QUEUED,
+    EngagementStatus.RUNNING,
+    EngagementStatus.PAUSED,
+    EngagementStatus.DEGRADED,
+)
+
+
+async def _visible_workspace_count(session: AsyncSession, user: User) -> int:
+    if user.is_system_admin:
+        stmt = (
+            select(func.count())
+            .select_from(Workspace)
+            .where(Workspace.deleted_at.is_(None))
+        )
+    else:
+        stmt = (
+            select(func.count())
+            .select_from(Workspace)
+            .join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+            .where(
+                Workspace.deleted_at.is_(None),
+                WorkspaceMember.user_id == user.id,
+            )
+        )
+    return int(await session.scalar(stmt) or 0)
+
+
 async def delete_workspace(
     session: AsyncSession,
     *,
@@ -169,6 +198,24 @@ async def delete_workspace(
     actor_ip: str | None,
 ) -> Workspace:
     workspace = await get_workspace(session, ctx.workspace_id)
+    active_engagements = int(
+        await session.scalar(
+            select(func.count())
+            .select_from(Engagement)
+            .where(
+                Engagement.workspace_id == workspace.id,
+                Engagement.deleted_at.is_(None),
+                Engagement.status.in_(_ACTIVE_ENGAGEMENT_STATUSES),
+            )
+        )
+        or 0
+    )
+    if active_engagements > 0:
+        raise ConflictError(
+            "工作空间存在进行中的渗透任务，请先停止或取消任务后再删除"
+        )
+    if await _visible_workspace_count(session, ctx.user) <= 1:
+        raise ConflictError("至少保留一个工作空间，无法删除唯一的工作空间")
     workspace.deleted_at = datetime.now(UTC)
     await session.flush()
     await record_audit(

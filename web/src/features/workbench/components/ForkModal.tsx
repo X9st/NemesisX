@@ -135,7 +135,7 @@ export function ForkModal({
       }
     >
       <form id="fork-branch-form" onSubmit={onSubmit} className="flex flex-col gap-3" noValidate>
-        <div className="rounded-md border border-line bg-panel-raised px-3 py-2 font-mono text-[11px] text-ink-muted">
+        <div className="rounded-md border border-line bg-panel-raised px-3 py-2 font-mono text-[13px] text-ink-muted">
           父节点：{checkpoint ? <ShortId id={checkpoint.id} label="节点 ID" /> : '—'} · 类型{' '}
           {checkpoint ? nodeTypeLabel(checkpoint.node_type) : '—'} · 当前路径{' '}
           {checkpoint ? branchLabel(checkpoint.branch_name) : '—'}
@@ -206,7 +206,7 @@ export function ForkModal({
               </div>
             ))}
           </div>
-          <p className="text-[11px] text-ink-subtle">
+          <p className="text-[13px] text-ink-subtle">
             注入的请求头仅作用于该探索路径后续的工具调用，并会记录在检查点中。
           </p>
         </div>

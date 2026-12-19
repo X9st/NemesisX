@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     EngagementContext,
@@ -22,6 +24,7 @@ from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.enums import EngagementStatus
 from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
+from app.domain.models.finding import Finding, Playbook
 from app.domain.schemas import (
     CheckpointOut,
     EngagementControlRequest,
@@ -29,6 +32,7 @@ from app.domain.schemas import (
     EngagementOut,
     EngagementUpdate,
     Envelope,
+    FindingCounts,
     ForkRequest,
     ForkResponse,
     SideQuestionOut,
@@ -43,6 +47,67 @@ workspace_router = APIRouter(
     prefix="/workspaces/{workspace_id}/engagements", tags=["engagements"]
 )
 engagement_router = APIRouter(prefix="/engagements", tags=["engagements"])
+
+_SEVERITY_BUCKETS = {"CRITICAL": "critical", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+_EXECUTION_LOCKED_FIELDS = ("description", "runner_selector", "safety_policy")
+_EXECUTION_LOCKED_MESSAGE = "任务已启动，执行配置已锁定，仅支持修改任务名称"
+
+
+def _locked_execution_fields(
+    engagement: Engagement, changes: dict[str, Any]
+) -> list[str]:
+    """Return execution fields the PATCH would change outside DRAFT status."""
+    modified: list[str] = []
+    for field in _EXECUTION_LOCKED_FIELDS:
+        if field not in changes:
+            continue
+        incoming = changes[field]
+        if field == "description":
+            current: Any = engagement.description
+        else:
+            current = dict(getattr(engagement, field) or {})
+            if incoming is None:
+                # Existing PATCH semantics ignore null selector/policy values.
+                continue
+            incoming = dict(incoming)
+        if incoming != current:
+            modified.append(field)
+    return modified
+
+
+async def _finding_counts_map(
+    session: AsyncSession, engagement_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, FindingCounts]:
+    """Aggregate live finding counts per engagement in a single grouped query."""
+    totals: dict[uuid.UUID, dict[str, int]] = {
+        eid: {"critical": 0, "high": 0, "medium": 0, "low": 0} for eid in engagement_ids
+    }
+    if not engagement_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(Finding.engagement_id, Finding.severity, func.count())
+            .where(
+                Finding.engagement_id.in_(engagement_ids),
+                Finding.deleted_at.is_(None),
+            )
+            .group_by(Finding.engagement_id, Finding.severity)
+        )
+    ).all()
+    for engagement_id, severity, count in rows:
+        bucket = _SEVERITY_BUCKETS.get(severity.value)
+        if bucket is not None and engagement_id in totals:
+            totals[engagement_id][bucket] = int(count)
+    return {eid: FindingCounts(**values) for eid, values in totals.items()}
+
+
+def _engagement_payload(
+    engagement: Engagement, counts: FindingCounts | None = None
+) -> dict[str, Any]:
+    out = EngagementOut.model_validate(engagement)
+    if counts is not None:
+        out = out.model_copy(update={"finding_counts": counts})
+    return out.model_dump(mode="json")
 
 
 @workspace_router.post(
@@ -84,7 +149,7 @@ async def create_engagement(
         },
     )
     return envelope(
-        EngagementOut.model_validate(engagement).model_dump(mode="json"),
+        _engagement_payload(engagement, FindingCounts()),
         get_request_id(request),
     )
 
@@ -106,7 +171,11 @@ async def list_engagements(
             .order_by(Engagement.created_at.desc(), Engagement.id.desc())
         )
     ).scalars().all()
-    items = [EngagementOut.model_validate(row).model_dump(mode="json") for row in rows]
+    counts_map = await _finding_counts_map(ctx.session, [row.id for row in rows])
+    items = [
+        _engagement_payload(row, counts_map.get(row.id, FindingCounts()))
+        for row in rows
+    ]
     return envelope(items, get_request_id(request))
 
 
@@ -121,8 +190,11 @@ async def get_engagement(
     ),
 ) -> dict[str, Any]:
     del engagement_id
+    counts_map = await _finding_counts_map(ctx.session, [ctx.engagement.id])
     return envelope(
-        EngagementOut.model_validate(ctx.engagement).model_dump(mode="json"),
+        _engagement_payload(
+            ctx.engagement, counts_map.get(ctx.engagement.id, FindingCounts())
+        ),
         get_request_id(request),
     )
 
@@ -187,8 +259,9 @@ async def control_engagement(
             "terminal_reason": engagement.terminal_reason,
         },
     )
+    counts_map = await _finding_counts_map(ctx.session, [engagement.id])
     return envelope(
-        EngagementOut.model_validate(engagement).model_dump(mode="json"),
+        _engagement_payload(engagement, counts_map.get(engagement.id, FindingCounts())),
         get_request_id(request),
     )
 
@@ -207,9 +280,19 @@ async def update_engagement(
     del engagement_id
     engagement = ctx.engagement
     changes = payload.model_dump(exclude_unset=True)
+    if engagement.status != EngagementStatus.DRAFT:
+        locked_fields = _locked_execution_fields(engagement, changes)
+        if locked_fields:
+            raise ConflictError(
+                _EXECUTION_LOCKED_MESSAGE,
+                extensions={"locked_fields": locked_fields},
+            )
     before = {
         "name": engagement.name,
+        "description": engagement.description,
         "operation_mode": engagement.operation_mode.value,
+        "runner_selector": dict(engagement.runner_selector or {}),
+        "safety_policy": dict(engagement.safety_policy or {}),
     }
     if "operation_mode" in changes and changes["operation_mode"] is not None:
         new_mode = changes["operation_mode"]
@@ -229,6 +312,10 @@ async def update_engagement(
         engagement.name = str(changes["name"]).strip()
     if "description" in changes:
         engagement.description = changes["description"]
+    if "runner_selector" in changes and changes["runner_selector"] is not None:
+        engagement.runner_selector = dict(changes["runner_selector"])
+    if "safety_policy" in changes and changes["safety_policy"] is not None:
+        engagement.safety_policy = dict(changes["safety_policy"])
     await ctx.session.flush()
     await ctx.session.refresh(engagement)
     engine = get_engine(request)
@@ -254,12 +341,99 @@ async def update_engagement(
         before=before,
         after={
             "name": engagement.name,
+            "description": engagement.description,
             "operation_mode": engagement.operation_mode.value,
+            "runner_selector": dict(engagement.runner_selector or {}),
+            "safety_policy": dict(engagement.safety_policy or {}),
+        },
+    )
+    counts_map = await _finding_counts_map(ctx.session, [engagement.id])
+    return envelope(
+        _engagement_payload(engagement, counts_map.get(engagement.id, FindingCounts())),
+        get_request_id(request),
+    )
+
+
+_ACTIVE_ENGAGEMENT_STATUSES = (
+    EngagementStatus.QUEUED,
+    EngagementStatus.RUNNING,
+    EngagementStatus.PAUSED,
+    EngagementStatus.DEGRADED,
+)
+
+
+@engagement_router.delete("/{engagement_id}")
+async def delete_engagement(
+    engagement_id: uuid.UUID,
+    request: Request,
+    ctx: EngagementContext = Depends(
+        require_engagement_permission(Permission.ENGAGEMENT_CREATE_AND_RUN)
+    ),
+) -> dict[str, Any]:
+    """Soft delete a non-running engagement and cascade-hide its findings."""
+    del engagement_id
+    engagement = ctx.engagement
+    if engagement.status in _ACTIVE_ENGAGEMENT_STATUSES:
+        raise ConflictError(
+            "任务正在运行或处于活动状态，请先停止或取消任务后再删除"
+        )
+    now = datetime.now(UTC)
+    findings = (
+        (
+            await ctx.session.execute(
+                select(Finding).where(
+                    Finding.engagement_id == engagement.id,
+                    Finding.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    finding_ids = [row.id for row in findings]
+    playbooks: list[Playbook] = []
+    if finding_ids:
+        playbooks = list(
+            (
+                await ctx.session.execute(
+                    select(Playbook).where(
+                        Playbook.finding_id.in_(finding_ids),
+                        Playbook.deleted_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    for finding_row in findings:
+        finding_row.deleted_at = now
+    for playbook_row in playbooks:
+        playbook_row.deleted_at = now
+    engagement.deleted_at = now
+    await ctx.session.flush()
+    await record_audit(
+        ctx.session,
+        workspace_id=engagement.workspace_id,
+        actor_user_id=ctx.user.id,
+        actor_ip=get_client_ip(request),
+        action="engagement.deleted",
+        resource_type="engagement",
+        resource_id=str(engagement.id),
+        before={
+            "name": engagement.name,
+            "status": engagement.status.value,
+            "operation_mode": engagement.operation_mode.value,
+            "runner_selector": dict(engagement.runner_selector or {}),
+            "safety_policy": dict(engagement.safety_policy or {}),
+        },
+        after={
+            "deleted": True,
+            "deleted_findings": len(findings),
+            "deleted_playbooks": len(playbooks),
         },
     )
     return envelope(
-        EngagementOut.model_validate(engagement).model_dump(mode="json"),
-        get_request_id(request),
+        {"id": str(engagement.id), "deleted": True}, get_request_id(request)
     )
 
 

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 
 import { listWorkspaces } from '@/api/workspaces'
+import logoUrl from '@/assets/nemesisx-logo.png'
 import { CommandPalette } from '@/components/CommandPalette'
 import { UserMenu } from '@/components/UserMenu'
 import { WorkspaceSwitcher } from '@/components/WorkspaceSwitcher'
@@ -140,8 +141,8 @@ export function AppShell({ children }: AppShellProps) {
         aria-label="主导航"
         data-collapsed={sidebarCollapsed ? 'true' : 'false'}
         className={cn(
-          'flex shrink-0 flex-col border-r border-line bg-panel py-2 transition-[width] duration-200 ease-out',
-          sidebarCollapsed ? 'w-14 items-center px-2' : 'w-52 px-2.5',
+          'flex shrink-0 flex-col border-r border-line bg-panel py-2.5 transition-[width] duration-200 ease-out',
+          sidebarCollapsed ? 'w-16 items-center px-2' : 'w-60 px-3',
         )}
       >
         <Link
@@ -149,24 +150,29 @@ export function AppShell({ children }: AppShellProps) {
           aria-label="NemesisX 总览"
           title={sidebarCollapsed ? 'NemesisX 总览' : undefined}
           className={cn(
-            'mb-4 flex w-full items-center gap-2.5 rounded-lg',
-            sidebarCollapsed ? 'justify-center' : 'px-1.5',
+            'mb-5 flex w-full items-center gap-2.5 rounded-lg',
+            sidebarCollapsed ? 'justify-center' : 'px-1',
           )}
         >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-accent/40 bg-accent-soft font-mono text-sm font-bold text-accent">
-            N
-          </span>
+          <img
+            src={logoUrl}
+            alt="NemesisX 标志"
+            width={40}
+            height={40}
+            draggable={false}
+            className="size-10 shrink-0 object-contain"
+          />
           {!sidebarCollapsed ? (
             <span className="min-w-0">
-              <span className="block font-mono text-xs font-bold tracking-[0.18em] text-ink">
+              <span className="block font-mono text-sm leading-none font-bold tracking-[0.14em] text-ink">
                 NEMESISX
               </span>
-              <span className="mt-0.5 block text-[10px] text-ink-subtle">安全渗透工作台</span>
+              <span className="mt-1 block text-xs font-medium text-ink-muted">安全渗透工作台</span>
             </span>
           ) : null}
         </Link>
 
-        <nav aria-label="模块导航" className="flex w-full flex-1 flex-col gap-4 overflow-y-auto">
+        <nav aria-label="模块导航" className="flex w-full flex-1 flex-col gap-5 overflow-y-auto">
           {NAV_GROUPS.map((group, groupIndex) => (
             <div key={group.title} className="flex w-full flex-col gap-1">
               {sidebarCollapsed ? (
@@ -174,7 +180,7 @@ export function AppShell({ children }: AppShellProps) {
                   <div className="mx-auto my-1 h-px w-6 bg-line" aria-hidden="true" />
                 ) : null
               ) : (
-                <p className="mb-1 px-2.5 text-[10px] font-medium tracking-[0.14em] text-ink-subtle">
+                <p className="mb-1.5 px-3 text-xs font-semibold tracking-[0.12em] text-ink-muted">
                   {group.title}
                 </p>
               )}
@@ -189,20 +195,20 @@ export function AppShell({ children }: AppShellProps) {
                     title={sidebarCollapsed ? item.label : undefined}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative flex h-9 items-center rounded-lg text-xs transition-colors duration-150',
-                      sidebarCollapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5',
+                      'relative flex h-10 items-center rounded-lg text-sm transition-colors duration-150',
+                      sidebarCollapsed ? 'w-11 justify-center' : 'w-full gap-3 px-3',
                       active
-                        ? 'bg-accent-soft font-medium text-accent'
-                        : 'text-ink-muted hover:bg-panel-raised hover:text-ink',
+                        ? 'bg-accent-soft font-semibold text-accent'
+                        : 'font-medium text-ink-muted hover:bg-panel-raised hover:text-ink',
                     )}
                   >
                     {active ? (
                       <span
                         aria-hidden="true"
-                        className="absolute top-2 bottom-2 -left-2 w-0.5 rounded-full bg-accent"
+                        className="absolute top-2 bottom-2 -left-3 w-0.5 rounded-full bg-accent"
                       />
                     ) : null}
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <Icon className="size-[18px] shrink-0" aria-hidden="true" />
                     {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
                   </Link>
                 )
@@ -211,7 +217,7 @@ export function AppShell({ children }: AppShellProps) {
           ))}
         </nav>
 
-        <div className={cn('mt-3 w-full border-t border-line pt-2', sidebarCollapsed ? 'flex justify-center' : '')}>
+        <div className={cn('mt-4 w-full border-t border-line pt-2.5', sidebarCollapsed ? 'flex justify-center' : '')}>
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -219,15 +225,15 @@ export function AppShell({ children }: AppShellProps) {
             aria-expanded={!sidebarCollapsed}
             title={toggleLabel}
             className={cn(
-              'flex h-9 items-center rounded-lg text-xs text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink',
-              sidebarCollapsed ? 'w-10 justify-center' : 'w-full gap-2.5 px-2.5',
+              'flex h-10 items-center rounded-lg text-sm font-medium text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink',
+              sidebarCollapsed ? 'w-11 justify-center' : 'w-full gap-3 px-3',
             )}
           >
             {sidebarCollapsed ? (
-              <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
+              <PanelLeftOpen className="size-[18px] shrink-0" aria-hidden="true" />
             ) : (
               <>
-                <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
+                <PanelLeftClose className="size-[18px] shrink-0" aria-hidden="true" />
                 <span className="truncate">收起侧边栏</span>
               </>
             )}
@@ -236,7 +242,7 @@ export function AppShell({ children }: AppShellProps) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-3">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
           <WorkspaceSwitcher />
 
           <div className="flex min-w-0 flex-1 justify-center">
@@ -244,15 +250,15 @@ export function AppShell({ children }: AppShellProps) {
               type="button"
               onClick={openCommandPalette}
               aria-label="打开命令面板（Ctrl+K）"
-              className="hidden h-8 w-full max-w-md items-center gap-2 rounded-md border border-line bg-canvas px-3 text-xs text-ink-subtle transition-colors duration-150 hover:border-line-strong hover:text-ink-muted lg:flex"
+              className="hidden h-9 w-full max-w-lg items-center gap-2.5 rounded-md border border-line bg-canvas px-3.5 text-sm text-ink-subtle transition-colors duration-150 hover:border-line-strong hover:text-ink-muted lg:flex"
             >
-              <Command className="size-3.5 shrink-0" aria-hidden="true" />
+              <Command className="size-4 shrink-0" aria-hidden="true" />
               <span className="flex-1 truncate text-left">搜索页面、操作或工作区…</span>
-              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[12px] text-ink-muted">
                 ⌘K
               </kbd>
-              <span className="font-mono text-[10px] text-ink-subtle">/</span>
-              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-muted">
+              <span className="font-mono text-[12px] text-ink-subtle">/</span>
+              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[12px] text-ink-muted">
                 Ctrl+K
               </kbd>
             </button>
@@ -264,12 +270,12 @@ export function AppShell({ children }: AppShellProps) {
               onClick={toggleTheme}
               aria-label={themeLabel}
               title={themeLabel}
-              className="flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
+              className="flex size-9 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
             >
               {theme === 'dark' ? (
-                <Sun className="size-4" aria-hidden="true" />
+                <Sun className="size-[18px]" aria-hidden="true" />
               ) : (
-                <Moon className="size-4" aria-hidden="true" />
+                <Moon className="size-[18px]" aria-hidden="true" />
               )}
             </button>
             <UserMenu />

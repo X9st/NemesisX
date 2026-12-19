@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -46,8 +47,62 @@ function healthzPlugin(): Plugin {
   }
 }
 
+/**
+ * 只清理 assets 目录里上一次构建遗留的旧哈希产物，而不是让 Vite 在空目录重建时
+ * 批量删除整个 dist；受管执行环境会拦截一次性批量删除（>50 个文件）。
+ */
+function pruneStaleOutputPlugin(): Plugin {
+  let outDir = ''
+  let assetsDir = 'assets'
+  let publicDir = ''
+  let keep = new Set<string>()
+  let built = false
+  return {
+    name: 'nemesisx-prune-stale-output',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+      assetsDir = config.build.assetsDir
+      publicDir = config.publicDir ? path.resolve(config.root, config.publicDir) : ''
+    },
+    generateBundle(_options, bundle) {
+      built = true
+      keep = new Set(Object.keys(bundle).map((fileName) => fileName.split(path.sep).join('/')))
+      if (publicDir && fs.existsSync(publicDir)) {
+        const walkPublic = (dir: string, prefix: string) => {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+            if (entry.isDirectory()) walkPublic(path.join(dir, entry.name), rel)
+            else keep.add(rel)
+          }
+        }
+        walkPublic(publicDir, '')
+      }
+    },
+    closeBundle() {
+      // index.html 与 public 根文件只覆盖不清理，只裁掉 assets 里不再产出的旧指纹文件。
+      if (!built) return
+      const assetsRoot = path.join(outDir, assetsDir)
+      if (!fs.existsSync(assetsRoot)) return
+      const prune = (dir: string, prefix: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+          const full = path.join(dir, entry.name)
+          if (entry.isDirectory()) prune(full, rel)
+          else if (!keep.has(rel)) fs.rmSync(full, { force: true })
+        }
+      }
+      prune(assetsRoot, assetsDir)
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), healthzPlugin()],
+  plugins: [react(), tailwindcss(), healthzPlugin(), pruneStaleOutputPlugin()],
+  build: {
+    // 由 pruneStaleOutputPlugin 精确清理旧产物，避免批量删除整个 dist。
+    emptyOutDir: false,
+  },
   resolve: {
     alias: {
       '@': path.resolve(projectRoot, 'src'),

@@ -14,19 +14,44 @@ from app.domain.enums import (
     CheckpointNodeType,
     EngagementStatus,
     FindingStatus,
-    LlmHealthStatus,
-    LlmProvider,
-    LlmTier,
-    NotificationChannelType,
     OperationMode,
-    PlaybookFormat,
-    RetestExecutionMode,
-    RetestResult,
-    RunnerStatus,
     SecretType,
     Severity,
     WorkspaceRole,
 )
+from app.domain.schemas_crud import AssetBulkDeleteOut as AssetBulkDeleteOut  # noqa: E402
+from app.domain.schemas_crud import AssetBulkDeleteRequest as AssetBulkDeleteRequest
+from app.domain.schemas_crud import AssetUpdate as AssetUpdate
+from app.domain.schemas_crud import DeliveryResult as DeliveryResult
+from app.domain.schemas_crud import EngagementInterventionRequest as EngagementInterventionRequest
+from app.domain.schemas_crud import EngagementUpdate as EngagementUpdate
+from app.domain.schemas_crud import Envelope as Envelope
+from app.domain.schemas_crud import FindingUpdate as FindingUpdate
+from app.domain.schemas_crud import LlmEndpointCreate as LlmEndpointCreate
+from app.domain.schemas_crud import LlmEndpointOut as LlmEndpointOut
+from app.domain.schemas_crud import LlmEndpointProbeOut as LlmEndpointProbeOut
+from app.domain.schemas_crud import LlmEndpointProbeRequest as LlmEndpointProbeRequest
+from app.domain.schemas_crud import LlmEndpointUpdate as LlmEndpointUpdate
+from app.domain.schemas_crud import NotificationChannelCreate as NotificationChannelCreate
+from app.domain.schemas_crud import NotificationChannelOut as NotificationChannelOut
+from app.domain.schemas_crud import NotificationChannelUpdate as NotificationChannelUpdate
+from app.domain.schemas_crud import NotificationRule as NotificationRule
+from app.domain.schemas_crud import NotificationTestRequest as NotificationTestRequest
+from app.domain.schemas_crud import NotificationTestResult as NotificationTestResult
+from app.domain.schemas_crud import PlaybookOut as PlaybookOut
+from app.domain.schemas_crud import PlaybookUpdateRequest as PlaybookUpdateRequest
+from app.domain.schemas_crud import ProblemDetails as ProblemDetails
+from app.domain.schemas_crud import ReplayRequest as ReplayRequest
+from app.domain.schemas_crud import ReplayResult as ReplayResult
+from app.domain.schemas_crud import ResponseMeta as ResponseMeta
+from app.domain.schemas_crud import RestoreResult as RestoreResult
+from app.domain.schemas_crud import RetestOut as RetestOut
+from app.domain.schemas_crud import RetestRequest as RetestRequest
+from app.domain.schemas_crud import RunnerOut as RunnerOut
+from app.domain.schemas_crud import RunnerTokenOut as RunnerTokenOut
+from app.domain.schemas_crud import RunnerTokenRequest as RunnerTokenRequest
+from app.domain.schemas_crud import RunnerUpdate as RunnerUpdate
+from app.domain.schemas_crud import SecretUpdate as SecretUpdate
 
 
 class _ORMModel(BaseModel):
@@ -227,6 +252,13 @@ class EngagementCreate(BaseModel):
     source_code_ref: dict[str, Any] | None = None
 
 
+class FindingCounts(BaseModel):
+    critical: int = 0
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+
+
 class EngagementOut(_ORMModel):
     id: uuid.UUID
     workspace_id: uuid.UUID
@@ -239,6 +271,7 @@ class EngagementOut(_ORMModel):
     safety_policy: dict[str, Any]
     terminal_reason: str | None
     token_usage: dict[str, Any]
+    finding_counts: FindingCounts = Field(default_factory=FindingCounts)
     created_at: datetime
     updated_at: datetime
 
@@ -309,213 +342,6 @@ class FindingOut(_ORMModel):
     updated_at: datetime
 
 
-# ---------------------------------------------------------------------------
-# Milestone 4: envelopes, replay, retests, playbooks, runners, settings
-# ---------------------------------------------------------------------------
-class ResponseMeta(BaseModel):
-    """Envelope metadata; extra keys (e.g. pagination) are preserved."""
-
-    model_config = ConfigDict(extra="allow")
-
-    request_id: str
-    pagination: dict[str, Any] | None = None
-
-
-class Envelope[T](BaseModel):
-    """Uniform API response envelope used for OpenAPI response schemas."""
-
-    data: T
-    meta: ResponseMeta
-
-
-class EngagementUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=4000)
-    operation_mode: OperationMode | None = None
-
-
-class ReplayRequest(BaseModel):
-    method: str = Field(default="GET", min_length=1, max_length=16)
-    url: str = Field(min_length=1, max_length=4096)
-    headers: dict[str, str] = Field(default_factory=dict)
-    body: str | None = Field(default=None, max_length=1_048_576)
-    timeout_seconds: float = Field(default=30.0, ge=1.0, le=120.0)
-    checkpoint_node_id: uuid.UUID | None = None
-
-
-class ReplayResult(BaseModel):
-    status_code: int
-    headers: dict[str, str] = Field(default_factory=dict)
-    body: str = ""
-    blocked: bool = False
-    block_reason: str = ""
-    duration_ms: int = 0
-    evidence_sha256: str | None = None
-    url: str = ""
-    method: str = "GET"
-
-
-class RetestRequest(BaseModel):
-    mode: Literal["auto", "deterministic", "ai"] = "auto"
-    timeout_seconds: float = Field(default=60.0, ge=1.0, le=300.0)
-
-
-class RetestOut(_ORMModel):
-    id: uuid.UUID
-    finding_id: uuid.UUID
-    playbook_id: uuid.UUID | None
-    execution_mode: RetestExecutionMode
-    result: RetestResult
-    token_cost: int
-    evidence_capsule_id: uuid.UUID | None
-    triggered_by_user_id: uuid.UUID | None
-    created_at: datetime
-    reason: str = ""
-    replay: ReplayResult | None = None
-
-
-class PlaybookOut(_ORMModel):
-    id: uuid.UUID
-    workspace_id: uuid.UUID
-    finding_id: uuid.UUID
-    format: PlaybookFormat
-    script_content: str
-    version: int
-    is_verified: bool
-    last_run_status: RetestResult | None
-    created_at: datetime
-    updated_at: datetime
-
-
-class PlaybookUpdateRequest(BaseModel):
-    script_content: str = Field(min_length=1, max_length=200_000)
-
-
-class RunnerOut(BaseModel):
-    id: uuid.UUID
-    workspace_id: uuid.UUID | None
-    name: str
-    labels: dict[str, Any]
-    status: RunnerStatus
-    online: bool
-    metrics: dict[str, Any]
-    last_heartbeat_at: datetime | None
-    created_at: datetime
-
-
-class RunnerTokenRequest(BaseModel):
-    ttl_minutes: int = Field(default=30, ge=1, le=1440)
-    preset_labels: dict[str, str] = Field(default_factory=dict)
-
-
-class RunnerTokenOut(BaseModel):
-    token: str
-    expires_at: datetime
-
-
-class LlmEndpointOut(_ORMModel):
-    id: uuid.UUID
-    workspace_id: uuid.UUID | None
-    name: str
-    provider: LlmProvider
-    tier: LlmTier
-    base_url: str
-    model_name: str
-    secret_vault_id: uuid.UUID | None
-    weight: int
-    health_status: LlmHealthStatus
-    cooldown_until: datetime | None
-    created_at: datetime
-
-
-class LlmEndpointCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
-    provider: LlmProvider
-    tier: LlmTier
-    base_url: str = Field(min_length=1, max_length=512)
-    model_name: str = Field(min_length=1, max_length=160)
-    secret_vault_id: uuid.UUID | None = None
-    weight: int = Field(default=100, ge=0, le=1000)
-
-
-class LlmEndpointUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=160)
-    provider: LlmProvider | None = None
-    tier: LlmTier | None = None
-    base_url: str | None = Field(default=None, min_length=1, max_length=512)
-    model_name: str | None = Field(default=None, min_length=1, max_length=160)
-    secret_vault_id: uuid.UUID | None = None
-    weight: int | None = Field(default=None, ge=0, le=1000)
-
-
-class LlmEndpointProbeRequest(BaseModel):
-    provider: LlmProvider
-    base_url: str = Field(min_length=1, max_length=512)
-    model_name: str = Field(default="", max_length=160)
-    secret_vault_id: uuid.UUID | None = None
-    # Ephemeral key for "test before save"; never persisted or logged.
-    api_key: str | None = Field(default=None, max_length=4096)
-
-
-class LlmEndpointProbeOut(BaseModel):
-    ok: bool
-    latency_ms: int
-    status_code: int | None = None
-    message: str = ""
-
-
-class NotificationRule(BaseModel):
-    event_types: list[str] = Field(default_factory=list, max_length=20)
-    min_severity: Severity | None = None
-
-
-class NotificationChannelCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=160)
-    channel_type: NotificationChannelType
-    config_json: dict[str, Any] = Field(default_factory=dict)
-    secret_vault_id: uuid.UUID | None = None
-    is_enabled: bool = True
-    rules: list[NotificationRule] = Field(default_factory=list, max_length=20)
-
-
-class NotificationChannelUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=160)
-    config_json: dict[str, Any] | None = None
-    secret_vault_id: uuid.UUID | None = None
-    is_enabled: bool | None = None
-
-
-class NotificationChannelOut(_ORMModel):
-    id: uuid.UUID
-    workspace_id: uuid.UUID
-    name: str
-    channel_type: NotificationChannelType
-    config_json: dict[str, Any]
-    secret_vault_id: uuid.UUID | None
-    is_enabled: bool
-    created_at: datetime
-
-
-class NotificationTestRequest(BaseModel):
-    title: str = Field(default="NemesisX 测试通知", max_length=200)
-    body: str = Field(
-        default="这是一条来自 NemesisX 控制面的测试消息（敏感信息已自动脱敏）。",
-        max_length=2000,
-    )
-
-
-class DeliveryResult(BaseModel):
-    ok: bool
-    provider: str
-    status_code: int | None = None
-    error: str | None = None
-
-
-class NotificationTestResult(BaseModel):
-    ok: bool
-    results: list[DeliveryResult] = Field(default_factory=list)
-
-
 class OverviewEngagementStats(BaseModel):
     total: int
     running: int
@@ -555,28 +381,3 @@ class OverviewOut(BaseModel):
     playbooks: OverviewPlaybookStats
     runners: OverviewRunnerStats
     recent_engagements: list[EngagementOut] = Field(default_factory=list)
-
-
-class RestoreResult(BaseModel):
-    engagement_id: uuid.UUID
-    name: str
-    assets: int
-    checkpoints: int
-    findings: int
-    evidence_capsules: int
-    playbooks: int
-    side_questions: int
-    retests: int
-    blobs: int
-
-
-class ProblemDetails(BaseModel):
-    """RFC 9457 problem document returned for every API error."""
-
-    type: str
-    title: str
-    status: int
-    detail: str
-    instance: str | None = None
-    code: str | None = None
-    request_id: str | None = None

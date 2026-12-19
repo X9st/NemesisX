@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Cpu, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { Check, Copy, Cpu, KeyRound, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { createRunnerToken, deleteRunner, listRunners } from '@/api/runners'
 import type { RunnerOut, RunnerTokenOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Field'
 import {
@@ -20,6 +21,7 @@ import { PageHeader } from '@/components/ui/SectionHeader'
 import { ShortId, copyToClipboard } from '@/components/ui/ShortId'
 import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { CenteredSpinner } from '@/components/ui/Spinner'
+import { RunnerEditDrawer } from '@/features/runners/RunnerEditDrawer'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
@@ -46,22 +48,11 @@ function effectiveStatus(runner: RunnerOut): 'ONLINE' | 'OFFLINE' | 'DRAINING' {
 interface RunnerCardProps {
   runner: RunnerOut
   canManage: boolean
-  confirmingRemove: boolean
-  removing: boolean
+  onEdit: () => void
   onRequestRemove: () => void
-  onCancelRemove: () => void
-  onConfirmRemove: () => void
 }
 
-function RunnerCard({
-  runner,
-  canManage,
-  confirmingRemove,
-  removing,
-  onRequestRemove,
-  onCancelRemove,
-  onConfirmRemove,
-}: RunnerCardProps) {
+function RunnerCard({ runner, canManage, onEdit, onRequestRemove }: RunnerCardProps) {
   const online = runner.online
   const status = effectiveStatus(runner)
   return (
@@ -74,41 +65,39 @@ function RunnerCard({
         <span className="text-sm font-medium text-ink">{runner.name}</span>
         <Badge tone={runnerStatusTone(status)}>{runnerStatusLabel(status)}</Badge>
         <span className="ml-auto flex items-center gap-2">
-          <span className="font-mono text-[11px] text-ink-subtle">
+          <span className="font-mono text-[13px] text-ink-subtle">
             心跳 {formatRelativeTime(runner.last_heartbeat_at)}
           </span>
-          {!online && canManage ? (
-            confirmingRemove ? (
-              <span className="flex items-center gap-1">
-                <Button
-                  size="sm"
-                  variant="danger"
-                  loading={removing}
-                  onClick={onConfirmRemove}
-                >
-                  确认移除
-                </Button>
-                <Button size="sm" variant="ghost" disabled={removing} onClick={onCancelRemove}>
-                  取消
-                </Button>
-              </span>
-            ) : (
+          {canManage ? (
+            <>
               <Button
                 size="sm"
                 variant="ghost"
-                icon={<Trash2 className="size-3" aria-hidden="true" />}
-                onClick={onRequestRemove}
+                icon={<Pencil className="size-3" aria-hidden="true" />}
+                onClick={onEdit}
+                aria-label={`编辑节点 ${runner.name}`}
               >
-                移除
+                编辑
               </Button>
-            )
+              {!online ? (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={<Trash2 className="size-3" aria-hidden="true" />}
+                  onClick={onRequestRemove}
+                  aria-label={`移除节点 ${runner.name}`}
+                >
+                  移除
+                </Button>
+              ) : null}
+            </>
           ) : null}
         </span>
       </div>
 
       <div className="flex flex-wrap gap-1">
         {Object.entries(runner.labels).length === 0 ? (
-          <span className="text-[11px] text-ink-subtle">无标签</span>
+          <span className="text-[13px] text-ink-subtle">无标签</span>
         ) : (
           Object.entries(runner.labels).map(([key, value]) => (
             <Badge key={key} tone="neutral" mono>
@@ -118,7 +107,7 @@ function RunnerCard({
         )}
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-4">
         <div>
           <dt className="text-ink-subtle">CPU</dt>
           <dd className="font-mono text-ink-muted tabular-nums">{metricText(runner.metrics.cpu_percent)}</dd>
@@ -143,7 +132,7 @@ function RunnerCard({
         </div>
       </dl>
 
-      <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-ink-subtle">
+      <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] text-ink-subtle">
         <ShortId id={runner.id} label="节点 ID" />
         <span>· 安全护栏 {textMetric(runner.metrics.gateway_addr)} · 接入于</span>
         <span>{formatDateTime(runner.created_at)}</span>
@@ -165,8 +154,10 @@ export function RunnersPage() {
   const [copied, setCopied] = useState(false)
   const [drawerError, setDrawerError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
-  const [removingId, setRemovingId] = useState<string | null>(null)
+  const [editTarget, setEditTarget] = useState<RunnerOut | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<RunnerOut | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const runnersQuery = useQuery({
     queryKey: ['runners', workspaceId],
@@ -229,18 +220,22 @@ export function RunnersPage() {
     })
   }
 
-  const onRemoveRunner = async (runner: RunnerOut): Promise<void> => {
-    setRemovingId(runner.id)
+  const onRemoveRunner = async (): Promise<void> => {
+    if (!deleteTarget) {
+      return
+    }
+    setDeleting(true)
+    setDeleteError(null)
     try {
-      await deleteRunner(runner.id)
+      await deleteRunner(deleteTarget.id)
       await queryClient.invalidateQueries({ queryKey: ['runners', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
-      setConfirmRemoveId(null)
-      toast.success(`已移除扫描节点 ${runner.name}`)
+      toast.success(`已移除扫描节点「${deleteTarget.name}」`)
+      setDeleteTarget(null)
     } catch (err) {
-      toast.error(errorMessage(err, '移除扫描节点失败'))
+      setDeleteError(errorMessage(err, '移除扫描节点失败'))
     } finally {
-      setRemovingId(null)
+      setDeleting(false)
     }
   }
 
@@ -253,7 +248,7 @@ export function RunnersPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-5 px-6 py-6 lg:px-8">
+      <div className="flex w-full flex-col gap-6 px-6 py-8 lg:px-10">
         <PageHeader
           title="扫描节点"
           description="管理执行扫描任务的节点，实时查看在线状态与负载，并签发一次性节点接入密钥。"
@@ -300,7 +295,7 @@ export function RunnersPage() {
                 在线 <span className="font-mono font-semibold text-ink">{onlineCount}</span> / 共{' '}
                 <span className="font-mono font-semibold text-ink">{runners.length}</span> 个节点
               </span>
-              <span className="text-[11px] text-ink-subtle">仅离线节点可以移除</span>
+              <span className="text-[13px] text-ink-subtle">仅离线节点可以移除</span>
             </div>
             <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
               {runners.map((runner) => (
@@ -308,11 +303,11 @@ export function RunnersPage() {
                   key={runner.id}
                   runner={runner}
                   canManage={canManage && (runner.workspace_id !== null || isSystemAdmin)}
-                  confirmingRemove={confirmRemoveId === runner.id}
-                  removing={removingId === runner.id}
-                  onRequestRemove={() => setConfirmRemoveId(runner.id)}
-                  onCancelRemove={() => setConfirmRemoveId(null)}
-                  onConfirmRemove={() => void onRemoveRunner(runner)}
+                  onEdit={() => setEditTarget(runner)}
+                  onRequestRemove={() => {
+                    setDeleteError(null)
+                    setDeleteTarget(runner)
+                  }}
                 />
               ))}
             </ul>
@@ -363,7 +358,7 @@ export function RunnersPage() {
             <div className="rounded-lg border border-ok/40 bg-ok/10 p-4">
               <p className="text-xs font-medium text-ok">接入密钥已生成（仅显示一次）</p>
               <div className="mt-2 flex items-start gap-2">
-                <code className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-[11px] break-all text-ink">
+                <code className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-[13px] break-all text-ink">
                   {token.token}
                 </code>
                 <Button
@@ -381,16 +376,16 @@ export function RunnersPage() {
                   {copied ? '已复制' : '复制'}
                 </Button>
               </div>
-              <p className="mt-2 font-mono text-[11px] text-ink-muted">
+              <p className="mt-2 font-mono text-[13px] text-ink-muted">
                 过期时间：{formatDateTime(token.expires_at)}
               </p>
             </div>
             <div>
               <p className="text-xs text-ink-muted">在节点主机上执行以下命令完成接入：</p>
-              <pre className="mt-1.5 overflow-x-auto rounded-md border border-line bg-canvas p-3 font-mono text-[11px] leading-relaxed text-ink-muted">
+              <pre className="mt-1.5 overflow-x-auto rounded-md border border-line bg-canvas p-3 font-mono text-[13px] leading-relaxed text-ink-muted">
                 {cliCommand}
               </pre>
-              <p className="mt-1.5 text-[11px] text-ink-subtle">
+              <p className="mt-1.5 text-[13px] text-ink-subtle">
                 请妥善保管密钥，关闭抽屉后将无法再次查看完整明文。
               </p>
             </div>
@@ -409,7 +404,7 @@ export function RunnersPage() {
             </Field>
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-medium text-ink-muted">预设节点标签</span>
-              <p className="text-[11px] text-ink-subtle">
+              <p className="text-[13px] text-ink-subtle">
                 节点接入后会自动带上这些标签，可用于新建任务时按条件匹配扫描节点。
               </p>
               <KeyValueEditor
@@ -425,6 +420,33 @@ export function RunnersPage() {
           </form>
         )}
       </SlideDrawer>
+      <RunnerEditDrawer
+        open={Boolean(editTarget)}
+        workspaceId={workspaceId ?? ''}
+        runner={editTarget}
+        onClose={() => setEditTarget(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="移除扫描节点"
+        description={
+          <>
+            确定移除离线扫描节点「
+            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            」吗？移除后该节点需使用新的接入密钥重新注册才能再次接入。
+          </>
+        }
+        confirmLabel="确认移除"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onRemoveRunner()}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteTarget(null)
+            setDeleteError(null)
+          }
+        }}
+      />
     </div>
   )
 }

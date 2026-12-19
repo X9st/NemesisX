@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, DbSession, get_client_ip, require_permission
@@ -21,7 +21,8 @@ from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.enums import NotificationChannelType
 from app.domain.models.identity import SecretVault
-from app.domain.models.infra import NotificationChannel, NotificationRule
+from app.domain.models.infra import NotificationChannel
+from app.domain.models.infra import NotificationRule as NotificationRuleRow
 from app.domain.schemas import (
     DeliveryResult,
     Envelope,
@@ -31,6 +32,7 @@ from app.domain.schemas import (
     NotificationTestRequest,
     NotificationTestResult,
 )
+from app.domain.schemas import NotificationRule as NotificationRuleSchema
 from app.domain.services.audit_service import record_audit
 from app.domain.services.workspace_service import resolve_workspace_role
 from app.events import EVENT_TYPES
@@ -60,7 +62,16 @@ def _public_config(config: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
-def _channel_payload(channel: NotificationChannel) -> dict[str, Any]:
+def _rule_schema(rule: NotificationRuleRow) -> NotificationRuleSchema:
+    return NotificationRuleSchema(
+        event_types=list(rule.event_types or []),
+        min_severity=rule.min_severity,
+    )
+
+
+def _channel_payload(
+    channel: NotificationChannel, rules: list[NotificationRuleRow] | None = None
+) -> dict[str, Any]:
     out = NotificationChannelOut.model_validate(
         {
             "id": channel.id,
@@ -70,11 +81,55 @@ def _channel_payload(channel: NotificationChannel) -> dict[str, Any]:
             "config_json": _public_config(dict(channel.config_json or {})),
             "secret_vault_id": channel.secret_vault_id,
             "is_enabled": channel.is_enabled,
+            "rules": [_rule_schema(row) for row in (rules or [])],
             "created_at": channel.created_at,
         }
     )
     payload: dict[str, Any] = out.model_dump(mode="json")
     return payload
+
+
+async def _load_channel_rules(
+    session: AsyncSession, channel_id: uuid.UUID
+) -> list[NotificationRuleRow]:
+    rows = (
+        (
+            await session.execute(
+                select(NotificationRuleRow)
+                .where(NotificationRuleRow.channel_id == channel_id)
+                .order_by(
+                    NotificationRuleRow.created_at.asc(), NotificationRuleRow.id.asc()
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows)
+
+
+async def _rules_by_channel(
+    session: AsyncSession, channel_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[NotificationRuleRow]]:
+    if not channel_ids:
+        return {}
+    rows = (
+        (
+            await session.execute(
+                select(NotificationRuleRow)
+                .where(NotificationRuleRow.channel_id.in_(channel_ids))
+                .order_by(
+                    NotificationRuleRow.created_at.asc(), NotificationRuleRow.id.asc()
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    grouped: dict[uuid.UUID, list[NotificationRuleRow]] = {}
+    for row in rows:
+        grouped.setdefault(row.channel_id, []).append(row)
+    return grouped
 
 
 async def _validate_channel_config(
@@ -134,7 +189,13 @@ async def list_notification_channels(
         .scalars()
         .all()
     )
-    return envelope([_channel_payload(row) for row in rows], get_request_id(request))
+    rules_by_channel = await _rules_by_channel(
+        ctx.session, [row.id for row in rows]
+    )
+    return envelope(
+        [_channel_payload(row, rules_by_channel.get(row.id, [])) for row in rows],
+        get_request_id(request),
+    )
 
 
 @workspace_router.post(
@@ -171,15 +232,17 @@ async def create_notification_channel(
     )
     ctx.session.add(channel)
     await ctx.session.flush()
+    rule_rows: list[NotificationRuleRow] = []
     for rule in payload.rules:
-        ctx.session.add(
-            NotificationRule(
-                workspace_id=ctx.workspace_id,
-                channel_id=channel.id,
-                event_types=list(rule.event_types),
-                min_severity=rule.min_severity,
-            )
+        row = NotificationRuleRow(
+            workspace_id=ctx.workspace_id,
+            channel_id=channel.id,
+            event_types=list(rule.event_types),
+            min_severity=rule.min_severity,
         )
+        ctx.session.add(row)
+        rule_rows.append(row)
+    await ctx.session.flush()
     await record_audit(
         ctx.session,
         workspace_id=ctx.workspace_id,
@@ -195,7 +258,7 @@ async def create_notification_channel(
             "rule_count": len(payload.rules),
         },
     )
-    return envelope(_channel_payload(channel), get_request_id(request))
+    return envelope(_channel_payload(channel, rule_rows), get_request_id(request))
 
 
 async def _authorize_channel(
@@ -236,17 +299,38 @@ async def update_notification_channel(
         session, current_user, channel_id, Permission.WORKSPACE_UPDATE
     )
     if payload.config_json is not None:
-        new_config = dict(payload.config_json)
-        await _validate_channel_config(channel.channel_type, new_config)
-        channel.config_json = new_config
+        # Merge so redacted secret keys (signing secrets etc.) survive a config edit.
+        merged_config = {
+            **dict(channel.config_json or {}),
+            **dict(payload.config_json),
+        }
+        await _validate_channel_config(channel.channel_type, merged_config)
+        channel.config_json = merged_config
     if payload.name is not None:
         channel.name = payload.name.strip()
     if payload.is_enabled is not None:
         channel.is_enabled = payload.is_enabled
     if payload.secret_vault_id is not None:
         channel.secret_vault_id = payload.secret_vault_id
+    if payload.rules is not None:
+        _validate_rules(payload.rules)
+        await session.execute(
+            delete(NotificationRuleRow).where(
+                NotificationRuleRow.channel_id == channel.id
+            )
+        )
+        for rule in payload.rules:
+            session.add(
+                NotificationRuleRow(
+                    workspace_id=channel.workspace_id,
+                    channel_id=channel.id,
+                    event_types=list(rule.event_types),
+                    min_severity=rule.min_severity,
+                )
+            )
     await session.flush()
     await session.refresh(channel)
+    rule_rows = await _load_channel_rules(session, channel.id)
     await record_audit(
         session,
         workspace_id=channel.workspace_id,
@@ -255,9 +339,14 @@ async def update_notification_channel(
         action="notification_channel.updated",
         resource_type="notification_channel",
         resource_id=str(channel.id),
-        after={"name": channel.name, "is_enabled": channel.is_enabled},
+        after={
+            "name": channel.name,
+            "is_enabled": channel.is_enabled,
+            "rule_count": len(rule_rows),
+            "rules_updated": payload.rules is not None,
+        },
     )
-    return envelope(_channel_payload(channel), get_request_id(request))
+    return envelope(_channel_payload(channel, rule_rows), get_request_id(request))
 
 
 @router.delete("/{channel_id}")

@@ -28,8 +28,11 @@ export function updateWorkspace(
   return apiFetch<WorkspaceOut>(`/workspaces/${workspaceId}`, { method: 'PATCH', body })
 }
 
-export function deleteWorkspace(workspaceId: string): Promise<void> {
-  return apiFetch<void>(`/workspaces/${workspaceId}`, { method: 'DELETE' })
+export function deleteWorkspace(workspaceId: string, confirmName: string): Promise<void> {
+  return apiFetch<void>(`/workspaces/${workspaceId}`, {
+    method: 'DELETE',
+    query: { confirm_name: confirmName },
+  })
 }
 
 export function listMembers(workspaceId: string): Promise<MemberOut[]> {

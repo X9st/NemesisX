@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bug, RotateCcw } from 'lucide-react'
+import { Bug, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 
-import { createRetest, listRetests, updateFindingStatus } from '@/api/findings'
+import { createRetest, deleteFinding, listRetests, updateFindingStatus } from '@/api/findings'
 import type { FindingOut, RetestOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Notice } from '@/components/ui/Notice'
 import { ShortId } from '@/components/ui/ShortId'
 import { SanitizedMarkdown } from '@/components/ui/SanitizedMarkdown'
 import { Spinner } from '@/components/ui/Spinner'
+import { FindingEditDrawer } from '@/features/findings/FindingEditDrawer'
 import { usePermissions } from '@/hooks/usePermissions'
 import { errorMessage } from '@/lib/errors'
 import {
@@ -26,6 +28,7 @@ import {
 import type { FindingStatus } from '@/lib/enums'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 import { blockReasonLabel, vulnClassLabel } from '@/lib/labels'
+import { toast } from '@/stores/toastStore'
 
 function RetestResultCard({ retest }: { retest: RetestOut }) {
   return (
@@ -38,20 +41,20 @@ function RetestResultCard({ retest }: { retest: RetestOut }) {
         <Badge tone={retestExecutionTone(retest.execution_mode)}>
           {retestExecutionLabel(retest.execution_mode)}
         </Badge>
-        <span className="ml-auto font-mono text-[11px] text-ink-subtle">
+        <span className="ml-auto font-mono text-[13px] text-ink-subtle">
           Token 消耗 {retest.token_cost}
         </span>
       </div>
       {retest.reason ? <p className="leading-relaxed text-ink-muted">{retest.reason}</p> : null}
       {retest.replay ? (
-        <p className="font-mono text-[11px] text-ink-subtle">
+        <p className="font-mono text-[13px] text-ink-subtle">
           重放结果：HTTP {retest.replay.status_code} · {retest.replay.method} {retest.replay.url}
           {retest.replay.blocked
             ? ` · 已被安全护栏拦截${retest.replay.block_reason ? `（${blockReasonLabel(retest.replay.block_reason)}）` : ''}`
             : ''}
         </p>
       ) : null}
-      <p className="flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+      <p className="flex items-center gap-1 font-mono text-[12px] text-ink-subtle">
         <span>{formatDateTime(retest.created_at)} · 复测 ID</span>
         <ShortId id={retest.id} label="复测 ID" />
       </p>
@@ -62,9 +65,10 @@ function RetestResultCard({ retest }: { retest: RetestOut }) {
 interface FindingDetailProps {
   finding: FindingOut
   onUpdated?: () => void
+  onDeleted?: () => void
 }
 
-export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
+export function FindingDetail({ finding, onUpdated, onDeleted }: FindingDetailProps) {
   const queryClient = useQueryClient()
   const { can } = usePermissions()
   const canTriage = can('finding:triage_status')
@@ -73,6 +77,10 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
   const [transitioning, setTransitioning] = useState<string | null>(null)
   const [retestMode, setRetestMode] = useState<string | null>(null)
   const [latestRetest, setLatestRetest] = useState<RetestOut | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const retestsQuery = useQuery({
     queryKey: ['retests', finding.id],
@@ -112,6 +120,24 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
     }
   }
 
+  const onConfirmDelete = async (): Promise<void> => {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteFinding(finding.id)
+      await queryClient.invalidateQueries({ queryKey: ['findings'] })
+      await queryClient.invalidateQueries({ queryKey: ['playbooks'] })
+      await queryClient.invalidateQueries({ queryKey: ['overview'] })
+      toast.success(`已删除漏洞「${finding.title}」`)
+      setDeleteOpen(false)
+      onDeleted?.()
+    } catch (err) {
+      setDeleteError(errorMessage(err, '删除漏洞失败'))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const transitions = allowedTransitions(finding.status)
   const history = retestsQuery.data ?? []
   const shownRetest = latestRetest ?? history[0] ?? null
@@ -135,9 +161,32 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
                 CVSS {finding.cvss_score.toFixed(1)}
               </Badge>
             ) : null}
+            {canTriage ? (
+              <span className="ml-auto flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<Pencil className="size-3" aria-hidden="true" />}
+                  onClick={() => setEditOpen(true)}
+                >
+                  编辑
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  icon={<Trash2 className="size-3" aria-hidden="true" />}
+                  onClick={() => {
+                    setDeleteError(null)
+                    setDeleteOpen(true)
+                  }}
+                >
+                  删除
+                </Button>
+              </span>
+            ) : null}
           </div>
           <h2 className="mt-2 text-sm leading-snug font-semibold text-ink">{finding.title}</h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-ink-subtle">
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-ink-subtle">
             <span className="inline-flex items-center gap-1">
               资产 <ShortId id={finding.asset_id} label="资产 ID" />
             </span>
@@ -152,7 +201,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
         {error ? <Notice tone="danger">{error}</Notice> : null}
 
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">漏洞描述</h3>
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">漏洞描述</h3>
           <div className="mt-2 rounded-md border border-line bg-canvas p-3">
             <SanitizedMarkdown
               markdown={finding.description_md}
@@ -162,7 +211,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
         </section>
 
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">修复建议</h3>
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">修复建议</h3>
           <div className="mt-2 rounded-md border border-line bg-canvas p-3">
             <SanitizedMarkdown
               markdown={finding.remediation_md}
@@ -172,7 +221,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
         </section>
 
         <section>
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle">处理状态</h3>
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle">处理状态</h3>
           {transitions.length === 0 ? (
             <p className="mt-2 text-xs text-ink-subtle">当前状态下没有可执行的状态变更。</p>
           ) : (
@@ -192,14 +241,14 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
             </div>
           )}
           {!canTriage ? (
-            <p className="mt-1.5 text-[11px] text-ink-subtle">
+            <p className="mt-1.5 text-[13px] text-ink-subtle">
               当前角色没有漏洞状态管理权限，无法更新处理状态。
             </p>
           ) : null}
         </section>
 
         <section>
-          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-ink-subtle">
+          <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-ink-subtle">
             <RotateCcw className="size-3" aria-hidden="true" />
             漏洞复测
           </h3>
@@ -235,21 +284,21 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
             </Button>
           </div>
           {!canRetest ? (
-            <p className="mt-1.5 text-[11px] text-ink-subtle">
+            <p className="mt-1.5 text-[13px] text-ink-subtle">
               当前角色没有漏洞复测权限。
             </p>
           ) : null}
 
           {shownRetest ? (
             <div className="mt-3">
-              <p className="mb-1.5 text-[11px] text-ink-subtle">最近一次复测</p>
+              <p className="mb-1.5 text-[13px] text-ink-subtle">最近一次复测</p>
               <RetestResultCard retest={shownRetest} />
             </div>
           ) : null}
         </section>
 
         <section>
-          <h3 className="flex items-center justify-between text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="flex items-center justify-between text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             <span>复测历史</span>
             {history.length > 0 ? <span className="font-mono normal-case">{history.length}</span> : null}
           </h3>
@@ -266,7 +315,7 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
             ) : (
               <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
                 {history.map((item) => (
-                  <li key={item.id} className="flex items-center gap-2 px-3 py-2 text-[11px]">
+                  <li key={item.id} className="flex items-center gap-2 px-3 py-2 text-[13px]">
                     <Badge tone={retestResultTone(item.result)}>
                       {retestResultLabel(item.result)}
                     </Badge>
@@ -281,6 +330,34 @@ export function FindingDetail({ finding, onUpdated }: FindingDetailProps) {
           </div>
         </section>
       </div>
+      <FindingEditDrawer
+        open={editOpen}
+        finding={finding}
+        onClose={() => setEditOpen(false)}
+        onSaved={() => {
+          void refresh()
+        }}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        title="删除漏洞"
+        description={
+          <>
+            确定删除漏洞「<span className="font-medium text-ink">{finding.title}</span>
+            」吗？删除后该漏洞及其关联的复测脚本将从列表隐藏，历史复测记录保留在数据库中。
+          </>
+        }
+        confirmLabel="确认删除"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onConfirmDelete()}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteOpen(false)
+            setDeleteError(null)
+          }
+        }}
+      />
     </div>
   )
 }

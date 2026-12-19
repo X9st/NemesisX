@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { GitFork, MessageSquare, Network, Terminal } from 'lucide-react'
 
 import type { CheckpointOut, EngagementOut } from '@/api/types'
@@ -12,21 +11,24 @@ import { TrafficReplayTab } from '@/features/workbench/components/TrafficReplayT
 import { describeCheckpoint } from '@/features/workbench/graph/buildGraph'
 import { usePermissions } from '@/hooks/usePermissions'
 
-type InspectorTab = 'thought' | 'traffic' | 'source'
+export type InspectorTab = 'thought' | 'traffic' | 'source'
 
 interface InspectorPanelProps {
   engagement: EngagementOut
   checkpoint: CheckpointOut | null
+  activeTab: InspectorTab
+  onTabChange: (tab: InspectorTab) => void
   onFork: (checkpoint: CheckpointOut) => void
 }
 
-export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPanelProps) {
+export function InspectorPanel({
+  engagement,
+  checkpoint,
+  activeTab,
+  onTabChange,
+  onFork,
+}: InspectorPanelProps) {
   const { can } = usePermissions()
-  const [active, setActive] = useState<InspectorTab>('thought')
-
-  useEffect(() => {
-    setActive('thought')
-  }, [checkpoint?.id])
 
   const tabs: TabItem[] = [
     {
@@ -50,7 +52,7 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
     <div className="flex h-full min-w-0 flex-col bg-panel">
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <p className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             节点详情
           </p>
           <p className="mt-0.5 truncate text-xs text-ink">
@@ -85,13 +87,13 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
 
       <Tabs
         tabs={tabs}
-        active={active}
-        onChange={(id) => setActive(id as InspectorTab)}
+        active={activeTab}
+        onChange={(id) => onTabChange(id as InspectorTab)}
         className="shrink-0 bg-panel"
       />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {active === 'thought' ? (
+        {activeTab === 'thought' ? (
           checkpoint ? (
             <ThoughtChainTab checkpoint={checkpoint} />
           ) : (
@@ -99,13 +101,13 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
               <EmptyState
                 icon={<MessageSquare className="size-4" aria-hidden="true" />}
                 title="点击节点查看思考链"
-                description="在画布或时间线上选择任意节点，这里会展示推理摘要、当前目标与状态快照。"
+                description="在对话流、拓扑画布或大纲中选择任意节点，这里会展示推理摘要、证据与状态快照。"
               />
             </div>
           )
         ) : null}
 
-        {active === 'traffic' ? (
+        {activeTab === 'traffic' ? (
           <TrafficReplayTab
             engagementId={engagement.id}
             checkpoint={checkpoint}
@@ -113,7 +115,7 @@ export function InspectorPanel({ engagement, checkpoint, onFork }: InspectorPane
           />
         ) : null}
 
-        {active === 'source' ? (
+        {activeTab === 'source' ? (
           <SourceCodeTab checkpoint={checkpoint} sourceCodeRef={engagement.source_code_ref} />
         ) : null}
       </div>

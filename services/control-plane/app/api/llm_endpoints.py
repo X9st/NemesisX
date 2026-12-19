@@ -236,6 +236,8 @@ async def update_llm_endpoint(
         if value is None and field != "secret_vault_id":
             continue
         setattr(endpoint, field, value)
+    if endpoint.health_status is LlmHealthStatus.HEALTHY:
+        endpoint.cooldown_until = None
     await session.flush()
     await session.refresh(endpoint)
     await record_audit(

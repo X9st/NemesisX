@@ -31,10 +31,10 @@ export function SandboxTerminal({ chunks, onClear }: SandboxTerminalProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5">
-        <span className="font-mono text-[11px] text-ink-subtle">
+        <span className="font-mono text-[13px] text-ink-subtle">
           沙箱输出 · {chunks.length} 行
         </span>
-        <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+        <label className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-ink-muted">
           <input
             type="checkbox"
             checked={follow}
@@ -49,7 +49,7 @@ export function SandboxTerminal({ chunks, onClear }: SandboxTerminalProps) {
       </div>
       <div
         ref={containerRef}
-        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[11px] leading-relaxed"
+        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-[13px] leading-relaxed"
       >
         {visible.length === 0 ? (
           <p className="text-ink-subtle">暂无沙箱输出。工具执行时的标准输出与错误输出会实时显示在这里。</p>

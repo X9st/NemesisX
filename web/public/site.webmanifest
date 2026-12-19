@@ -1,0 +1,21 @@
+{
+  "name": "NemesisX · 安全渗透工作台",
+  "short_name": "NemesisX",
+  "description": "面向授权测试的 AI 原生安全工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090e11",
+  "theme_color": "#090e11",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

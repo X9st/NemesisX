@@ -64,7 +64,7 @@ export function TimelineView({ checkpoints, selectedId, onSelect }: TimelineView
                   selected ? 'bg-accent-soft' : 'hover:bg-panel-raised',
                 )}
               >
-                <span className="mt-0.5 w-16 shrink-0 font-mono text-[11px] text-ink-subtle">
+                <span className="mt-0.5 w-16 shrink-0 font-mono text-[13px] text-ink-subtle">
                   {formatTime(checkpoint.created_at)}
                 </span>
                 <Badge tone={NODE_TYPE_TONE[checkpoint.node_type] ?? 'neutral'} className="mt-0.5 shrink-0">
@@ -75,7 +75,7 @@ export function TimelineView({ checkpoints, selectedId, onSelect }: TimelineView
                     {presentation.label}
                   </span>
                   {presentation.subtitle ? (
-                    <span className="mt-0.5 block truncate font-mono text-[11px] text-ink-subtle">
+                    <span className="mt-0.5 block truncate font-mono text-[13px] text-ink-subtle">
                       {presentation.subtitle}
                     </span>
                   ) : null}

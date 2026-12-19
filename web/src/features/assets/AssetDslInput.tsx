@@ -170,7 +170,7 @@ export function AssetDslInput({
                 ? '示例: type = "WEB_APP" AND tech ~ "spring"'
                 : '搜索资产，示例: type = "WEB_APP"；留空显示全部资产'
             }
-            className={cn('min-h-8 py-1.5', !expanded && 'font-sans')}
+            className={cn('min-h-10 py-2', !expanded && 'font-sans')}
           />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -211,7 +211,7 @@ export function AssetDslInput({
       {expanded ? (
         <div id="asset-dsl-advanced" className="flex flex-col gap-2 border-t border-line pt-2">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[10px] text-ink-subtle">字段（点击插入）</span>
+            <span className="mr-1 text-[12px] text-ink-subtle">字段（点击插入）</span>
             {DSL_FIELDS.map((field) => (
               <button
                 key={field}
@@ -219,27 +219,27 @@ export function AssetDslInput({
                 title={DSL_FIELD_TITLES[field] ?? field}
                 onClick={() => insertToken(field)}
                 disabled={disabled}
-                className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
+                className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
               >
                 {field}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[10px] text-ink-subtle">运算符（点击插入）</span>
+            <span className="mr-1 text-[12px] text-ink-subtle">运算符（点击插入）</span>
             {DSL_OPERATORS.map((operator) => (
               <button
                 key={operator}
                 type="button"
                 onClick={() => insertToken(operator)}
                 disabled={disabled}
-                className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
+                className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
               >
                 {operator}
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-ink-subtle">
+          <p className="text-[13px] text-ink-subtle">
             示例：<span className="font-mono">type = "WEB_APP" AND tech ~ "spring"</span>
             <span className="mx-1.5">·</span>
             支持 AND / OR / NOT / 括号组合，风险分可用{' '}

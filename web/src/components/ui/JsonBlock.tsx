@@ -46,7 +46,7 @@ export function JsonBlock({
       ) : null}
       <pre
         className={cn(
-          'overflow-auto p-3 pr-8 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-ink-muted',
+          'overflow-auto p-3 pr-8 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-all text-ink-muted',
           maxHeightClass,
         )}
       >

@@ -14,6 +14,7 @@ import type {
   SecretCreate,
   SecretOut,
   SecretRevealOut,
+  SecretUpdate,
 } from '@/api/types'
 
 // --- Secret vault ---------------------------------------------------------
@@ -29,6 +30,17 @@ export function createSecret(workspaceId: string, body: SecretCreate): Promise<S
 export function revealSecret(workspaceId: string, secretId: string): Promise<SecretRevealOut> {
   return apiFetch<SecretRevealOut>(`/workspaces/${workspaceId}/secrets/${secretId}/reveal`, {
     method: 'POST',
+  })
+}
+
+export function updateSecret(
+  workspaceId: string,
+  secretId: string,
+  body: SecretUpdate,
+): Promise<SecretOut> {
+  return apiFetch<SecretOut>(`/workspaces/${workspaceId}/secrets/${secretId}`, {
+    method: 'PATCH',
+    body,
   })
 }
 

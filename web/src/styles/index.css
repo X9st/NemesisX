@@ -7,23 +7,27 @@
 :root {
   color-scheme: dark;
 
-  --canvas: #0a0f12;
+  --canvas: #090e11;
   --panel: #0e1418;
   --panel-raised: #151d22;
   --line: #1e2930;
-  --line-strong: #2b3941;
+  --line-strong: #2f4049;
 
-  --ink: #e8eef3;
-  --ink-muted: #94a4af;
-  --ink-subtle: #73848f;
+  --ink: #ffffff;
+  --ink-muted: #d3dee6;
+  --ink-subtle: #b0c0cb;
 
   --accent: #2dd4bf;
   --accent-ink: #04211d;
-  --accent-soft: rgba(45, 212, 191, 0.14);
+  --accent-soft: rgba(45, 212, 191, 0.16);
 
   --ok: #34d399;
-  --warn: #f0b429;
-  --danger: #f87171;
+  --warn: #f6bd3c;
+  --danger: #fb8b8b;
+  --sev-critical: #ff4d5a;
+  --sev-high: #ff857a;
+  --sev-medium: #f6b04a;
+  --sev-low: #63a8ff;
 
   --font-ui: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-code: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace;
@@ -35,20 +39,47 @@
   --canvas: #f4f6f8;
   --panel: #ffffff;
   --panel-raised: #edf1f4;
-  --line: #d9e1e7;
-  --line-strong: #b9c6ce;
+  --line: #d3dde4;
+  --line-strong: #aebcc6;
 
-  --ink: #0f1a20;
-  --ink-muted: #4c5e6a;
-  --ink-subtle: #5f7280;
+  --ink: #050a0e;
+  --ink-muted: #1f2d37;
+  --ink-subtle: #364752;
 
   --accent: #0f766e;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(15, 118, 110, 0.1);
+  --accent-soft: rgba(15, 118, 110, 0.12);
 
   --ok: #047857;
-  --warn: #b45309;
+  --warn: #9a3412;
   --danger: #b91c1c;
+  --sev-critical: #9f1239;
+  --sev-high: #dc2626;
+  --sev-medium: #c2410c;
+  --sev-low: #1d4ed8;
+}
+
+/* Global typography uplift: larger scale, heavier weights for every UI label. */
+@theme {
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 700;
+
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.625rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 1.22;
+  --text-3xl: 2.5rem;
+  --text-3xl--line-height: 1.18;
 }
 
 @theme inline {
@@ -66,6 +97,10 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-danger: var(--danger);
+  --color-sev-critical: var(--sev-critical);
+  --color-sev-high: var(--sev-high);
+  --color-sev-medium: var(--sev-medium);
+  --color-sev-low: var(--sev-low);
 
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
@@ -83,9 +118,9 @@
     background: var(--canvas);
     color: var(--ink);
     font-family: var(--font-ui);
-    font-size: 14px;
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.55;
     text-rendering: optimizeLegibility;
     caret-color: var(--accent);
   }
@@ -149,20 +184,20 @@
   }
 
   .md-body h1 {
-    font-size: 15px;
+    font-size: 20px;
   }
 
   .md-body h2 {
-    font-size: 14px;
+    font-size: 18px;
   }
 
   .md-body h3,
   .md-body h4 {
-    font-size: 13px;
+    font-size: 16px;
   }
 
   .md-body p {
-    margin: 6px 0;
+    margin: 8px 0;
   }
 
   .md-body ul {
@@ -192,11 +227,11 @@
   }
 
   .md-body code {
-    padding: 1px 4px;
+    padding: 1px 5px;
     border-radius: 4px;
     background: var(--panel-raised);
     font-family: var(--font-code);
-    font-size: 11px;
+    font-size: 13px;
     color: var(--ink);
   }
 
@@ -260,7 +295,7 @@
 
 .react-flow__node {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .allotment-module_splitView__L-yRc {

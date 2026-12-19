@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
-import { Plus } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Plus, Save } from 'lucide-react'
 
-import { createAsset } from '@/api/assets'
-import type { AssetCreate, AssetOut } from '@/api/types'
+import { createAsset, updateAsset } from '@/api/assets'
+import type { AssetCreate, AssetOut, AssetUpdate } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
@@ -15,6 +15,8 @@ import { toast } from '@/stores/toastStore'
 interface CreateAssetDialogProps {
   open: boolean
   workspaceId: string
+  /** When provided the drawer edits this asset instead of creating a new one. */
+  asset?: AssetOut | null
   onClose: () => void
   onCreated?: (asset: AssetOut) => void
 }
@@ -26,7 +28,14 @@ function splitList(text: string): string[] {
     .filter((item) => item.length > 0)
 }
 
-export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: CreateAssetDialogProps) {
+export function CreateAssetDialog({
+  open,
+  workspaceId,
+  asset = null,
+  onClose,
+  onCreated,
+}: CreateAssetDialogProps) {
+  const editing = Boolean(asset)
   const [assetType, setAssetType] = useState<AssetType>('WEB_APP')
   const [identifier, setIdentifier] = useState('')
   const [techStack, setTechStack] = useState('')
@@ -35,18 +44,31 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
-  const reset = (): void => {
-    setAssetType('WEB_APP')
-    setIdentifier('')
-    setTechStack('')
-    setTags('')
-    setRiskScore('')
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    if (asset) {
+      setAssetType(asset.asset_type)
+      setIdentifier(asset.identifier)
+      setTechStack(asset.tech_stack.join(', '))
+      setTags(asset.tags.join(', '))
+      setRiskScore(asset.risk_score > 0 ? String(asset.risk_score) : '')
+    } else {
+      setAssetType('WEB_APP')
+      setIdentifier('')
+      setTechStack('')
+      setTags('')
+      setRiskScore('')
+    }
     setError(null)
-  }
+  }, [open, asset])
 
   const close = (): void => {
-    reset()
-    onClose()
+    if (!pending) {
+      setError(null)
+      onClose()
+    }
   }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -64,7 +86,7 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
         return
       }
     }
-    const body: AssetCreate = {
+    const fields = {
       asset_type: assetType,
       identifier: identifier.trim(),
       tech_stack: splitList(techStack),
@@ -73,13 +95,20 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
     }
     setPending(true)
     try {
-      const created = await createAsset(workspaceId, body)
-      toast.success(`资产已创建：${created.identifier}`)
-      reset()
-      onCreated?.(created)
+      let saved: AssetOut
+      if (asset) {
+        const body: AssetUpdate = fields
+        saved = await updateAsset(workspaceId, asset.id, body)
+        toast.success(`资产已更新：${saved.identifier}`)
+      } else {
+        const body: AssetCreate = fields
+        saved = await createAsset(workspaceId, body)
+        toast.success(`资产已创建：${saved.identifier}`)
+      }
+      onCreated?.(saved)
       onClose()
     } catch (err) {
-      setError(errorMessage(err, '创建资产失败'))
+      setError(errorMessage(err, asset ? '更新资产失败' : '创建资产失败'))
     } finally {
       setPending(false)
     }
@@ -88,20 +117,32 @@ export function CreateAssetDialog({ open, workspaceId, onClose, onCreated }: Cre
   return (
     <SlideDrawer
       open={open}
-      title="新建资产"
-      description="录入需要纳入测试范围的域名、IP、Web 应用或 API 接口，便于在任务中统一引用。"
+      title={editing ? '编辑资产' : '新建资产'}
+      description={
+        editing
+          ? '修改资产标识、类型、风险评分、技术栈与标签；修改后不会影响已有漏洞记录。'
+          : '录入需要纳入测试范围的域名、IP、Web 应用或 API 接口，便于在任务中统一引用。'
+      }
       onClose={close}
       footer={
         <>
-          <Button onClick={close}>取消</Button>
+          <Button onClick={close} disabled={pending}>
+            取消
+          </Button>
           <Button
             variant="primary"
             type="submit"
             form="create-asset-form"
             loading={pending}
-            icon={<Plus className="size-3.5" aria-hidden="true" />}
+            icon={
+              editing ? (
+                <Save className="size-3.5" aria-hidden="true" />
+              ) : (
+                <Plus className="size-3.5" aria-hidden="true" />
+              )
+            }
           >
-            创建资产
+            {editing ? '保存更改' : '创建资产'}
           </Button>
         </>
       }

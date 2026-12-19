@@ -1,5 +1,5 @@
 import { apiFetch } from '@/api/http'
-import type { FindingOut, RetestOut, RetestRequest } from '@/api/types'
+import type { FindingOut, FindingUpdate, RetestOut, RetestRequest } from '@/api/types'
 import type { FindingStatus } from '@/lib/enums'
 
 export interface FindingFilters {
@@ -29,6 +29,14 @@ export function updateFindingStatus(
     method: 'PATCH',
     body: { status },
   })
+}
+
+export function updateFinding(findingId: string, body: FindingUpdate): Promise<FindingOut> {
+  return apiFetch<FindingOut>(`/findings/${findingId}`, { method: 'PATCH', body })
+}
+
+export function deleteFinding(findingId: string): Promise<void> {
+  return apiFetch<void>(`/findings/${findingId}`, { method: 'DELETE' })
 }
 
 export function listRetests(findingId: string): Promise<RetestOut[]> {

@@ -56,7 +56,7 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
     <div className="flex items-center gap-1.5">
       <span
         className={cn(
-          'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium',
+          'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[13px] font-medium',
           active
             ? 'border-warn/40 bg-warn/10 text-warn'
             : 'border-accent/40 bg-accent-soft text-accent',
@@ -77,7 +77,7 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
         title={switchHint}
         aria-label={active ? '切换为仅信息收集模式' : '切换为允许漏洞验证模式'}
         className={cn(
-          'inline-flex h-7 items-center rounded-md border px-2 text-[11px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45',
+          'inline-flex h-7 items-center rounded-md border px-2 text-[13px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45',
           active
             ? 'border-line bg-panel-raised text-ink hover:border-line-strong'
             : 'border-warn/40 bg-warn/10 text-warn hover:bg-warn/20',

@@ -199,9 +199,20 @@ async def test_workspace_crud_and_tenant_isolation(
     assert "workspace.created" in actions
     assert audit_resp.json()["meta"]["pagination"]["total"] == len(actions)
 
-    # Soft delete hides the workspace everywhere.
+    # Soft delete hides the workspace everywhere (requires typed-name confirmation
+    # and at least one other workspace must remain for the owner).
+    backup = await create_workspace(client, alice_token, "Alpha Backup")
+    wrong_confirm = await client.delete(
+        f"/api/v1/workspaces/{alpha['id']}",
+        params={"confirm_name": "Wrong Name"},
+        headers=bearer(alice_token),
+    )
+    assert wrong_confirm.status_code == 400
+    assert problem(wrong_confirm)["code"] == "bad_request"
     deleted = await client.delete(
-        f"/api/v1/workspaces/{alpha['id']}", headers=bearer(alice_token)
+        f"/api/v1/workspaces/{alpha['id']}",
+        params={"confirm_name": "Alpha Sec"},
+        headers=bearer(alice_token),
     )
     assert deleted.status_code == 200
     assert deleted.json()["data"] == {"id": alpha["id"], "deleted": True}
@@ -213,7 +224,7 @@ async def test_workspace_crud_and_tenant_isolation(
     alice_list_after = await client.get(
         "/api/v1/workspaces", headers=bearer(alice_token)
     )
-    assert alice_list_after.json()["data"] == []
+    assert [item["id"] for item in alice_list_after.json()["data"]] == [backup["id"]]
 
     rows = (
         await db_session.execute(

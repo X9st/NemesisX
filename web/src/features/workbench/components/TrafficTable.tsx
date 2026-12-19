@@ -9,7 +9,7 @@ import { formatBytes, formatDuration, formatTime } from '@/lib/format'
 import { blockReasonLabel } from '@/lib/labels'
 import type { TrafficEntry } from '@/stores/eventStore'
 
-const ROW_HEIGHT = 28
+const ROW_HEIGHT = 34
 
 interface TrafficTableProps {
   rows: readonly TrafficEntry[]
@@ -59,12 +59,12 @@ export function TrafficTable({ rows }: TrafficTableProps) {
           onChange={(event) => setFilter(event.target.value)}
           placeholder="过滤 URL / 方法 / 状态码 / 拦截原因…"
           aria-label="过滤流量"
-          className="h-7 max-w-xs text-[11px]"
+          className="max-w-xs"
         />
-        <span className="font-mono text-[11px] text-ink-subtle">
+        <span className="font-mono text-[13px] text-ink-subtle">
           {filtered.length}/{rows.length}
         </span>
-        <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
+        <label className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-ink-muted">
           <input
             type="checkbox"
             checked={follow}
@@ -75,14 +75,14 @@ export function TrafficTable({ rows }: TrafficTableProps) {
         </label>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-panel-raised px-3 py-1 font-mono text-[10px] text-ink-subtle">
-        <span className="w-[72px] shrink-0">时间</span>
-        <span className="w-[44px] shrink-0">方法</span>
+      <div className="flex shrink-0 items-center gap-2 border-b border-line bg-panel-raised px-3 py-1.5 font-mono text-[12px] text-ink-muted">
+        <span className="w-[84px] shrink-0">时间</span>
+        <span className="w-[54px] shrink-0">方法</span>
         <span className="min-w-0 flex-1">URL</span>
-        <span className="w-[44px] shrink-0 text-right">状态</span>
-        <span className="w-[64px] shrink-0 text-right">延迟</span>
-        <span className="w-[64px] shrink-0 text-right">大小</span>
-        <span className="w-[150px] shrink-0">拦截原因</span>
+        <span className="w-[54px] shrink-0 text-right">状态</span>
+        <span className="w-[74px] shrink-0 text-right">延迟</span>
+        <span className="w-[74px] shrink-0 text-right">大小</span>
+        <span className="w-[170px] shrink-0">拦截原因</span>
       </div>
 
       <div ref={parentRef} className="min-h-0 flex-1 overflow-auto">
@@ -110,20 +110,20 @@ export function TrafficTable({ rows }: TrafficTableProps) {
                     transform: `translateY(${item.start}px)`,
                   }}
                   className={cn(
-                    'flex items-center gap-2 border-b border-line/60 px-3 font-mono text-[11px]',
+                    'flex items-center gap-2 border-b border-line/60 px-3 font-mono text-[13px]',
                     row.block_reason ? 'bg-warn/10 text-warn' : 'text-ink-muted',
                   )}
                 >
-                  <span className="w-[72px] shrink-0 truncate text-ink-subtle">
+                  <span className="w-[84px] shrink-0 truncate text-ink-subtle">
                     {formatTime(row.timestamp)}
                   </span>
-                  <span className="w-[44px] shrink-0 text-ink">{row.method}</span>
+                  <span className="w-[54px] shrink-0 text-ink">{row.method}</span>
                   <span className="min-w-0 flex-1 truncate" title={row.url}>
                     {row.url}
                   </span>
                   <span
                     className={cn(
-                      'w-[44px] shrink-0 text-right',
+                      'w-[54px] shrink-0 text-right',
                       row.status_code >= 500
                         ? 'text-danger'
                         : row.status_code >= 400
@@ -135,13 +135,13 @@ export function TrafficTable({ rows }: TrafficTableProps) {
                   >
                     {row.status_code || '—'}
                   </span>
-                  <span className="w-[64px] shrink-0 text-right">
+                  <span className="w-[74px] shrink-0 text-right">
                     {formatDuration(row.latency_ms)}
                   </span>
-                  <span className="w-[64px] shrink-0 text-right">
+                  <span className="w-[74px] shrink-0 text-right">
                     {formatBytes(row.response_bytes)}
                   </span>
-                  <span className="w-[150px] shrink-0 truncate">
+                  <span className="w-[170px] shrink-0 truncate">
                     {row.block_reason ? (
                       <Badge tone="warn" title={row.block_reason}>
                         {blockReasonLabel(row.block_reason)}

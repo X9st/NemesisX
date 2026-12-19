@@ -1,35 +1,28 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Plus, Send, Trash } from 'lucide-react'
+import { Bell, Pencil, Plus, Send, Trash2 } from 'lucide-react'
 
-import {
-  createChannel,
-  deleteChannel,
-  listChannels,
-  testChannel,
-  updateChannel,
-} from '@/api/settings'
-import type {
-  NotificationChannelCreate,
-  NotificationChannelOut,
-  NotificationTestResult,
-} from '@/api/types'
+import { deleteChannel, listChannels, testChannel, updateChannel } from '@/api/settings'
+import type { NotificationChannelOut, NotificationTestResult } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Field, Input, Select } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
 import { SectionToolbar } from '@/components/ui/SectionToolbar'
 import { ShortId } from '@/components/ui/ShortId'
-import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { Spinner } from '@/components/ui/Spinner'
+import { ChannelDrawer, NOTIFY_EVENT_OPTIONS } from '@/features/settings/ChannelDrawer'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
-import { CHANNEL_TYPES, type ChannelType } from '@/lib/enums'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime } from '@/lib/format'
 import { channelTypeLabel, deliveryProviderLabel } from '@/lib/labels'
 import { toast } from '@/stores/toastStore'
+
+const EVENT_LABEL = new Map<string, string>(
+  NOTIFY_EVENT_OPTIONS.map((item) => [item.value, item.label.split('（')[0] ?? item.label]),
+)
 
 function describeConfig(channel: NotificationChannelOut): string {
   const config = channel.config_json
@@ -44,7 +37,23 @@ function describeConfig(channel: NotificationChannelOut): string {
   return JSON.stringify(config)
 }
 
-const EMAIL_PORTS = [25, 465, 587, 2525] as const
+function describeRules(channel: NotificationChannelOut): string {
+  const rules = channel.rules ?? []
+  if (rules.length === 0) {
+    return '未配置通知规则（不会自动推送）'
+  }
+  return rules
+    .map((rule, index) => {
+      const eventTypes = rule.event_types ?? []
+      const events =
+        eventTypes.length > 0
+          ? eventTypes.map((item) => EVENT_LABEL.get(item) ?? item).join('、')
+          : '全部事件'
+      const severity = rule.min_severity ? `≥${rule.min_severity}` : '任意级别'
+      return `规则${index + 1}：${events}（${severity}）`
+    })
+    .join('；')
+}
 
 export function ChannelsSection() {
   const workspaceId = useWorkspaceId()
@@ -53,19 +62,13 @@ export function ChannelsSection() {
   const canUpdate = can('workspace:update')
 
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [channelType, setChannelType] = useState<ChannelType>('FEISHU')
-  const [webhookUrl, setWebhookUrl] = useState('')
-  const [emailHost, setEmailHost] = useState('')
-  const [emailPort, setEmailPort] = useState('587')
-  const [emailFrom, setEmailFrom] = useState('')
-  const [emailTo, setEmailTo] = useState('')
-  const [drawerError, setDrawerError] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
-
+  const [editTarget, setEditTarget] = useState<NotificationChannelOut | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [results, setResults] = useState<Record<string, NotificationTestResult>>({})
+  const [deleteTarget, setDeleteTarget] = useState<NotificationChannelOut | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const channelsQuery = useQuery({
     queryKey: ['notification-channels', workspaceId],
@@ -77,90 +80,19 @@ export function ChannelsSection() {
     await queryClient.invalidateQueries({ queryKey: ['notification-channels', workspaceId] })
   }
 
-  const resetDrawer = (): void => {
-    setName('')
-    setChannelType('FEISHU')
-    setWebhookUrl('')
-    setEmailHost('')
-    setEmailPort('587')
-    setEmailFrom('')
-    setEmailTo('')
-    setDrawerError(null)
+  const openCreate = (): void => {
+    setEditTarget(null)
+    setDrawerOpen(true)
   }
 
-  const openDrawer = (): void => {
-    resetDrawer()
+  const openEdit = (channel: NotificationChannelOut): void => {
+    setEditTarget(channel)
     setDrawerOpen(true)
   }
 
   const closeDrawer = (): void => {
     setDrawerOpen(false)
-    resetDrawer()
-  }
-
-  const buildConfig = (): Record<string, unknown> | null => {
-    if (channelType === 'EMAIL') {
-      if (!emailHost.trim() || !emailFrom.trim() || !emailTo.trim()) {
-        setDrawerError('邮件渠道需要填写 SMTP 主机、发件人与收件人')
-        return null
-      }
-      const port = emailPort.trim() ? Number(emailPort) : 587
-      if (!Number.isFinite(port) || !(EMAIL_PORTS as readonly number[]).includes(port)) {
-        setDrawerError('SMTP 端口仅支持 25 / 465 / 587 / 2525')
-        return null
-      }
-      const toAddrs = emailTo
-        .split(/[,;\n]/)
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0)
-      if (toAddrs.length === 0) {
-        setDrawerError('请至少填写一个收件人邮箱')
-        return null
-      }
-      return { host: emailHost.trim(), port, from_addr: emailFrom.trim(), to_addrs: toAddrs }
-    }
-    const url = webhookUrl.trim()
-    if (!url) {
-      setDrawerError('请输入 Webhook URL')
-      return null
-    }
-    if (!/^https?:\/\//i.test(url)) {
-      setDrawerError('Webhook URL 需以 http:// 或 https:// 开头')
-      return null
-    }
-    return channelType === 'WEBHOOK' ? { url } : { webhook_url: url }
-  }
-
-  const onCreate = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault()
-    if (!workspaceId) {
-      return
-    }
-    setDrawerError(null)
-    if (!name.trim()) {
-      setDrawerError('请输入渠道名称')
-      return
-    }
-    const config = buildConfig()
-    if (!config) {
-      return
-    }
-    const body: NotificationChannelCreate = {
-      name: name.trim(),
-      channel_type: channelType,
-      config_json: config,
-    }
-    setPending(true)
-    try {
-      await createChannel(workspaceId, body)
-      await refresh()
-      toast.success('通知渠道已创建')
-      closeDrawer()
-    } catch (err) {
-      setDrawerError(errorMessage(err, '创建通知渠道失败'))
-    } finally {
-      setPending(false)
-    }
+    setEditTarget(null)
   }
 
   const onTest = async (channel: NotificationChannelOut): Promise<void> => {
@@ -192,17 +124,21 @@ export function ChannelsSection() {
     }
   }
 
-  const onDelete = async (channel: NotificationChannelOut): Promise<void> => {
-    setBusyId(channel.id)
-    setPageError(null)
+  const onConfirmDelete = async (): Promise<void> => {
+    if (!deleteTarget) {
+      return
+    }
+    setDeleting(true)
+    setDeleteError(null)
     try {
-      await deleteChannel(channel.id)
+      await deleteChannel(deleteTarget.id)
       await refresh()
-      toast.success(`已删除渠道 ${channel.name}`)
+      toast.success(`已删除渠道「${deleteTarget.name}」`)
+      setDeleteTarget(null)
     } catch (err) {
-      setPageError(errorMessage(err, '删除渠道失败'))
+      setDeleteError(errorMessage(err, '删除渠道失败'))
     } finally {
-      setBusyId(null)
+      setDeleting(false)
     }
   }
 
@@ -219,7 +155,7 @@ export function ChannelsSection() {
             icon={<Plus className="size-3.5" aria-hidden="true" />}
             disabled={!canUpdate}
             title={canUpdate ? undefined : '当前角色没有通知渠道管理权限'}
-            onClick={openDrawer}
+            onClick={openCreate}
           >
             新建通知渠道
           </Button>
@@ -255,11 +191,11 @@ export function ChannelsSection() {
                   <Badge tone={channel.is_enabled ? 'ok' : 'neutral'}>
                     {channel.is_enabled ? '已启用' : '已停用'}
                   </Badge>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-subtle">
+                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink-subtle">
                     {describeConfig(channel)}
                   </span>
                   {canUpdate ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1">
                       <Button
                         size="sm"
                         variant="ghost"
@@ -272,6 +208,15 @@ export function ChannelsSection() {
                       <Button
                         size="sm"
                         variant="ghost"
+                        icon={<Pencil className="size-3" aria-hidden="true" />}
+                        onClick={() => openEdit(channel)}
+                        aria-label={`编辑通知渠道 ${channel.name}`}
+                      >
+                        编辑
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         loading={busyId === channel.id}
                         onClick={() => void onToggle(channel)}
                       >
@@ -279,10 +224,13 @@ export function ChannelsSection() {
                       </Button>
                       <Button
                         size="sm"
-                        variant="ghost"
-                        loading={busyId === channel.id}
-                        icon={<Trash className="size-3" aria-hidden="true" />}
-                        onClick={() => void onDelete(channel)}
+                        variant="danger"
+                        icon={<Trash2 className="size-3" aria-hidden="true" />}
+                        onClick={() => {
+                          setDeleteError(null)
+                          setDeleteTarget(channel)
+                        }}
+                        aria-label={`删除通知渠道 ${channel.name}`}
                       >
                         删除
                       </Button>
@@ -290,7 +238,9 @@ export function ChannelsSection() {
                   ) : null}
                 </div>
 
-                <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-ink-subtle">
+                <p className="text-[13px] text-ink-muted">通知规则：{describeRules(channel)}</p>
+
+                <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] text-ink-subtle">
                   <ShortId id={channel.id} label="渠道 ID" />
                   <span>· 创建于 {formatDateTime(channel.created_at)}</span>
                 </p>
@@ -304,7 +254,7 @@ export function ChannelsSection() {
                       {result.ok ? '测试成功' : '测试失败'}
                     </Badge>
                     {(result.results ?? []).map((item, index) => (
-                      <span key={index} className="font-mono text-[11px] text-ink-muted">
+                      <span key={index} className="font-mono text-[13px] text-ink-muted">
                         {deliveryProviderLabel(item.provider)} · {item.ok ? '成功' : '失败'}
                         {typeof item.status_code === 'number' ? ` · HTTP ${item.status_code}` : ''}
                         {item.error ? ` · ${item.error}` : ''}
@@ -318,110 +268,36 @@ export function ChannelsSection() {
         </ul>
       ) : null}
 
-      <SlideDrawer
-        open={drawerOpen}
-        title="新建通知渠道"
-        description="配置接收漏洞与安全护栏告警的渠道；Webhook 地址仅允许公网可达地址，密钥不会回显。"
-        onClose={closeDrawer}
-        footer={
+      {workspaceId ? (
+        <ChannelDrawer
+          open={drawerOpen}
+          workspaceId={workspaceId}
+          channel={editTarget}
+          onClose={closeDrawer}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="删除通知渠道"
+        description={
           <>
-            <Button onClick={closeDrawer}>取消</Button>
-            <Button
-              variant="primary"
-              type="submit"
-              form="channel-form"
-              loading={pending}
-              icon={<Plus className="size-3.5" aria-hidden="true" />}
-            >
-              创建渠道
-            </Button>
+            确定删除通知渠道「
+            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            」吗？删除后关联的通知规则将不再向该渠道推送事件，渠道密钥不会被删除。
           </>
         }
-      >
-        <form id="channel-form" onSubmit={onCreate} className="flex flex-col gap-4" noValidate>
-          <Field label="渠道名称" htmlFor="channel-name">
-            <Input
-              id="channel-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="例如：安全告警群"
-              autoFocus
-            />
-          </Field>
-          <Field label="渠道类型" htmlFor="channel-type">
-            <Select
-              id="channel-type"
-              value={channelType}
-              onChange={(event) => {
-                setChannelType(event.target.value as ChannelType)
-                setDrawerError(null)
-              }}
-            >
-              {CHANNEL_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {channelTypeLabel(type)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          {channelType === 'EMAIL' ? (
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Field label="SMTP 主机" htmlFor="channel-email-host">
-                  <Input
-                    id="channel-email-host"
-                    value={emailHost}
-                    onChange={(event) => setEmailHost(event.target.value)}
-                    placeholder="smtp.example.com"
-                    className="font-mono"
-                  />
-                </Field>
-                <Field label="SMTP 端口" htmlFor="channel-email-port" hint="25 / 465 / 587 / 2525">
-                  <Input
-                    id="channel-email-port"
-                    type="number"
-                    value={emailPort}
-                    onChange={(event) => setEmailPort(event.target.value)}
-                  />
-                </Field>
-              </div>
-              <Field label="发件人邮箱" htmlFor="channel-email-from">
-                <Input
-                  id="channel-email-from"
-                  value={emailFrom}
-                  onChange={(event) => setEmailFrom(event.target.value)}
-                  placeholder="nemesisx@example.com"
-                />
-              </Field>
-              <Field label="收件人邮箱" htmlFor="channel-email-to" hint="多个收件人用逗号分隔">
-                <Input
-                  id="channel-email-to"
-                  value={emailTo}
-                  onChange={(event) => setEmailTo(event.target.value)}
-                  placeholder="soc@example.com, oncall@example.com"
-                />
-              </Field>
-            </div>
-          ) : (
-            <Field
-              label="Webhook URL"
-              htmlFor="channel-webhook-url"
-              hint="仅允许公网地址；回环、内网与云元数据地址会被自动拒绝"
-            >
-              <Input
-                id="channel-webhook-url"
-                value={webhookUrl}
-                onChange={(event) => setWebhookUrl(event.target.value)}
-                placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
-                className="font-mono"
-              />
-            </Field>
-          )}
-
-          {drawerError ? <Notice tone="danger">{drawerError}</Notice> : null}
-        </form>
-      </SlideDrawer>
+        confirmLabel="确认删除"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onConfirmDelete()}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteTarget(null)
+            setDeleteError(null)
+          }
+        }}
+      />
     </div>
   )
 }

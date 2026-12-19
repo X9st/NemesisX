@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 
-import { createWorkspace, updateWorkspace } from '@/api/workspaces'
+import { createWorkspace, deleteWorkspace, updateWorkspace } from '@/api/workspaces'
 import type { WorkspaceOut } from '@/api/types'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Field'
 import { Notice } from '@/components/ui/Notice'
@@ -67,6 +69,12 @@ export function WorkspaceSection() {
   const [newSlug, setNewSlug] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+
+  const canDelete = can('workspace:delete')
+  const [deleteTarget, setDeleteTarget] = useState<WorkspaceOut | null>(null)
+  const [confirmName, setConfirmName] = useState('')
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const applyWorkspaces = (next: WorkspaceOut[], focusId?: string): void => {
     setWorkspaces(next)
@@ -178,6 +186,42 @@ export function WorkspaceSection() {
     }
   }
 
+  const openDelete = (target: WorkspaceOut): void => {
+    setConfirmName('')
+    setDeleteError(null)
+    setDeleteTarget(target)
+  }
+
+  const closeDelete = (): void => {
+    if (!deleting) {
+      setDeleteTarget(null)
+      setDeleteError(null)
+    }
+  }
+
+  const onConfirmDelete = async (): Promise<void> => {
+    if (!deleteTarget) {
+      return
+    }
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteWorkspace(deleteTarget.id, confirmName.trim())
+      const remaining = workspaces.filter((item) => item.id !== deleteTarget.id)
+      setWorkspaces(remaining)
+      if (workspace?.id === deleteTarget.id && remaining[0]) {
+        setWorkspace(remaining[0].id)
+      }
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] })
+      toast.success(`已删除工作空间「${deleteTarget.name}」`)
+      setDeleteTarget(null)
+    } catch (err) {
+      setDeleteError(errorMessage(err, '删除工作空间失败'))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const quota = workspace?.quota_config ?? {}
   const maxConcurrentValue = readQuotaNumber(quota, QUOTA_MAX_CONCURRENT)
   const monthlyTokenValue = readQuotaNumber(quota, QUOTA_MONTHLY_TOKENS)
@@ -209,42 +253,42 @@ export function WorkspaceSection() {
         <section className="rounded-lg border border-line bg-panel p-4">
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <dt className="text-[11px] text-ink-subtle">工作空间名称</dt>
+              <dt className="text-[13px] text-ink-subtle">工作空间名称</dt>
               <dd className="mt-0.5 text-ink">{workspace.name}</dd>
             </div>
             <div>
-              <dt className="text-[11px] text-ink-subtle">标识（Slug）</dt>
+              <dt className="text-[13px] text-ink-subtle">标识（Slug）</dt>
               <dd className="mt-0.5 font-mono text-ink-muted">{workspace.slug}</dd>
             </div>
             <div>
-              <dt className="text-[11px] text-ink-subtle">当前角色</dt>
+              <dt className="text-[13px] text-ink-subtle">当前角色</dt>
               <dd className="mt-0.5 text-ink">{roleLabel(workspace.role)}</dd>
             </div>
             <div>
-              <dt className="text-[11px] text-ink-subtle">工作空间 ID</dt>
+              <dt className="text-[13px] text-ink-subtle">工作空间 ID</dt>
               <dd className="mt-0.5">
-                <ShortId id={workspace.id} label="工作空间 ID" className="text-[11px]" />
+                <ShortId id={workspace.id} label="工作空间 ID" className="text-[13px]" />
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-ink-subtle">创建时间</dt>
+              <dt className="text-[13px] text-ink-subtle">创建时间</dt>
               <dd className="mt-0.5 font-mono text-ink-muted">{formatDateTime(workspace.created_at)}</dd>
             </div>
             <div>
-              <dt className="text-[11px] text-ink-subtle">最大并发任务数</dt>
+              <dt className="text-[13px] text-ink-subtle">最大并发任务数</dt>
               <dd className="mt-0.5 font-mono text-ink-muted">
                 {maxConcurrentValue !== null ? formatNumber(maxConcurrentValue) : '未限制'}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-ink-subtle">月度 Token 上限</dt>
+              <dt className="text-[13px] text-ink-subtle">月度 Token 上限</dt>
               <dd className="mt-0.5 font-mono text-ink-muted">
                 {monthlyTokenValue !== null ? formatNumber(monthlyTokenValue) : '未限制'}
               </dd>
             </div>
           </dl>
           {!canUpdate ? (
-            <p className="mt-3 text-[11px] text-ink-subtle">
+            <p className="mt-3 text-[13px] text-ink-subtle">
               当前角色没有工作空间管理权限，仅可查看配置。
             </p>
           ) : null}
@@ -255,6 +299,53 @@ export function WorkspaceSection() {
           description="点击右上角「新建工作空间」创建一个工作空间，随后即可管理成员、凭证与渗透任务。"
         />
       )}
+
+      <section className="rounded-lg border border-line bg-panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">工作空间列表</h3>
+            <p className="mt-1 text-[13px] text-ink-subtle">
+              当前工作空间不可直接删除；删除其他闲置工作空间需输入名称二次确认，且至少保留一个工作空间。
+            </p>
+          </div>
+        </div>
+        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-md border border-line">
+          {workspaces.map((item) => {
+            const isCurrent = item.id === workspace?.id
+            const canDeleteThis = canDelete && !isCurrent && workspaces.length > 1
+            return (
+              <li key={item.id} className="flex flex-wrap items-center gap-2 bg-canvas/40 px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink">
+                    {item.name}
+                    {isCurrent ? <Badge tone="accent">当前</Badge> : null}
+                    <Badge tone="neutral">{roleLabel(item.role)}</Badge>
+                  </p>
+                  <p className="mt-0.5 font-mono text-[12px] text-ink-subtle">
+                    {item.slug} · <ShortId id={item.id} label="工作空间 ID" />
+                  </p>
+                </div>
+                {canDeleteThis ? (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon={<Trash2 className="size-3" aria-hidden="true" />}
+                    onClick={() => openDelete(item)}
+                    aria-label={`删除工作空间 ${item.name}`}
+                  >
+                    删除
+                  </Button>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+        {canDelete && workspaces.length <= 1 ? (
+          <p className="mt-2 text-[13px] text-ink-subtle">
+            当前仅有一个工作空间，需先新建另一个工作空间后才可删除此工作空间。
+          </p>
+        ) : null}
+      </section>
 
       <SlideDrawer
         open={editOpen}
@@ -369,6 +460,39 @@ export function WorkspaceSection() {
           {createError ? <Notice tone="danger">{createError}</Notice> : null}
         </form>
       </SlideDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="删除工作空间"
+        width="md"
+        description={
+          <>
+            即将删除工作空间「
+            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            」：删除后所有成员都将无法再访问该空间内的任务、资产、漏洞与凭证。此操作不可在界面恢复。
+          </>
+        }
+        confirmLabel="确认删除"
+        confirmDisabled={confirmName.trim() !== deleteTarget?.name}
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onConfirmDelete()}
+        onClose={closeDelete}
+      >
+        <Field
+          label={`请输入工作空间名称「${deleteTarget?.name ?? ''}」以确认`}
+          htmlFor="delete-workspace-confirm-name"
+        >
+          <Input
+            id="delete-workspace-confirm-name"
+            value={confirmName}
+            onChange={(event) => setConfirmName(event.target.value)}
+            placeholder={deleteTarget?.name}
+            autoComplete="off"
+            className="font-mono"
+          />
+        </Field>
+      </ConfirmDialog>
     </div>
   )
 }

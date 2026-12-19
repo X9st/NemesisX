@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -120,4 +121,35 @@ async def update_playbook(
     return envelope(
         PlaybookOut.model_validate(playbook).model_dump(mode="json"),
         get_request_id(request),
+    )
+
+
+@router.delete("/{playbook_id}")
+async def delete_playbook(
+    playbook_id: uuid.UUID,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    playbook, role = await _load_playbook(session, current_user, playbook_id)
+    if not has_permission(role, Permission.PLAYBOOK_EXECUTE_RETEST):
+        raise ForbiddenError(f"Role {role.value} is not allowed to delete playbooks")
+    playbook.deleted_at = datetime.now(UTC)
+    await session.flush()
+    await record_audit(
+        session,
+        workspace_id=playbook.workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="playbook.deleted",
+        resource_type="playbook",
+        resource_id=str(playbook.id),
+        before={
+            "finding_id": str(playbook.finding_id),
+            "version": playbook.version,
+            "format": playbook.format.value,
+        },
+    )
+    return envelope(
+        {"id": str(playbook.id), "deleted": True}, get_request_id(request)
     )

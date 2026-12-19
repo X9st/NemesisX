@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { MonacoEditor } from '@/components/MonacoEditor'
-import { Save } from 'lucide-react'
+import { Save, Trash2 } from 'lucide-react'
 
-import { updatePlaybook } from '@/api/playbooks'
+import { deletePlaybook, updatePlaybook } from '@/api/playbooks'
 import type { PlaybookOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { IconButton } from '@/components/ui/IconButton'
 import { Notice } from '@/components/ui/Notice'
 import { ShortId } from '@/components/ui/ShortId'
 import { errorMessage } from '@/lib/errors'
 import { retestResultLabel } from '@/lib/findingStatus'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, shortId } from '@/lib/format'
 import { playbookFormatLabel } from '@/lib/labels'
 import { useLayoutStore } from '@/stores/layoutStore'
 import { toast } from '@/stores/toastStore'
@@ -19,14 +21,18 @@ interface PlaybookEditorProps {
   playbook: PlaybookOut
   canEdit: boolean
   onSaved: (updated: PlaybookOut) => void
+  onDeleted?: () => void
 }
 
-export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorProps) {
+export function PlaybookEditor({ playbook, canEdit, onSaved, onDeleted }: PlaybookEditorProps) {
   const theme = useLayoutStore((state) => state.theme)
   const [value, setValue] = useState(playbook.script_content)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   useEffect(() => {
     setValue(playbook.script_content)
@@ -55,6 +61,21 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
     }
   }
 
+  const onDelete = async (): Promise<void> => {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deletePlaybook(playbook.id)
+      setDeleteOpen(false)
+      toast.success('复测脚本已删除')
+      onDeleted?.()
+    } catch (err) {
+      setDeleteError(errorMessage(err, '删除复测脚本失败'))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
@@ -63,7 +84,7 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
             PoC 验证脚本
             <ShortId id={playbook.id} label="脚本 ID" />
           </p>
-          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-ink-subtle">
+          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[12px] text-ink-subtle">
             关联漏洞
             <ShortId id={playbook.finding_id} label="漏洞 ID" />
             <span>· {playbookFormatLabel(playbook.format)}</span>
@@ -76,6 +97,19 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
           <Badge tone={playbook.is_verified ? 'ok' : 'warn'}>
             {playbook.is_verified ? '已验证' : '未验证'}
           </Badge>
+          {canEdit ? (
+            <IconButton
+              icon={Trash2}
+              tone="danger"
+              label="删除复测脚本"
+              title="删除复测脚本"
+              disabled={pending || deleting}
+              onClick={() => {
+                setDeleteError(null)
+                setDeleteOpen(true)
+              }}
+            />
+          ) : null}
           <Button
             variant="primary"
             size="sm"
@@ -106,7 +140,7 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
           options={{
             readOnly: !canEdit,
             minimap: { enabled: false },
-            fontSize: 12,
+            fontSize: 14,
             lineNumbers: 'on',
             scrollBeyondLastLine: false,
             wordWrap: 'on',
@@ -128,7 +162,7 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
             <Notice tone="ok">{notice}</Notice>
           </div>
         ) : null}
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-4">
           <div>
             <dt className="text-ink-subtle">脚本格式</dt>
             <dd className="text-ink-muted">{playbookFormatLabel(playbook.format)}</dd>
@@ -149,6 +183,27 @@ export function PlaybookEditor({ playbook, canEdit, onSaved }: PlaybookEditorPro
           </div>
         </dl>
       </div>
+      <ConfirmDialog
+        open={deleteOpen}
+        title="删除复测脚本"
+        description={
+          <>
+            确定删除复测脚本「v{playbook.version}（关联漏洞{' '}
+            <span className="font-mono">{shortId(playbook.finding_id, 8)}</span>）」吗？删除后脚本
+            将不再出现在复测脚本库中，历史复测记录保留。
+          </>
+        }
+        confirmLabel="确认删除"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={() => void onDelete()}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteOpen(false)
+            setDeleteError(null)
+          }
+        }}
+      />
     </div>
   )
 }

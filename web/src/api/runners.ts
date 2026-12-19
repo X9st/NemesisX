@@ -1,8 +1,12 @@
 import { apiFetch } from '@/api/http'
-import type { RunnerOut, RunnerTokenOut, RunnerTokenRequest } from '@/api/types'
+import type { RunnerOut, RunnerTokenOut, RunnerTokenRequest, RunnerUpdate } from '@/api/types'
 
 export function listRunners(workspaceId: string): Promise<RunnerOut[]> {
   return apiFetch<RunnerOut[]>(`/workspaces/${workspaceId}/runners`)
+}
+
+export function updateRunner(runnerId: string, body: RunnerUpdate): Promise<RunnerOut> {
+  return apiFetch<RunnerOut>(`/runners/${runnerId}`, { method: 'PATCH', body })
 }
 
 export function deleteRunner(runnerId: string): Promise<void> {

@@ -141,3 +141,52 @@ async def create_side_question(
     session.add(row)
     await session.flush()
     return row, checkpoint
+
+async def create_inline_intervention_checkpoint(
+    session: AsyncSession,
+    *,
+    engagement: Engagement,
+    instruction: str,
+    branch_name: str = "main",
+) -> CheckpointNode:
+    """Append a HUMAN_INTERVENTION node on an existing branch (or create its root)."""
+    resolved_branch = (branch_name or "").strip() or "main"
+    parent = await session.scalar(
+        select(CheckpointNode)
+        .where(
+            CheckpointNode.engagement_id == engagement.id,
+            CheckpointNode.branch_name == resolved_branch,
+        )
+        .order_by(CheckpointNode.created_at.desc(), CheckpointNode.id.desc())
+        .limit(1)
+    )
+    if parent is not None:
+        snapshot = snapshot_from_node(parent)
+    else:
+        snapshot = CheckpointStateSnapshot(
+            active_goals=[engagement.description or f"Assess {engagement.name}"],
+            working_memory_summary=f"Engagement {engagement.name} initialized",
+        )
+    resolved_instruction = (instruction or "").strip()
+    if resolved_instruction:
+        note = f"[HUMAN_INTERVENTION {resolved_branch}] {resolved_instruction}"
+        snapshot.working_memory_summary = (
+            f"{snapshot.working_memory_summary}\n{note}".strip()[-4000:]
+        )
+    snapshot.schema_version = "1.0"
+    node = CheckpointNode(
+        engagement_id=engagement.id,
+        parent_id=parent.id if parent is not None else None,
+        branch_name=resolved_branch,
+        node_type=CheckpointNodeType.HUMAN_INTERVENTION,
+        state_snapshot=snapshot.model_dump(mode="json"),
+        payload={
+            "instruction_override": resolved_instruction,
+            "injected_header_keys": [],
+            "source_checkpoint_id": str(parent.id) if parent is not None else None,
+        },
+    )
+    session.add(node)
+    await session.flush()
+    return node
+

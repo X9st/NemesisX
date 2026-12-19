@@ -188,10 +188,10 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="命令面板"
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-line bg-panel shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-panel shadow-2xl"
       >
-        <div className="flex items-center gap-2 border-b border-line px-3">
-          <Search className="size-4 shrink-0 text-ink-subtle" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 border-b border-line px-4">
+          <Search className="size-[18px] shrink-0 text-ink-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             value={query}
@@ -202,15 +202,15 @@ export function CommandPalette() {
             onKeyDown={onInputKeyDown}
             placeholder="搜索页面、操作或工作区…"
             aria-label="命令搜索"
-            className="h-10 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-ink-subtle"
+            className="h-12 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-subtle"
           />
-          <kbd className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
+          <kbd className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] text-ink-subtle">
             Esc
           </kbd>
         </div>
         <ul role="listbox" aria-label="命令列表" className="max-h-80 overflow-y-auto py-1">
           {filtered.length === 0 ? (
-            <li className="px-3 py-6 text-center text-xs text-ink-subtle">没有匹配的命令</li>
+            <li className="px-4 py-8 text-center text-sm text-ink-muted">没有匹配的命令</li>
           ) : (
             filtered.map((item, index) => {
               const Icon = item.icon
@@ -224,21 +224,21 @@ export function CommandPalette() {
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={item.run}
                     className={cn(
-                      'flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs transition-colors duration-150',
+                      'flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors duration-150',
                       active ? 'bg-accent-soft text-ink' : 'text-ink-muted hover:text-ink',
                     )}
                   >
                     <Icon
-                      className={cn('size-4 shrink-0', active ? 'text-accent' : 'text-ink-subtle')}
+                      className={cn('size-[18px] shrink-0', active ? 'text-accent' : 'text-ink-muted')}
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.hint ? (
-                      <span className="shrink-0 font-mono text-[10px] text-ink-subtle">
+                      <span className="shrink-0 font-mono text-[13px] text-ink-subtle">
                         {item.hint}
                       </span>
                     ) : null}
-                    <span className="shrink-0 rounded bg-panel-raised px-1 text-[10px] text-ink-subtle">
+                    <span className="shrink-0 rounded bg-panel-raised px-1.5 text-[12px] text-ink-subtle">
                       {item.group}
                     </span>
                   </button>
@@ -247,7 +247,7 @@ export function CommandPalette() {
             })
           )}
         </ul>
-        <div className="flex items-center gap-3 border-t border-line px-3 py-2 font-mono text-[10px] text-ink-subtle">
+        <div className="flex items-center gap-3 border-t border-line px-4 py-2.5 font-mono text-[12px] text-ink-subtle">
           <span>↑↓ 选择</span>
           <span>Enter 执行</span>
           <span>Esc 关闭</span>

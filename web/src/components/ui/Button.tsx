@@ -22,8 +22,8 @@ const VARIANTS: Record<Variant, string> = {
 }
 
 const SIZES: Record<Size, string> = {
-  sm: 'h-7 gap-1 px-2 text-[11px]',
-  md: 'h-8 gap-1.5 px-3 text-xs',
+  sm: 'h-8 gap-1.5 px-2.5 text-[13px]',
+  md: 'h-9 gap-1.5 px-3.5 text-xs',
 }
 
 /** Shared class recipe so links can look like buttons without nesting <button> in <a>. */
@@ -59,7 +59,7 @@ export function Button({
       {...rest}
     >
       {loading ? (
-        <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
       ) : (
         icon
       )}

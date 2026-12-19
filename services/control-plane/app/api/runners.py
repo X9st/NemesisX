@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     CurrentUser,
@@ -16,17 +17,19 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.envelope import envelope
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.rbac import Permission, has_permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.enums import RunnerStatus
+from app.domain.models.identity import User
 from app.domain.models.infra import RunnerNode
 from app.domain.schemas import (
     Envelope,
     RunnerOut,
     RunnerTokenOut,
     RunnerTokenRequest,
+    RunnerUpdate,
 )
 from app.domain.services.audit_service import record_audit
 from app.domain.services.runner_token_service import create_bootstrap_token
@@ -67,22 +70,83 @@ async def list_runners(
         .all()
     )
     hub = engine.hub
-    items = []
-    for row in rows:
-        online = bool(hub is not None and hub.is_online(str(row.id)))
-        out = RunnerOut(
-            id=row.id,
-            workspace_id=row.workspace_id,
-            name=row.name,
-            labels=dict(row.labels or {}),
-            status=row.status,
-            online=online,
-            metrics=dict(row.metrics or {}),
-            last_heartbeat_at=row.last_heartbeat_at,
-            created_at=row.created_at,
-        )
-        items.append(out.model_dump(mode="json"))
+    items = [_runner_payload(row, hub) for row in rows]
     return envelope(items, get_request_id(request))
+
+
+def _runner_payload(row: RunnerNode, hub: Any) -> dict[str, Any]:
+    online = bool(hub is not None and hub.is_online(str(row.id)))
+    return RunnerOut(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        name=row.name,
+        labels=dict(row.labels or {}),
+        status=row.status,
+        online=online,
+        metrics=dict(row.metrics or {}),
+        last_heartbeat_at=row.last_heartbeat_at,
+        created_at=row.created_at,
+    ).model_dump(mode="json")
+
+
+async def _authorize_runner_write(
+    session: AsyncSession,
+    node: RunnerNode,
+    current_user: User,
+) -> None:
+    if node.workspace_id is None:
+        if not current_user.is_system_admin:
+            raise NotFoundError("Runner not found")
+        return
+    role = await resolve_workspace_role(session, current_user, node.workspace_id)
+    if role is None:
+        raise NotFoundError("Runner not found")
+    if not has_permission(role, Permission.ENGAGEMENT_CREATE_AND_RUN):
+        raise ForbiddenError(
+            f"Role {role.value} is not allowed to perform 'engagement:create_and_run'"
+        )
+
+
+@router.patch("/{runner_id}", responses={200: {"model": Envelope[RunnerOut]}})
+async def update_runner(
+    runner_id: uuid.UUID,
+    payload: RunnerUpdate,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    node = await session.get(RunnerNode, runner_id)
+    if node is None:
+        raise NotFoundError("Runner not found")
+    await _authorize_runner_write(session, node, current_user)
+    changes = payload.model_dump(exclude_unset=True)
+    before = {"name": node.name, "labels": dict(node.labels or {})}
+    if "name" in changes and changes["name"] is not None:
+        cleaned = str(changes["name"]).strip()
+        if not cleaned:
+            raise UnprocessableError("节点名称不能为空")
+        node.name = cleaned
+    if "labels" in changes and changes["labels"] is not None:
+        node.labels = {
+            str(key): str(value)
+            for key, value in dict(changes["labels"]).items()
+            if str(key).strip()
+        }
+    await session.flush()
+    await session.refresh(node)
+    await record_audit(
+        session,
+        workspace_id=node.workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="runner.updated",
+        resource_type="runner_node",
+        resource_id=str(node.id),
+        before=before,
+        after={"name": node.name, "labels": dict(node.labels or {})},
+    )
+    hub = get_engine(request).hub
+    return envelope(_runner_payload(node, hub), get_request_id(request))
 
 
 @token_router.post(

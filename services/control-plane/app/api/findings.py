@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -16,14 +17,14 @@ from app.api.deps import (
     require_permission,
 )
 from app.core.envelope import envelope
-from app.core.errors import ForbiddenError, NotFoundError
-from app.core.rbac import Permission, has_permission
+from app.core.errors import ForbiddenError, NotFoundError, UnprocessableError
+from app.core.rbac import Permission, Role, has_permission
 from app.core.request_context import get_request_id
 from app.domain.context import WorkspaceContext
 from app.domain.enums import FindingStatus, Severity
 from app.domain.models.asset import Asset
-from app.domain.models.finding import Finding
-from app.domain.schemas import Envelope, FindingOut, FindingStatusUpdate
+from app.domain.models.finding import Finding, Playbook
+from app.domain.schemas import Envelope, FindingOut, FindingStatusUpdate, FindingUpdate
 from app.domain.services.audit_service import record_audit
 from app.domain.services.finding_service import transition_finding_status
 from app.domain.services.workspace_service import resolve_workspace_role
@@ -72,6 +73,129 @@ async def list_workspace_findings(
     return envelope(items, get_request_id(request))
 
 
+async def _load_finding_for_user(
+    session: DbSession,
+    current_user: CurrentUser,
+    finding_id: uuid.UUID,
+    permission: Permission,
+) -> Finding:
+    finding = await session.scalar(
+        select(Finding).where(Finding.id == finding_id, Finding.deleted_at.is_(None))
+    )
+    if finding is None:
+        raise NotFoundError("Finding not found")
+    role = await resolve_workspace_role(session, current_user, finding.workspace_id)
+    if role is None:
+        raise NotFoundError("Finding not found")
+    if not has_permission(role, permission):
+        raise ForbiddenError(
+            f"Role {role.value} is not allowed to perform '{permission.value}'"
+        )
+    return finding
+
+
+def _finding_snapshot(finding: Finding) -> dict[str, Any]:
+    return {
+        "title": finding.title,
+        "severity": finding.severity.value,
+        "cvss_score": finding.cvss_score,
+        "description_md": finding.description_md,
+        "remediation_md": finding.remediation_md,
+    }
+
+
+@router.patch("/{finding_id}", responses={200: {"model": Envelope[FindingOut]}})
+async def update_finding(
+    finding_id: uuid.UUID,
+    payload: FindingUpdate,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    finding = await _load_finding_for_user(
+        session, current_user, finding_id, Permission.FINDING_TRIAGE_STATUS
+    )
+    changes = payload.model_dump(exclude_unset=True)
+    before = _finding_snapshot(finding)
+    if "title" in changes and changes["title"] is not None:
+        title = str(changes["title"]).strip()
+        if not title:
+            raise UnprocessableError("漏洞标题不能为空")
+        finding.title = title
+    if "severity" in changes and changes["severity"] is not None:
+        finding.severity = changes["severity"]
+    if "cvss_score" in changes:
+        finding.cvss_score = changes["cvss_score"]
+    if "description_md" in changes:
+        finding.description_md = changes["description_md"]
+    if "remediation_md" in changes:
+        finding.remediation_md = changes["remediation_md"]
+    await session.flush()
+    await session.refresh(finding)
+    await record_audit(
+        session,
+        workspace_id=finding.workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="finding.updated",
+        resource_type="finding",
+        resource_id=str(finding.id),
+        before=before,
+        after=_finding_snapshot(finding),
+    )
+    return envelope(
+        FindingOut.model_validate(finding).model_dump(mode="json"),
+        get_request_id(request),
+    )
+
+
+@router.delete("/{finding_id}")
+async def delete_finding(
+    finding_id: uuid.UUID,
+    request: Request,
+    current_user: CurrentUser,
+    session: DbSession,
+) -> dict[str, Any]:
+    finding = await _load_finding_for_user(
+        session, current_user, finding_id, Permission.FINDING_TRIAGE_STATUS
+    )
+    now = datetime.now(UTC)
+    playbooks = list(
+        (
+            await session.execute(
+                select(Playbook).where(
+                    Playbook.finding_id == finding.id,
+                    Playbook.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    finding.deleted_at = now
+    for playbook in playbooks:
+        playbook.deleted_at = now
+    await session.flush()
+    await record_audit(
+        session,
+        workspace_id=finding.workspace_id,
+        actor_user_id=current_user.id,
+        actor_ip=get_client_ip(request),
+        action="finding.deleted",
+        resource_type="finding",
+        resource_id=str(finding.id),
+        before={
+            "title": finding.title,
+            "severity": finding.severity.value,
+            "status": finding.status.value,
+            "deleted_playbooks": len(playbooks),
+        },
+    )
+    return envelope(
+        {"id": str(finding.id), "deleted": True}, get_request_id(request)
+    )
+
+
 @router.patch(
     "/{finding_id}/status", responses={200: {"model": Envelope[FindingOut]}}
 )
@@ -87,11 +211,15 @@ async def update_finding_status(
     )
     if finding is None:
         raise NotFoundError("Finding not found")
-    role = await resolve_workspace_role(session, current_user, finding.workspace_id)
+    role: Role | None = await resolve_workspace_role(
+        session, current_user, finding.workspace_id
+    )
     if role is None:
         raise NotFoundError("Finding not found")
     if not has_permission(role, Permission.FINDING_TRIAGE_STATUS):
-        raise ForbiddenError(f"Role {role.value} is not allowed to perform 'finding:triage_status'")
+        raise ForbiddenError(
+            f"Role {role.value} is not allowed to perform 'finding:triage_status'"
+        )
 
     old_status = finding.status
     if payload.status is old_status:

@@ -118,10 +118,10 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
     <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
             请求重放（经由安全护栏）
           </h3>
-          <p className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-ink-subtle">
+          <p className="mt-0.5 flex items-center gap-1 font-mono text-[12px] text-ink-subtle">
             {checkpoint ? (
               <>
                 <span>上下文检查点</span>
@@ -154,7 +154,7 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
           onChange={(value) => setRequestText(value ?? '')}
           options={{
             minimap: { enabled: false },
-            fontSize: 12,
+            fontSize: 14,
             lineNumbers: 'on',
             scrollBeyondLastLine: false,
             wordWrap: 'on',
@@ -173,10 +173,10 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
             <Badge tone={statusTone(result.status_code)} mono>
               HTTP {result.status_code}
             </Badge>
-            <span className="font-mono text-[11px] text-ink-muted">
+            <span className="font-mono text-[13px] text-ink-muted">
               {result.method} {result.url}
             </span>
-            <span className="font-mono text-[11px] text-ink-subtle">
+            <span className="font-mono text-[13px] text-ink-subtle">
               {formatDuration(result.duration_ms ?? 0)}
             </span>
             {result.blocked ? (
@@ -188,17 +188,17 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
             )}
           </div>
           {result.evidence_sha256 ? (
-            <p className="font-mono text-[10px] break-all text-ink-subtle">
+            <p className="font-mono text-[12px] break-all text-ink-subtle">
               证据校验值（SHA-256）：{result.evidence_sha256}
             </p>
           ) : null}
           <div>
-            <p className="mb-1 text-[11px] text-ink-subtle">响应头</p>
+            <p className="mb-1 text-[13px] text-ink-subtle">响应头</p>
             <JsonBlock value={result.headers} maxHeightClass="max-h-32" copyable />
           </div>
           <div>
-            <p className="mb-1 text-[11px] text-ink-subtle">响应体</p>
-            <pre className="max-h-56 overflow-auto rounded-md border border-line bg-panel p-2.5 font-mono text-[11px] leading-relaxed break-all whitespace-pre-wrap text-ink-muted">
+            <p className="mb-1 text-[13px] text-ink-subtle">响应体</p>
+            <pre className="max-h-56 overflow-auto rounded-md border border-line bg-panel p-2.5 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-ink-muted">
               {result.body || '（空响应体）'}
             </pre>
           </div>
