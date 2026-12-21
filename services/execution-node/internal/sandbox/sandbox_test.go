@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -145,8 +146,14 @@ func TestCLIProviderValidatesBeforeExec(t *testing.T) {
 
 func TestCLIProviderRunResolvesContainerNameAndCompletes(t *testing.T) {
 	dir := t.TempDir()
-	script := filepath.Join(dir, "fake-runtime.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+	scriptName := "fake-runtime.sh"
+	scriptBody := "#!/bin/sh\nexit 0\n"
+	if runtime.GOOS == "windows" {
+		scriptName = "fake-runtime.cmd"
+		scriptBody = "@echo off\r\nexit /b 0\r\n"
+	}
+	script := filepath.Join(dir, scriptName)
+	if err := os.WriteFile(script, []byte(scriptBody), 0o755); err != nil {
 		t.Fatalf("write fake runtime: %v", err)
 	}
 	provider := NewCLIProvider(CLIConfig{Binary: script})
