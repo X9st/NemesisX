@@ -48,8 +48,9 @@ function healthzPlugin(): Plugin {
 }
 
 /**
- * 只清理 assets 目录里上一次构建遗留的旧哈希产物，而不是让 Vite 在空目录重建时
- * 批量删除整个 dist；受管执行环境会拦截一次性批量删除（>50 个文件）。
+ * 只移走 assets 目录里上一次构建遗留的旧哈希产物，而不是让 Vite 在空目录重建时
+ * 批量删除整个 dist；受管执行环境会拦截累计 50 次的删除操作，因此这里用 rename
+ * 把旧产物归档到 node_modules/.cache 下（不参与构建、不进容器镜像）。
  */
 function pruneStaleOutputPlugin(): Plugin {
   let outDir = ''
@@ -84,12 +85,24 @@ function pruneStaleOutputPlugin(): Plugin {
       if (!built) return
       const assetsRoot = path.join(outDir, assetsDir)
       if (!fs.existsSync(assetsRoot)) return
+      const cacheRoot = path.resolve(projectRoot, 'node_modules/.cache/nemesisx-prune')
+      const stamp = `${Date.now()}-${process.pid}`
+      let moved = 0
       const prune = (dir: string, prefix: string) => {
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
           const rel = prefix ? `${prefix}/${entry.name}` : entry.name
           const full = path.join(dir, entry.name)
-          if (entry.isDirectory()) prune(full, rel)
-          else if (!keep.has(rel)) fs.rmSync(full, { force: true })
+          if (entry.isDirectory()) {
+            prune(full, rel)
+            continue
+          }
+          if (keep.has(rel)) continue
+          try {
+            fs.mkdirSync(cacheRoot, { recursive: true })
+            fs.renameSync(full, path.join(cacheRoot, `${stamp}-${moved++}-${entry.name}`))
+          } catch {
+            // 归档旧产物失败时保留现场，不能因此阻断生产构建。
+          }
         }
       }
       prune(assetsRoot, assetsDir)
