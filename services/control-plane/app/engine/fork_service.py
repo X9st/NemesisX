@@ -12,7 +12,11 @@ from app.core.ids import uuid7
 from app.domain.enums import CheckpointNodeType
 from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
 from app.engine.roles import SideQuestionRole
-from app.engine.state import CheckpointStateSnapshot
+from app.engine.state import (
+    MAX_WORKING_MEMORY_CHARS,
+    CheckpointStateSnapshot,
+    apply_resume_context,
+)
 
 
 def snapshot_from_node(node: CheckpointNode | None) -> CheckpointStateSnapshot:
@@ -73,8 +77,9 @@ async def create_fork_checkpoint(
     if instruction:
         note = f"[HUMAN_INTERVENTION {resolved_branch}] {instruction}"
         snapshot.working_memory_summary = f"{snapshot.working_memory_summary}\n{note}".strip()[
-            -4000:
+            -MAX_WORKING_MEMORY_CHARS:
         ]
+    apply_resume_context(snapshot)
     snapshot.schema_version = "1.0"
 
     node = CheckpointNode(
@@ -171,8 +176,10 @@ async def create_inline_intervention_checkpoint(
     if resolved_instruction:
         note = f"[HUMAN_INTERVENTION {resolved_branch}] {resolved_instruction}"
         snapshot.working_memory_summary = (
-            f"{snapshot.working_memory_summary}\n{note}".strip()[-4000:]
+            f"{snapshot.working_memory_summary}\n{note}".strip()[-MAX_WORKING_MEMORY_CHARS:]
         )
+    if parent is not None:
+        apply_resume_context(snapshot)
     snapshot.schema_version = "1.0"
     node = CheckpointNode(
         engagement_id=engagement.id,

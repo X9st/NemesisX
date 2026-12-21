@@ -22,9 +22,9 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Notice } from '@/components/ui/Notice'
-import { PageHeader } from '@/components/ui/SectionHeader'
 import { CenteredSpinner } from '@/components/ui/Spinner'
 import { Switch } from '@/components/ui/Switch'
+import { cn } from '@/components/ui/cn'
 import { SkillDrawer, type SkillDrawerMode } from '@/features/skills/SkillDrawer'
 import { SkillImportDrawer } from '@/features/skills/SkillImportDrawer'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -44,28 +44,32 @@ interface KpiCardProps {
 
 function KpiCard({ icon: Icon, label, value, hint, compactValue = false }: KpiCardProps) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-line bg-panel px-3.5 py-3"
-    >
-      <div className="flex items-center gap-1.5 text-[13px] text-ink-subtle">
-        <Icon className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-1 px-1">
+      <div className="flex items-center gap-1.5 text-[12px] text-slate-600">
+        <Icon className="size-3.5 shrink-0 text-slate-400" aria-hidden="true" />
         <span>{label}</span>
       </div>
       <p
         className={
           compactValue
-            ? 'truncate text-sm font-semibold text-ink'
-            : 'font-mono text-xl leading-tight font-semibold text-ink tabular-nums'
+            ? 'truncate text-[14px] font-semibold text-slate-900'
+            : 'text-[20px] leading-tight font-semibold text-slate-900 tabular-nums'
         }
       >
         {value}
       </p>
-      <p className="truncate text-[12px] text-ink-subtle">{hint}</p>
+      <p className="truncate text-[12px] text-slate-600">{hint}</p>
     </div>
   )
 }
+
+type SkillFilter = 'all' | 'enabled' | 'disabled'
+
+const SKILL_FILTERS: readonly { value: SkillFilter; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'enabled', label: '已启用' },
+  { value: 'disabled', label: '已停用' },
+]
 
 export function SkillsPage() {
   const workspaceId = useWorkspaceId()
@@ -82,6 +86,7 @@ export function SkillsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<SkillFilter>('all')
 
   const skillsQuery = useQuery({
     queryKey: ['skills', workspaceId],
@@ -140,6 +145,16 @@ export function SkillsPage() {
   }
 
   const skills = skillsQuery.data ?? []
+  const visibleSkills = useMemo(() => {
+    if (filter === 'enabled') {
+      return skills.filter((item) => item.is_enabled)
+    }
+    if (filter === 'disabled') {
+      return skills.filter((item) => !item.is_enabled)
+    }
+    return skills
+  }, [skills, filter])
+
   const stats = useMemo(() => {
     let totalCalls = 0
     let recent: SkillOut | null = null
@@ -164,198 +179,233 @@ export function SkillsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-6 px-6 py-8 lg:px-10">
-        <PageHeader
-          title="技能库"
-          description="维护可复用的外部渗透方法论与系统预置默认技能。启用的技能会在创建任务时默认挂载，并在规划与执行阶段以结构化方式注入 Agent 上下文。"
-          actions={
-            canManage ? (
-              <>
-                <Button
-                  variant="secondary"
-                  icon={<Upload className="size-3.5" aria-hidden="true" />}
-                  onClick={() => setImportOpen(true)}
-                >
-                  导入技能
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={<Plus className="size-3.5" aria-hidden="true" />}
-                  onClick={() => openDrawer('create', null)}
-                >
-                  新建技能
-                </Button>
-              </>
-            ) : null
-          }
-        />
-
-        {workspaceId ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiCard
-              icon={BookOpen}
-              label="技能总数"
-              value={String(stats.total)}
-              hint="含系统预置与自定义技能"
-            />
-            <KpiCard
-              icon={CircleCheck}
-              label="已启用"
-              value={String(stats.enabled)}
-              hint="新建任务时默认继承"
-            />
-            <KpiCard
-              icon={Activity}
-              label="累计调用次数"
-              value={stats.totalCalls.toLocaleString()}
-              hint="按任务加载去重统计"
-            />
-            <KpiCard
-              icon={Clock}
-              label="最近活跃技能"
-              value={stats.recent ? stats.recent.name : '暂无调用'}
-              hint={
-                stats.recent?.last_used_at
-                  ? `最近使用 ${formatRelativeTime(stats.recent.last_used_at)}`
-                  : '尚未有任务加载技能'
-              }
-              compactValue
-            />
-          </div>
-        ) : null}
-
+      <div className="flex w-full flex-col gap-4 p-6">
         {pageError ? <Notice tone="danger">{pageError}</Notice> : null}
         {!canManage ? (
           <Notice tone="warn">当前角色对技能库仅具有只读权限，无法新建、导入或修改技能。</Notice>
         ) : null}
-
         {!workspaceId ? (
           <Notice tone="warn">尚未选择工作空间，请先在系统设置中创建或选择工作空间。</Notice>
         ) : null}
-
-        {workspaceId && skillsQuery.isPending ? <CenteredSpinner label="正在加载技能库…" /> : null}
         {skillsQuery.isError ? (
           <Notice tone="danger">技能库加载失败：{errorMessage(skillsQuery.error)}</Notice>
         ) : null}
-        {skillsQuery.isSuccess && skills.length === 0 ? (
-          <EmptyState
-            icon={<BookOpen className="size-[18px]" aria-hidden="true" />}
-            title="还没有技能"
-            description="导入 Markdown 技能或 ZIP 技能包，也可以直接新建技能，沉淀团队可复用的测试方法论。"
-            action={
-              canManage ? (
-                <div className="flex items-center gap-2">
-                  <Button size="sm" onClick={() => setImportOpen(true)}>
-                    导入技能
-                  </Button>
-                  <Button size="sm" variant="primary" onClick={() => openDrawer('create', null)}>
-                    新建技能
-                  </Button>
-                </div>
-              ) : null
-            }
-          />
-        ) : null}
 
-        {skills.length > 0 ? (
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-            {skills.map((skill) => {
-              const isBuiltin = skill.source_type === 'builtin'
-              return (
-                <li key={skill.id} className="flex flex-wrap items-start gap-3 px-4 py-3.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-ink">{skill.name}</h3>
-                      {isBuiltin ? (
-                        <Badge tone="neutral" className="px-1.5 text-[12px]">
-                          内置
-                        </Badge>
-                      ) : (
-                        <Badge tone={skill.source_type === 'manual' ? 'neutral' : 'accent'}>
-                          {skillSourceLabel(skill.source_type)}
-                        </Badge>
-                      )}
-                      {!skill.is_enabled ? <Badge tone="neutral">已停用</Badge> : null}
-                    </div>
-                    <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
-                      {skill.description || '未填写描述'}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {skill.tags.length === 0 ? (
-                        <span className="text-[12px] text-ink-subtle">无标签</span>
-                      ) : (
-                        skill.tags.map((tag) => (
-                          <Badge key={tag} tone="neutral" mono>
-                            {tag}
+        {workspaceId ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+            <div className="flex flex-col gap-3 border-b border-slate-200/70 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-[15px] font-semibold text-slate-900">技能库</h1>
+                <span className="text-[12px] text-slate-600 tabular-nums">
+                  共 {stats.total} 个 · 已启用 {stats.enabled} 个
+                </span>
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  {canManage ? (
+                    <>
+                      <Button
+                        size="sm"
+                        icon={<Upload className="size-3.5" aria-hidden="true" />}
+                        onClick={() => setImportOpen(true)}
+                      >
+                        导入技能
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        icon={<Plus className="size-3.5" aria-hidden="true" />}
+                        onClick={() => openDrawer('create', null)}
+                      >
+                        新建技能
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <KpiCard
+                  icon={BookOpen}
+                  label="技能总数"
+                  value={String(stats.total)}
+                  hint="含系统预置与自定义技能"
+                />
+                <KpiCard
+                  icon={CircleCheck}
+                  label="已启用"
+                  value={String(stats.enabled)}
+                  hint="新建任务时默认继承"
+                />
+                <KpiCard
+                  icon={Activity}
+                  label="累计调用次数"
+                  value={stats.totalCalls.toLocaleString()}
+                  hint="按任务加载去重统计"
+                />
+                <KpiCard
+                  icon={Clock}
+                  label="最近活跃技能"
+                  value={stats.recent ? stats.recent.name : '暂无调用'}
+                  hint={
+                    stats.recent?.last_used_at
+                      ? `最近使用 ${formatRelativeTime(stats.recent.last_used_at)}`
+                      : '尚未有任务加载技能'
+                  }
+                  compactValue
+                />
+              </div>
+
+              <div className="flex items-center gap-0.5 self-start rounded-lg bg-slate-200/60 p-0.5">
+                {SKILL_FILTERS.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    aria-pressed={filter === item.value}
+                    onClick={() => setFilter(item.value)}
+                    className={cn(
+                      'inline-flex h-7 items-center rounded-md px-3 text-[13px] font-medium transition-colors duration-150',
+                      filter === item.value
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900',
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {skillsQuery.isPending ? (
+              <div className="flex min-h-56 items-center justify-center p-6">
+                <CenteredSpinner label="正在加载技能库…" />
+              </div>
+            ) : skillsQuery.isSuccess && skills.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={<BookOpen className="size-[18px]" aria-hidden="true" />}
+                  title="还没有技能"
+                  description="导入 Markdown 技能或 ZIP 技能包，也可以直接新建技能，沉淀团队可复用的测试方法论。"
+                  action={
+                    canManage ? (
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" onClick={() => setImportOpen(true)}>
+                          导入技能
+                        </Button>
+                        <Button size="sm" variant="primary" onClick={() => openDrawer('create', null)}>
+                          新建技能
+                        </Button>
+                      </div>
+                    ) : null
+                  }
+                />
+              </div>
+            ) : visibleSkills.length === 0 ? (
+              <p className="px-4 py-10 text-center text-[13px] text-slate-600">
+                当前筛选下没有技能。
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-200/70">
+                {visibleSkills.map((skill) => {
+                  const isBuiltin = skill.source_type === 'builtin'
+                  return (
+                    <li
+                      key={skill.id}
+                      className="flex flex-wrap items-start gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-[14px] font-semibold text-slate-900">{skill.name}</h3>
+                          <Badge tone="neutral" className="px-1.5 text-[12px]">
+                            {isBuiltin ? '内置' : skillSourceLabel(skill.source_type)}
                           </Badge>
-                        ))
-                      )}
-                    </div>
-                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-subtle">
-                      <span className="inline-flex items-center gap-1">
-                        <Activity className="size-3" aria-hidden="true" />
-                        调用 {skill.call_count ?? 0} 次
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        最近使用{' '}
-                        {skill.last_used_at ? (
-                          <span title={formatDateTime(skill.last_used_at)}>
-                            {formatRelativeTime(skill.last_used_at)}
+                          {!skill.is_enabled ? (
+                            <Badge tone="neutral" className="px-1.5 text-[12px]">
+                              已停用
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-slate-700">
+                          {skill.description || '未填写描述'}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {skill.tags.length === 0 ? (
+                            <span className="text-[12px] text-slate-600">无标签</span>
+                          ) : (
+                            skill.tags.map((tag) => (
+                              <Badge key={tag} tone="neutral">
+                                {tag}
+                              </Badge>
+                            ))
+                          )}
+                        </div>
+                        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <Activity className="size-3" aria-hidden="true" />
+                            调用 {skill.call_count ?? 0} 次
                           </span>
-                        ) : (
-                          '尚未使用'
-                        )}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>更新于 {formatDateTime(skill.updated_at)}</span>
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Switch
-                      checked={skill.is_enabled}
-                      onChange={(next) => void onToggle(skill, next)}
-                      label={skill.is_enabled ? `停用技能 ${skill.name}` : `启用技能 ${skill.name}`}
-                      disabled={!canManage || togglingId === skill.id}
-                    />
-                    {isBuiltin ? (
-                      <>
-                        <IconButton
-                          icon={Eye}
-                          label={`查看技能 ${skill.name}`}
-                          onClick={() => openDrawer('view', skill)}
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            最近使用{' '}
+                            {skill.last_used_at ? (
+                              <span title={formatDateTime(skill.last_used_at)}>
+                                {formatRelativeTime(skill.last_used_at)}
+                              </span>
+                            ) : (
+                              '尚未使用'
+                            )}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>更新于 {formatDateTime(skill.updated_at)}</span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <Switch
+                          checked={skill.is_enabled}
+                          onChange={(next) => void onToggle(skill, next)}
+                          label={
+                            skill.is_enabled ? `停用技能 ${skill.name}` : `启用技能 ${skill.name}`
+                          }
+                          disabled={!canManage || togglingId === skill.id}
                         />
-                        {canManage ? (
-                          <IconButton
-                            icon={Copy}
-                            label={`复制为自定义技能 ${skill.name}`}
-                            onClick={() => openDrawer('copy', skill)}
-                          />
+                        {isBuiltin ? (
+                          <>
+                            <IconButton
+                              icon={Eye}
+                              label={`查看技能 ${skill.name}`}
+                              onClick={() => openDrawer('view', skill)}
+                            />
+                            {canManage ? (
+                              <IconButton
+                                icon={Copy}
+                                label={`复制为自定义技能 ${skill.name}`}
+                                onClick={() => openDrawer('copy', skill)}
+                              />
+                            ) : null}
+                          </>
+                        ) : canManage ? (
+                          <>
+                            <IconButton
+                              icon={Pencil}
+                              label={`编辑技能 ${skill.name}`}
+                              onClick={() => openDrawer('edit', skill)}
+                            />
+                            <IconButton
+                              icon={Trash2}
+                              tone="danger"
+                              label={`删除技能 ${skill.name}`}
+                              onClick={() => {
+                                setDeleteError(null)
+                                setDeleteTarget(skill)
+                              }}
+                            />
+                          </>
                         ) : null}
-                      </>
-                    ) : canManage ? (
-                      <>
-                        <IconButton
-                          icon={Pencil}
-                          label={`编辑技能 ${skill.name}`}
-                          onClick={() => openDrawer('edit', skill)}
-                        />
-                        <IconButton
-                          icon={Trash2}
-                          tone="danger"
-                          label={`删除技能 ${skill.name}`}
-                          onClick={() => {
-                            setDeleteError(null)
-                            setDeleteTarget(skill)
-                          }}
-                        />
-                      </>
-                    ) : null}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
         ) : null}
 
         {workspaceId ? (
@@ -382,7 +432,7 @@ export function SkillsPage() {
           description={
             <>
               确定删除技能「
-              <span className="font-medium text-ink">{deleteTarget?.name}</span>
+              <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
               」吗？已绑定该技能的历史任务检查点仍保留快照记录，新任务将无法再挂载。
             </>
           }

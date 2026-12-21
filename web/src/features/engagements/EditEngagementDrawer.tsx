@@ -27,6 +27,7 @@ interface EditEngagementDrawerProps {
   engagement: EngagementOut | null
   onClose: () => void
   onSaved?: (engagement: EngagementOut) => void
+  surfaceClassName?: string
 }
 
 const MODE_OPTIONS: readonly {
@@ -49,13 +50,50 @@ const MODE_OPTIONS: readonly {
   },
 ]
 
-function parseOptionalNumber(text: string): number | undefined | null {
+function parseOptionalStepLimit(text: string): number | undefined | null {
   const trimmed = text.trim()
   if (!trimmed) {
     return undefined
   }
   const value = Number(trimmed)
-  if (!Number.isFinite(value) || value <= 0) {
+  if (!Number.isFinite(value) || value < 0) {
+    return null
+  }
+  return Math.floor(value)
+}
+
+function parseBranchLimit(text: string): number | null {
+  const trimmed = text.trim()
+  if (!trimmed) {
+    return 8
+  }
+  const value = Number(trimmed)
+  if (!Number.isInteger(value) || value < 1 || value > 12) {
+    return null
+  }
+  return value
+}
+
+function parseConcurrencyLimit(text: string): number | null {
+  const trimmed = text.trim()
+  if (!trimmed) {
+    return 3
+  }
+  const value = Number(trimmed)
+  if (!Number.isInteger(value) || value < 1 || value > 5) {
+    return null
+  }
+  return value
+}
+
+/** Token budget: empty or 0 means unlimited. */
+function parseOptionalTokenBudget(text: string): number | null {
+  const trimmed = text.trim()
+  if (!trimmed) {
+    return 0
+  }
+  const value = Number(trimmed)
+  if (!Number.isFinite(value) || value < 0) {
     return null
   }
   return Math.floor(value)
@@ -75,6 +113,7 @@ export function EditEngagementDrawer({
   engagement,
   onClose,
   onSaved,
+  surfaceClassName,
 }: EditEngagementDrawerProps) {
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
@@ -83,6 +122,8 @@ export function EditEngagementDrawer({
   const [note, setNote] = useState('')
   const [maxSteps, setMaxSteps] = useState('')
   const [maxTokens, setMaxTokens] = useState('')
+  const [maxConcurrency, setMaxConcurrency] = useState('3')
+  const [maxBranches, setMaxBranches] = useState('8')
   const [runnerRows, setRunnerRows] = useState<KeyValueRow[]>([createKeyValueRow()])
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -104,7 +145,9 @@ export function EditEngagementDrawer({
     setOperationMode(engagement.operation_mode)
     setNote(typeof safety.note === 'string' ? safety.note : '')
     setMaxSteps(numberToInput(safety.max_steps))
-    setMaxTokens(numberToInput(safety.max_tokens))
+    setMaxTokens(numberToInput(safety.token_budget ?? safety.max_tokens))
+    setMaxConcurrency(String(safety.max_concurrency ?? 3))
+    setMaxBranches(String(safety.max_branches ?? 8))
     const entries = Object.entries(engagement.runner_selector ?? {})
     setRunnerRows(
       entries.length > 0
@@ -152,14 +195,24 @@ export function EditEngagementDrawer({
       setError('请输入任务名称')
       return
     }
-    const steps = parseOptionalNumber(maxSteps)
-    const tokens = parseOptionalNumber(maxTokens)
+    const steps = parseOptionalStepLimit(maxSteps)
+    const tokens = parseOptionalTokenBudget(maxTokens)
+    const concurrency = parseConcurrencyLimit(maxConcurrency)
+    const branchLimit = parseBranchLimit(maxBranches)
     if (steps === null) {
-      setError('最大步数必须是正整数')
+      setError('最大步数必须为不小于 0 的整数（留空或填 0 表示不限制）')
       return
     }
     if (tokens === null) {
-      setError('最大 Token 数必须是正整数')
+      setError('Token 预算必须为不小于 0 的整数（留空或填 0 表示不限制）')
+      return
+    }
+    if (concurrency === null) {
+      setError('最大并发分支数必须为 1~5 的整数')
+      return
+    }
+    if (branchLimit === null) {
+      setError('最大探索分支数必须为 1~12 的整数')
       return
     }
     const safetyPolicy: Record<string, unknown> = {
@@ -167,13 +220,15 @@ export function EditEngagementDrawer({
     }
     delete safetyPolicy.max_steps
     delete safetyPolicy.max_tokens
+    delete safetyPolicy.token_budget
     delete safetyPolicy.note
-    if (steps !== undefined) {
-      safetyPolicy.max_steps = steps
-    }
-    if (tokens !== undefined) {
-      safetyPolicy.max_tokens = tokens
-    }
+    delete safetyPolicy.max_concurrency
+    delete safetyPolicy.max_branches
+    safetyPolicy.max_steps = steps ?? 0
+    safetyPolicy.token_budget = tokens
+    safetyPolicy.max_concurrency = concurrency
+    safetyPolicy.max_branches = branchLimit
+    safetyPolicy.max_branches = branchLimit
     if (note.trim()) {
       safetyPolicy.note = note.trim()
     }
@@ -205,6 +260,7 @@ export function EditEngagementDrawer({
       open={open}
       title="编辑渗透任务"
       description="修改任务名称、测试目标与授权范围、运行模式及高级参数；变更会立即保存到控制面。"
+      surfaceClassName={surfaceClassName}
       onClose={close}
       footer={
         <>
@@ -308,7 +364,7 @@ export function EditEngagementDrawer({
           />
         </Field>
 
-        <details className="group rounded-lg border border-line bg-canvas/60" open>
+        <details className="group rounded-lg bg-slate-50" open>
           <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2.5 text-xs font-medium text-ink-muted transition-colors hover:text-ink">
             <ChevronRight
               className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
@@ -316,7 +372,7 @@ export function EditEngagementDrawer({
             />
             高级配置
             <span className="ml-1 text-[13px] font-normal text-ink-subtle">
-              步数上限 / Token 预算 / 扫描节点条件
+              步数上限 / Token 预算 / 并发与分支上限 / 扫描节点条件
             </span>
           </summary>
           <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
@@ -324,29 +380,59 @@ export function EditEngagementDrawer({
               <Field
                 label="最大步数"
                 htmlFor="edit-engagement-max-steps"
-                hint="防止无限循环的步数上限（可选）"
+                hint="留空或填 0 表示不限制"
               >
                 <Input
                   id="edit-engagement-max-steps"
                   type="number"
-                  min={1}
+                  min={0}
                   value={maxSteps}
                   onChange={(event) => setMaxSteps(event.target.value)}
-                  placeholder="例如 80"
+                  placeholder="留空或 0（不限制）"
                 />
               </Field>
               <Field
-                label="最大 Token 数"
+                label="Token 预算"
                 htmlFor="edit-engagement-max-tokens"
-                hint="模型调用预算上限（可选）"
+                hint="留空或填 0 表示不限制"
               >
                 <Input
                   id="edit-engagement-max-tokens"
                   type="number"
-                  min={1}
+                  min={0}
                   value={maxTokens}
                   onChange={(event) => setMaxTokens(event.target.value)}
-                  placeholder="例如 500000"
+                  placeholder="留空或 0（不限制）"
+                />
+              </Field>
+              <Field
+                label="最大并发分支数"
+                htmlFor="edit-engagement-max-concurrency"
+                hint="探索分支并发执行上限（1~5，默认 3）"
+              >
+                <Input
+                  id="edit-engagement-max-concurrency"
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={maxConcurrency}
+                  onChange={(event) => setMaxConcurrency(event.target.value)}
+                  placeholder="默认 3"
+                />
+              </Field>
+              <Field
+                label="最大探索分支数"
+                htmlFor="edit-engagement-max-branches"
+                hint="任务级探索分支硬上限（1~12，默认 8）"
+              >
+                <Input
+                  id="edit-engagement-max-branches"
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={maxBranches}
+                  onChange={(event) => setMaxBranches(event.target.value)}
+                  placeholder="默认 8"
                 />
               </Field>
             </div>

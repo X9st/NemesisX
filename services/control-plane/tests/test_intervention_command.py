@@ -17,6 +17,8 @@ from app.core.config import Settings
 from app.domain.enums import CheckpointNodeType, EngagementStatus
 from app.domain.models.audit import AuditLog
 from app.domain.models.engagement import CheckpointNode, Engagement
+from app.domain.models.exploration import ExplorationBranch
+from app.engine.state import RESUME_SYSTEM_NOTICE
 from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS, InMemoryEventBus
 from app.infra.runner_hub import RunnerSessionHub
 from app.main import create_app
@@ -140,6 +142,15 @@ async def test_active_command_forks_from_latest_branch_checkpoint(
     assert data["branch_name"] != "main"
     assert data["payload"]["instruction_override"] == "尝试大小写绕过 WAF"
     assert "尝试大小写绕过 WAF" in data["state_snapshot"]["working_memory_summary"]
+    branch_row = await db_session.scalar(
+        select(ExplorationBranch).where(
+            ExplorationBranch.engagement_id == uuid.UUID(eid),
+            ExplorationBranch.branch_name == data["branch_name"],
+        )
+    )
+    assert branch_row is not None
+    assert branch_row.title == "尝试大小写绕过 WAF"
+    assert branch_row.source.value == "HUMAN"
 
     events = bus.buffered(eid)
     assert any(
@@ -171,12 +182,107 @@ async def test_active_command_forks_from_latest_branch_checkpoint(
 
     engagement = await db_session.get(Engagement, uuid.UUID(eid))
     assert engagement is not None
-    engagement.status = EngagementStatus.COMPLETED
+    engagement.status = EngagementStatus.ARCHIVED
     await db_session.commit()
     terminal = await client.post(
         f"/api/v1/engagements/{eid}/interventions",
-        json={"instruction": "任务已结束"},
+        json={"instruction": "任务已归档"},
         headers=bearer(token),
     )
     assert terminal.status_code == 409
-    assert problem(terminal)["detail"] == "任务已结束，无法发送指挥指令"
+    assert problem(terminal)["detail"] == "任务已归档，无法发送指挥指令"
+
+
+async def test_completed_command_wakes_task_and_cleans_budget_memory(
+    command_engine: SimpleNamespace, db_session: Any
+) -> None:
+    client: AsyncClient = command_engine.client
+    bus: InMemoryEventBus = command_engine.engine.events
+    token, _workspace, eid = await _setup(client, email="cmd-completed@example.com")
+    engagement = await db_session.get(Engagement, uuid.UUID(eid))
+    assert engagement is not None
+    engagement.status = EngagementStatus.COMPLETED
+    engagement.terminal_reason = "TOKEN_BUDGET_EXCEEDED"
+    engagement.safety_policy = {"token_budget": 0}
+    await db_session.commit()
+    stale = (
+        "Wrap-up (TOKEN_BUDGET_EXCEEDED) after 6 steps. Remaining goals: "
+        "https://target.example. Engagement 指挥测试任务 initialized\n"
+        "原因：会话 token 预算耗尽（TOKEN_BUDGET_EXCEEDED）。"
+    )
+    wrap = CheckpointNode(
+        engagement_id=engagement.id,
+        parent_id=None,
+        branch_name="main",
+        node_type=CheckpointNodeType.COMPACTION,
+        state_snapshot={
+            "active_goals": ["https://target.example"],
+            "working_memory_summary": stale,
+            "step_count": 6,
+        },
+        payload={"wrapup": True, "reason": "TOKEN_BUDGET_EXCEEDED", "step_count": 6},
+    )
+    db_session.add(wrap)
+    await db_session.commit()
+
+    instruction = "继续深入挖掘 /zcy-admin 和前端 JS 接口"
+    command_engine.router.push(
+        "STRATEGIST",
+        {
+            "action": "finalize",
+            "summary": "未自检的过早总结",
+            "blocked_reason": "当前无可用工具",
+        },
+        {
+            "action": "finalize",
+            "summary": "覆盖 JS 与 API 后结束",
+            "blocked_reason": "当前无可用工具",
+        },
+    )
+    response = await client.post(
+        f"/api/v1/engagements/{eid}/interventions",
+        json={"instruction": instruction, "branch_name": "main"},
+        headers=bearer(token),
+    )
+    assert response.status_code == 201, response.text
+    data = response.json()["data"]
+    assert data["node_type"] == "HUMAN_INTERVENTION"
+    assert data["branch_name"].startswith("cmd-")
+    assert data["parent_id"] == str(wrap.id)
+    memory = data["state_snapshot"]["working_memory_summary"]
+    assert instruction in memory
+    assert RESUME_SYSTEM_NOTICE in memory
+    assert "Wrap-up (TOKEN_BUDGET_EXCEEDED)" not in memory
+    assert "TOKEN_BUDGET_EXCEEDED" not in memory
+
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        statuses = [
+            event.data.get("status")
+            for event in bus.buffered(eid)
+            if event.type == EVENT_ENGAGEMENT_STATUS
+        ]
+        if "COMPLETED" in statuses:
+            break
+        await asyncio.sleep(0.05)
+    statuses = [
+        event.data["status"]
+        for event in bus.buffered(eid)
+        if event.type == EVENT_ENGAGEMENT_STATUS
+    ]
+    assert statuses[0] == "RUNNING"
+    assert "COMPLETED" in statuses
+    # The first premature finalize was rejected by the self-check guard.
+    assert len(command_engine.router.requests_for("STRATEGIST")) == 2
+
+    audit = await db_session.scalar(
+        select(AuditLog)
+        .where(
+            AuditLog.resource_id == eid,
+            AuditLog.action == "engagement.intervention.submitted",
+        )
+        .order_by(AuditLog.created_at.desc())
+    )
+    assert audit is not None
+    assert audit.after_snapshot is not None
+    assert audit.after_snapshot["previous_status"] == "COMPLETED"

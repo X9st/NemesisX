@@ -23,7 +23,7 @@ import { McpServerDrawer } from '@/features/tools/McpServerDrawer'
 import { usePermissions } from '@/hooks/usePermissions'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
-import { mcpStatusLabel, mcpStatusTone, mcpTransportLabel } from '@/lib/labels'
+import { mcpStatusLabel, mcpTransportLabel } from '@/lib/labels'
 import { toast } from '@/stores/toastStore'
 
 interface McpServersTabProps {
@@ -179,7 +179,7 @@ export function McpServersTab({ workspaceId }: McpServersTabProps) {
             return (
               <li
                 key={server.id}
-                className="flex flex-col gap-3 rounded-lg border border-line bg-panel px-4 py-3.5"
+                className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-3.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
@@ -194,19 +194,19 @@ export function McpServersTab({ workspaceId }: McpServersTabProps) {
                               : 'bg-ink-subtle'
                         }`}
                       />
-                      <h3 className="text-sm font-semibold text-ink">{server.name}</h3>
+                      <h3 className="text-sm font-semibold text-slate-900">{server.name}</h3>
                       <Badge tone="neutral" mono>
                         {mcpTransportLabel(server.transport)}
                       </Badge>
-                      <Badge tone={mcpStatusTone(server.status)}>
+                      <Badge tone="neutral">
                         {mcpStatusLabel(server.status)}
                       </Badge>
                       {!server.is_enabled ? <Badge tone="neutral">已停用</Badge> : null}
                     </div>
-                    <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
+                    <p className="mt-1 text-[13px] leading-relaxed text-slate-700">
                       {server.description || '未填写描述'}
                     </p>
-                    <p className="mt-1.5 truncate font-mono text-[13px] text-ink-subtle">
+                    <p className="mt-1.5 truncate font-mono text-[13px] text-slate-600">
                       {server.endpoint_url}
                     </p>
                   </div>
@@ -255,12 +255,12 @@ export function McpServersTab({ workspaceId }: McpServersTabProps) {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink-subtle">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-slate-600">
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => toggleExpanded(server.id)}
-                    className="inline-flex items-center gap-1 rounded-md border border-line bg-canvas px-2 py-1 text-[13px] font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+                    className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-[12px] font-medium text-slate-700 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
                   >
                     {isOpen ? (
                       <ChevronDown className="size-3.5" aria-hidden="true" />
@@ -285,27 +285,27 @@ export function McpServersTab({ workspaceId }: McpServersTabProps) {
                 ) : null}
 
                 {isOpen ? (
-                  <div className="rounded-md border border-line bg-canvas/60">
+                  <div className="rounded-lg bg-slate-50">
                     {tools.length === 0 ? (
-                      <p className="px-3 py-3 text-[13px] text-ink-subtle">
+                      <p className="px-3 py-3 text-[13px] text-slate-600">
                         尚未同步到任何工具，点击右上角「同步 / 测活」拉取工具列表。
                       </p>
                     ) : (
-                      <ul className="divide-y divide-line">
+                      <ul className="divide-y divide-slate-200/70">
                         {tools.map((tool) => {
                           const annotations = tool.annotations ?? {}
                           const readOnly = annotations.readOnlyHint === true
                           return (
                             <li key={tool.name} className="flex flex-wrap items-start gap-2 px-3 py-2.5">
                               <div className="min-w-0 flex-1">
-                                <p className="font-mono text-[13px] font-semibold text-ink">
+                                <p className="font-mono text-[13px] font-semibold text-slate-900">
                                   {tool.name}
                                 </p>
-                                <p className="mt-0.5 text-[13px] leading-relaxed text-ink-muted">
+                                <p className="mt-0.5 text-[13px] leading-relaxed text-slate-700">
                                   {tool.description || '无描述'}
                                 </p>
                               </div>
-                              <Badge tone={readOnly ? 'ok' : 'warn'}>
+                              <Badge tone="neutral">
                                 {readOnly ? '只读可用' : '仅主动验证模式'}
                               </Badge>
                             </li>
@@ -337,7 +337,7 @@ export function McpServersTab({ workspaceId }: McpServersTabProps) {
         description={
           <>
             确定删除 MCP 服务「
-            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」吗？新任务将无法再挂载该服务，关联凭证不会被删除。
           </>
         }

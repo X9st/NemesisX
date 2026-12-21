@@ -158,4 +158,129 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
       ),
     )
   })
+
+  it('Token 预算与最大步数默认留空或填 0 表示不限制，提交 0 且不传 max_tokens', async () => {
+    const { unmount } = renderDialog()
+    const dialog = await screen.findByRole('dialog', { name: '新建渗透任务' })
+    fireEvent.click(within(dialog).getByText('高级配置'))
+    fireEvent.change(within(dialog).getByLabelText('任务名称'), {
+      target: { value: '不限制预算' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+      target: { value: 'https://shop.example.com' },
+    })
+    expect(within(dialog).getAllByText('留空或填 0 表示不限制').length).toBeGreaterThanOrEqual(2)
+
+    fireEvent.change(within(dialog).getByLabelText('Token 预算'), { target: { value: '0' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '创建任务' }))
+    await waitFor(() => expect(engagementsApi.createEngagement).toHaveBeenCalledTimes(1))
+    const body = engagementsApi.createEngagement.mock.calls[0]?.[1] as {
+      safety_policy: Record<string, unknown>
+    }
+    expect(body.safety_policy.token_budget).toBe(0)
+    expect(body.safety_policy.max_steps).toBe(0)
+    expect(body.safety_policy.max_concurrency).toBe(3)
+    expect(body.safety_policy.max_branches).toBe(8)
+    expect(body.safety_policy).not.toHaveProperty('max_tokens')
+    unmount()
+
+    engagementsApi.createEngagement.mockClear()
+    renderDialog()
+    const secondDialog = await screen.findByRole('dialog', { name: '新建渗透任务' })
+    fireEvent.click(within(secondDialog).getByText('高级配置'))
+    fireEvent.change(within(secondDialog).getByLabelText('任务名称'), {
+      target: { value: '默认不限制' },
+    })
+    fireEvent.change(within(secondDialog).getByLabelText('测试目标与授权范围'), {
+      target: { value: 'https://shop.example.com' },
+    })
+    fireEvent.click(within(secondDialog).getByRole('button', { name: '创建任务' }))
+    await waitFor(() => expect(engagementsApi.createEngagement).toHaveBeenCalledTimes(1))
+    const secondBody = engagementsApi.createEngagement.mock.calls[0]?.[1] as {
+      safety_policy: Record<string, unknown>
+    }
+    expect(secondBody.safety_policy.token_budget).toBe(0)
+    expect(secondBody.safety_policy.max_steps).toBe(0)
+    expect(secondBody.safety_policy.max_concurrency).toBe(3)
+    expect(secondBody.safety_policy.max_branches).toBe(8)
+  })
+
+  it('最大步数默认提交 0，支持调整 1~5 的最大并发分支数并校验非法值', async () => {
+    const { unmount } = renderDialog()
+    const dialog = await screen.findByRole('dialog', { name: '新建渗透任务' })
+    fireEvent.click(within(dialog).getByText('高级配置'))
+    fireEvent.change(within(dialog).getByLabelText('任务名称'), {
+      target: { value: '不限步数' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+      target: { value: 'https://shop.example.com' },
+    })
+    expect(within(dialog).getAllByText('留空或填 0 表示不限制').length).toBeGreaterThanOrEqual(2)
+    expect(within(dialog).getByLabelText('最大并发分支数')).toHaveValue(3)
+    expect(within(dialog).getByLabelText('最大探索分支数')).toHaveValue(8)
+    fireEvent.change(within(dialog).getByLabelText('最大步数'), { target: { value: '0' } })
+    fireEvent.change(within(dialog).getByLabelText('最大并发分支数'), {
+      target: { value: '5' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('最大探索分支数'), {
+      target: { value: '12' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: '创建任务' }))
+    await waitFor(() => expect(engagementsApi.createEngagement).toHaveBeenCalledTimes(1))
+    const body = engagementsApi.createEngagement.mock.calls[0]?.[1] as {
+      safety_policy: Record<string, unknown>
+    }
+    expect(body.safety_policy.max_steps).toBe(0)
+    expect(body.safety_policy.max_concurrency).toBe(5)
+    expect(body.safety_policy.max_branches).toBe(12)
+    unmount()
+
+    engagementsApi.createEngagement.mockClear()
+    renderDialog()
+    const secondDialog = await screen.findByRole('dialog', { name: '新建渗透任务' })
+    fireEvent.click(within(secondDialog).getByText('高级配置'))
+    fireEvent.change(within(secondDialog).getByLabelText('任务名称'), {
+      target: { value: '默认步数' },
+    })
+    fireEvent.change(within(secondDialog).getByLabelText('测试目标与授权范围'), {
+      target: { value: 'https://shop.example.com' },
+    })
+    fireEvent.change(within(secondDialog).getByLabelText('最大并发分支数'), {
+      target: { value: '6' },
+    })
+    fireEvent.click(within(secondDialog).getByRole('button', { name: '创建任务' }))
+    expect(
+      await screen.findByText('最大并发分支数必须为 1~5 的整数'),
+    ).toBeInTheDocument()
+    expect(engagementsApi.createEngagement).not.toHaveBeenCalled()
+    fireEvent.change(within(secondDialog).getByLabelText('最大并发分支数'), {
+      target: { value: '3' },
+    })
+    fireEvent.change(within(secondDialog).getByLabelText('最大探索分支数'), {
+      target: { value: '13' },
+    })
+    fireEvent.click(within(secondDialog).getByRole('button', { name: '创建任务' }))
+    expect(
+      await screen.findByText('最大探索分支数必须为 1~12 的整数'),
+    ).toBeInTheDocument()
+    expect(engagementsApi.createEngagement).not.toHaveBeenCalled()
+  })
+
+  it('Token 预算为负数时提示校验错误且不提交', async () => {
+    renderDialog()
+    const dialog = await screen.findByRole('dialog', { name: '新建渗透任务' })
+    fireEvent.click(within(dialog).getByText('高级配置'))
+    fireEvent.change(within(dialog).getByLabelText('任务名称'), {
+      target: { value: '非法预算' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+      target: { value: 'https://shop.example.com' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Token 预算'), { target: { value: '-1' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '创建任务' }))
+    expect(
+      await screen.findByText('Token 预算必须为不小于 0 的整数（留空或填 0 表示不限制）'),
+    ).toBeInTheDocument()
+    expect(engagementsApi.createEngagement).not.toHaveBeenCalled()
+  })
 })

@@ -145,7 +145,7 @@ export function AssetDslInput({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-2.5">
+    <div className="flex flex-col gap-2 rounded-xl border border-slate-200/80 bg-white p-2.5">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
           <label htmlFor="asset-dsl-input" className="sr-only">
@@ -170,7 +170,7 @@ export function AssetDslInput({
                 ? '示例: type = "WEB_APP" AND tech ~ "spring"'
                 : '搜索资产，示例: type = "WEB_APP"；留空显示全部资产'
             }
-            className={cn('min-h-10 py-2', !expanded && 'font-sans')}
+            className={cn('min-h-10 bg-white py-2', !expanded && 'font-sans')}
           />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -209,9 +209,9 @@ export function AssetDslInput({
       ) : null}
 
       {expanded ? (
-        <div id="asset-dsl-advanced" className="flex flex-col gap-2 border-t border-line pt-2">
+        <div id="asset-dsl-advanced" className="flex flex-col gap-2 border-t border-slate-200/70 pt-2">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[12px] text-ink-subtle">字段（点击插入）</span>
+            <span className="mr-1 text-[12px] text-slate-600">字段（点击插入）</span>
             {DSL_FIELDS.map((field) => (
               <button
                 key={field}
@@ -219,27 +219,27 @@ export function AssetDslInput({
                 title={DSL_FIELD_TITLES[field] ?? field}
                 onClick={() => insertToken(field)}
                 disabled={disabled}
-                className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
+                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[12px] text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:text-slate-900 disabled:opacity-40"
               >
                 {field}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[12px] text-ink-subtle">运算符（点击插入）</span>
+            <span className="mr-1 text-[12px] text-slate-600">运算符（点击插入）</span>
             {DSL_OPERATORS.map((operator) => (
               <button
                 key={operator}
                 type="button"
                 onClick={() => insertToken(operator)}
                 disabled={disabled}
-                className="rounded border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] text-ink-muted transition-colors duration-150 hover:border-line-strong hover:text-ink disabled:opacity-40"
+                className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[12px] text-slate-700 transition-colors duration-150 hover:border-slate-300 hover:text-slate-900 disabled:opacity-40"
               >
                 {operator}
               </button>
             ))}
           </div>
-          <p className="text-[13px] text-ink-subtle">
+          <p className="text-[13px] text-slate-600">
             示例：<span className="font-mono">type = "WEB_APP" AND tech ~ "spring"</span>
             <span className="mx-1.5">·</span>
             支持 AND / OR / NOT / 括号组合，风险分可用{' '}

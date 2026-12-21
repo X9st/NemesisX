@@ -166,7 +166,7 @@ async def test_engagement_edit_delete_cascades_and_audit(
 
     invalid = await client.patch(
         f"/api/v1/engagements/{eid}",
-        json={"safety_policy": {"max_steps": 0}},
+        json={"safety_policy": {"max_steps": -1}},
         headers=bearer(token),
     )
     assert invalid.status_code == 422

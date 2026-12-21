@@ -176,6 +176,59 @@ export function renderMarkdown(markdown: string | null | undefined): string {
   return sanitizeHtml(markdownToHtml(markdown))
 }
 
+export interface MarkdownSegment {
+  type: 'markdown' | 'code'
+  content: string
+  language?: string
+}
+
+/** Split Markdown into prose and fenced-code segments for copyable code blocks. */
+export function splitMarkdownSegments(markdown: string): MarkdownSegment[] {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const segments: MarkdownSegment[] = []
+  let buffer: string[] = []
+  let codeLines: string[] = []
+  let language = ''
+  let inCode = false
+
+  const flushMarkdown = (): void => {
+    if (buffer.length > 0) {
+      const text = buffer.join('\n')
+      if (text.trim()) {
+        segments.push({ type: 'markdown', content: text })
+      }
+      buffer = []
+    }
+  }
+
+  for (const line of lines) {
+    if (inCode) {
+      if (/^\s*```/.test(line)) {
+        segments.push({ type: 'code', language, content: codeLines.join('\n') })
+        codeLines = []
+        language = ''
+        inCode = false
+      } else {
+        codeLines.push(line)
+      }
+      continue
+    }
+    if (/^\s*```/.test(line)) {
+      flushMarkdown()
+      inCode = true
+      language = line.trim().replace(/^```/, '').trim()
+      codeLines = []
+      continue
+    }
+    buffer.push(line)
+  }
+  if (inCode) {
+    segments.push({ type: 'code', language, content: codeLines.join('\n') })
+  }
+  flushMarkdown()
+  return segments
+}
+
 /** Strip Markdown syntax for compact plain-text previews. */
 export function stripMarkdown(markdown: string | null | undefined): string {
   if (!markdown) {

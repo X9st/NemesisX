@@ -1,13 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Eye, Pencil, Play, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Download,
+  Eye,
+  Pencil,
+  Play,
+  Trash2,
+} from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 
 import type { EngagementOut } from '@/api/types'
-import { Badge } from '@/components/ui/Badge'
 import { IconButton, iconActionClass } from '@/components/ui/IconButton'
 import { ShortId } from '@/components/ui/ShortId'
 import { StatusPill } from '@/components/ui/StatusPill'
 import { TablePagination } from '@/components/ui/TablePagination'
+import { TokenUsage } from '@/components/ui/TokenUsage'
 import { cn } from '@/components/ui/cn'
 import {
   tableBodyRowClass,
@@ -19,10 +30,10 @@ import {
 import {
   EDIT_LOCKED_TOOLTIP,
   FINDING_BUCKETS,
-  PAGE_SIZE,
   canEditConfig,
   engagementDurationSeconds,
   engagementSummary,
+  isBlockedFromDelete,
   toggleSpecFor,
   type SortKey,
   type SortState,
@@ -31,18 +42,19 @@ import {
 import {
   formatCompactDateTime,
   formatCompactDuration,
-  formatTokenUsage,
   summarizeTokens,
 } from '@/lib/format'
-import { operationModeLabel, operationModeTone } from '@/lib/labels'
+import { operationModeLabel } from '@/lib/labels'
 
 function SortHeader({
   label,
+  displayLabel,
   sortKey,
   sort,
   onSort,
 }: {
   label: string
+  displayLabel?: string
   sortKey: SortKey
   sort: SortState | null
   onSort: (key: SortKey) => void
@@ -57,7 +69,7 @@ function SortHeader({
       title={`按${label}排序`}
       aria-label={`按${label}排序`}
     >
-      {label}
+      {displayLabel ?? label}
       <Icon
         className={cn('size-3.5', active ? 'text-accent' : 'text-ink-subtle')}
         aria-hidden="true"
@@ -123,14 +135,14 @@ function EngagementNameCell({
   }
 
   const idLine = (
-    <div className="mt-0.5 font-mono text-[12px] text-ink-subtle">
+    <div className="mt-0.5 text-[12px] text-ink-subtle">
       <ShortId id={engagement.id} label="任务 ID" />
     </div>
   )
 
   if (editing) {
     return (
-      <td className={cn(tableCellClass, 'px-4')}>
+      <td className={cn(tableCellClass, 'w-[168px] max-w-[168px] px-4')}>
         <input
           ref={inputRef}
           value={value}
@@ -148,7 +160,7 @@ function EngagementNameCell({
             }
           }}
           onBlur={cancel}
-          className="h-7 w-44 rounded-md border border-accent/60 bg-panel-raised px-2 text-[13px] font-medium text-ink outline-none transition-colors focus:border-accent disabled:opacity-60"
+          className="h-7 w-full min-w-0 rounded-md border border-accent/60 bg-panel-raised px-2 text-[13px] font-medium text-ink outline-none transition-colors focus:border-accent disabled:opacity-60"
         />
         {idLine}
       </td>
@@ -156,12 +168,12 @@ function EngagementNameCell({
   }
 
   return (
-    <td className={cn(tableCellClass, 'px-4')}>
+    <td className={cn(tableCellClass, 'w-[168px] max-w-[168px] px-4')}>
       <div className="flex min-w-0 items-center gap-1.5">
         <Link
           to="/engagements/$eid"
           params={{ eid: engagement.id }}
-          className="block max-w-[200px] truncate font-medium text-ink hover:text-accent"
+          className="block min-w-0 flex-1 truncate font-medium text-ink hover:text-accent"
         >
           {engagement.name}
         </Link>
@@ -171,7 +183,7 @@ function EngagementNameCell({
             aria-label={`重命名 ${engagement.name}`}
             title="快捷改名"
             onClick={startEditing}
-            className="rounded-md p-1 text-ink-subtle opacity-0 transition hover:bg-panel-raised hover:text-ink group-hover:opacity-100 focus-visible:opacity-100"
+            className="shrink-0 rounded-md p-1 text-ink-subtle opacity-0 transition hover:bg-panel-raised hover:text-ink group-hover:opacity-100 focus-visible:opacity-100"
           >
             <Pencil className="size-3.5" aria-hidden="true" />
           </button>
@@ -186,13 +198,21 @@ interface EngagementsTableProps {
   items: readonly EngagementOut[]
   total: number
   page: number
+  pageSize: number
+  pageSizeOptions: readonly number[]
   sort: SortState | null
   canManage: boolean
   canExport: boolean
+  selectedIds: ReadonlySet<string>
   controllingId: string | null
   exportingId: string | null
+  archivingId: string | null
   onSort: (key: SortKey) => void
+  onArchive: (engagement: EngagementOut, action: 'archive' | 'unarchive') => void
   onPageChange: (page: number) => void
+  onPageSizeChange: (pageSize: number) => void
+  onToggleSelect: (engagement: EngagementOut) => void
+  onToggleSelectAll: (items: readonly EngagementOut[]) => void
   onControl: (engagement: EngagementOut, action: ToggleSpec['action']) => void
   onEdit: (engagement: EngagementOut) => void
   onRename: (engagement: EngagementOut, name: string) => Promise<boolean>
@@ -204,43 +224,77 @@ export function EngagementsTable({
   items,
   total,
   page,
+  pageSize,
+  pageSizeOptions,
   sort,
   canManage,
   canExport,
+  selectedIds,
   controllingId,
   exportingId,
+  archivingId,
   onSort,
+  onArchive,
   onPageChange,
+  onPageSizeChange,
+  onToggleSelect,
+  onToggleSelectAll,
   onControl,
   onEdit,
   onRename,
   onRequestDelete,
   onExport,
 }: EngagementsTableProps) {
+  const headerCheckboxRef = useRef<HTMLInputElement>(null)
+  const showSelection = canManage
+  const selectableItems = items.filter((item) => !isBlockedFromDelete(item.status))
+  const selectedOnPage = selectableItems.filter((item) => selectedIds.has(item.id)).length
+  const allSelected = selectableItems.length > 0 && selectedOnPage === selectableItems.length
+
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = selectedOnPage > 0 && !allSelected
+    }
+  }, [selectedOnPage, allSelected])
+
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-panel">
+    <>
       <div className="overflow-x-auto">
-        <table className={cn(tableClass, 'min-w-[1120px]')}>
+        <table className={cn(tableClass, 'min-w-[1190px] table-fixed')}>
           <thead>
             <tr className={tableHeadRowClass}>
-              <th className={cn(tableHeadCellClass, 'px-4')}>任务名称</th>
+              {showSelection ? (
+                <th className={cn(tableHeadCellClass, 'w-10 px-2.5')}>
+                  <input
+                    ref={headerCheckboxRef}
+                    type="checkbox"
+                    aria-label="选择当前页全部任务"
+                    checked={allSelected}
+                    disabled={selectableItems.length === 0}
+                    onChange={() => onToggleSelectAll(selectableItems)}
+                    className="size-4 cursor-pointer accent-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
+                  />
+                </th>
+              ) : null}
+              <th className={cn(tableHeadCellClass, 'w-[168px] px-4')}>任务名称</th>
               <th className={tableHeadCellClass}>目标 / 描述</th>
-              <th className={tableHeadCellClass}>
+              <th className={cn(tableHeadCellClass, 'w-[96px] whitespace-nowrap')}>
                 <SortHeader label="状态" sortKey="status" sort={sort} onSort={onSort} />
               </th>
-              <th className={tableHeadCellClass}>验证模式</th>
-              <th className={tableHeadCellClass}>
+              <th className={cn(tableHeadCellClass, 'w-[116px] whitespace-nowrap')}>验证模式</th>
+              <th className={cn(tableHeadCellClass, 'w-[104px] whitespace-nowrap')}>
                 <span
                   title="按严重 / 高危 / 中危 / 低危顺序显示未删除漏洞数量"
-                  className="cursor-help"
+                  className="cursor-help whitespace-nowrap"
                 >
-                  漏洞 严/高/中/低
+                  漏洞
                 </span>
               </th>
-              <th className={tableHeadCellClass}>
-                <span className="inline-flex items-center gap-1.5">
+              <th className={cn(tableHeadCellClass, 'w-[140px] whitespace-nowrap')}>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                   <SortHeader
                     label="创建时间"
+                    displayLabel="创建"
                     sortKey="created_at"
                     sort={sort}
                     onSort={onSort}
@@ -248,20 +302,33 @@ export function EngagementsTable({
                   <span className="text-ink-subtle">/</span>
                   <SortHeader
                     label="运行时长"
+                    displayLabel="时长"
                     sortKey="duration"
                     sort={sort}
                     onSort={onSort}
                   />
                 </span>
               </th>
-              <th className={cn(tableHeadCellClass, 'text-right')}>Token 用量</th>
-              <th className={cn(tableHeadCellClass, 'px-4 text-right')}>操作</th>
+              <th className={cn(tableHeadCellClass, 'w-[220px] whitespace-nowrap text-right')}>
+                Token
+              </th>
+              <th
+                className={cn(
+                  tableHeadCellClass,
+                  'w-[204px] min-w-[204px] text-right whitespace-nowrap',
+                )}
+              >
+                操作
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-sm text-ink-muted">
+                <td
+                  colSpan={showSelection ? 9 : 8}
+                  className="px-4 py-10 text-center text-[13px] text-slate-600"
+                >
                   没有匹配当前搜索或筛选条件的渗透任务
                 </td>
               </tr>
@@ -280,36 +347,62 @@ export function EngagementsTable({
                 const countsTitle = FINDING_BUCKETS.map(
                   (bucket) => `${bucket.label} ${counts[bucket.key]}`,
                 ).join(' · ')
+                const blockedFromDelete = isBlockedFromDelete(engagement.status)
+                const selectable = showSelection && !blockedFromDelete
                 return (
                   <tr
                     key={engagement.id}
                     className={cn(tableBodyRowClass, 'group')}
                     data-testid="engagement-row"
                   >
+                    {showSelection ? (
+                      <td className="w-10 px-2.5 py-2 align-middle">
+                        <input
+                          type="checkbox"
+                          aria-label={`选择任务 ${engagement.name}`}
+                          checked={selectedIds.has(engagement.id)}
+                          disabled={!selectable}
+                          title={
+                            blockedFromDelete
+                              ? '任务正在运行或处于活动状态，请先停止或取消后再删除'
+                              : undefined
+                          }
+                          onChange={() => onToggleSelect(engagement)}
+                          className="size-4 cursor-pointer accent-slate-900 disabled:cursor-not-allowed disabled:opacity-35"
+                        />
+                      </td>
+                    ) : null}
                     <EngagementNameCell
                       engagement={engagement}
                       canManage={canManage}
                       onRename={onRename}
                     />
-                    <td className={tableCellClass}>
+                    <td className={cn(tableCellClass, 'min-w-0')}>
                       <p
-                        className="max-w-[220px] truncate text-[13px] text-ink-muted"
+                        className="truncate text-[13px] text-ink-muted"
                         title={summary.title || undefined}
                       >
                         {summary.text}
                       </p>
                     </td>
-                    <td className={tableCellClass}>
+                    <td className={cn(tableCellClass, 'w-[96px] whitespace-nowrap')}>
                       <StatusPill status={engagement.status} />
                     </td>
-                    <td className={tableCellClass}>
-                      <Badge tone={operationModeTone(engagement.operation_mode)}>
+                    <td className={cn(tableCellClass, 'w-[116px] whitespace-nowrap')}>
+                      <span
+                        className={cn(
+                          'inline-flex items-center rounded-md px-1.5 py-0.5 text-[12px] font-medium whitespace-nowrap',
+                          engagement.operation_mode === 'ACTIVE_VERIFY'
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'bg-slate-100 text-slate-600',
+                        )}
+                      >
                         {operationModeLabel(engagement.operation_mode)}
-                      </Badge>
+                      </span>
                     </td>
-                    <td className={tableCellClass}>
+                    <td className={cn(tableCellClass, 'w-[104px] whitespace-nowrap')}>
                       <div
-                        className="flex items-center font-mono text-[13px] tabular-nums"
+                        className="flex items-center whitespace-nowrap text-[13px] font-normal tabular-nums"
                         title={countsTitle}
                         aria-label={`漏洞统计：${countsTitle}`}
                       >
@@ -331,28 +424,37 @@ export function EngagementsTable({
                         ))}
                       </div>
                     </td>
-                    <td className={tableCellClass}>
-                      <p className="font-mono text-[13px] text-ink-muted tabular-nums">
+                    <td className={cn(tableCellClass, 'w-[140px] whitespace-nowrap')}>
+                      <p className="text-[13px] whitespace-nowrap text-ink-muted tabular-nums">
                         {formatCompactDateTime(engagement.created_at)}
                       </p>
-                      <p className="mt-0.5 font-mono text-[12px] text-ink-subtle tabular-nums">
+                      <p className="mt-0.5 text-[12px] whitespace-nowrap text-ink-subtle tabular-nums">
                         {formatCompactDuration(duration)}
                       </p>
                     </td>
-                    <td className={cn(tableCellClass, 'text-right')}>
-                      <span
-                        className="font-mono text-[13px] text-ink-muted tabular-nums"
+                    <td
+                      className={cn(
+                        tableCellClass,
+                        'w-[220px] whitespace-nowrap text-right',
+                      )}
+                    >
+                      <TokenUsage
+                        usage={engagement.token_usage}
+                        className="text-[13px]"
                         title={`总 Token：${summarizeTokens(engagement.token_usage)}`}
-                      >
-                        {formatTokenUsage(engagement.token_usage)}
-                      </span>
+                      />
                     </td>
-                    <td className={cn(tableCellClass, 'px-4')}>
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td
+                      className={cn(
+                        tableCellClass,
+                        'w-[204px] min-w-[204px] whitespace-nowrap',
+                      )}
+                    >
+                      <div className="flex items-center justify-end gap-0.5">
                         <Link
                           to="/engagements/$eid"
                           params={{ eid: engagement.id }}
-                          className={iconActionClass('neutral')}
+                          className={iconActionClass('neutral', 'bare')}
                           aria-label={`进入工作台 ${engagement.name}`}
                           title="进入工作台"
                         >
@@ -360,6 +462,7 @@ export function EngagementsTable({
                         </Link>
                         {canManage ? (
                           <IconButton
+                            variant="bare"
                             icon={ToggleIcon}
                             label={
                               toggle
@@ -388,6 +491,7 @@ export function EngagementsTable({
                             }
                           >
                             <IconButton
+                              variant="bare"
                               icon={Pencil}
                               label={`编辑配置 ${engagement.name}`}
                               title={
@@ -402,6 +506,7 @@ export function EngagementsTable({
                         ) : null}
                         {canExport ? (
                           <IconButton
+                            variant="bare"
                             icon={Download}
                             label={`导出任务包 ${engagement.name}`}
                             title="导出任务包"
@@ -409,8 +514,34 @@ export function EngagementsTable({
                             onClick={() => onExport(engagement)}
                           />
                         ) : null}
+                        {canManage && engagement.status === 'ARCHIVED' ? (
+                          <IconButton
+                            variant="bare"
+                            icon={ArchiveRestore}
+                            label={`取消归档 ${engagement.name}`}
+                            title="取消归档，恢复到归档前的状态"
+                            loading={archivingId === engagement.id}
+                            onClick={() => onArchive(engagement, 'unarchive')}
+                          />
+                        ) : null}
+                        {canManage && engagement.status !== 'ARCHIVED' ? (
+                          <IconButton
+                            variant="bare"
+                            icon={Archive}
+                            label={`归档 ${engagement.name}`}
+                            title={
+                              blockedFromDelete
+                                ? '任务正在运行或处于活动状态，请先停止或取消任务后再归档'
+                                : '归档任务'
+                            }
+                            disabled={blockedFromDelete || archivingId !== null}
+                            loading={archivingId === engagement.id}
+                            onClick={() => onArchive(engagement, 'archive')}
+                          />
+                        ) : null}
                         {canManage ? (
                           <IconButton
+                            variant="bare"
                             icon={Trash2}
                             tone="danger"
                             label={`删除 ${engagement.name}`}
@@ -429,10 +560,12 @@ export function EngagementsTable({
       </div>
       <TablePagination
         page={page}
-        pageSize={PAGE_SIZE}
+        pageSize={pageSize}
+        pageSizeOptions={pageSizeOptions}
+        onPageSizeChange={onPageSizeChange}
         total={total}
         onPageChange={onPageChange}
       />
-    </div>
+    </>
   )
 }

@@ -53,3 +53,123 @@
 - 部署配置：`deploy/.env.example` / `deploy/docker-compose.yml` 新增 `MCP_ALLOWED_HOSTS`；控制面依赖新增 `python-multipart`。
 - 追加（2026-12-21）：`GET /api/v1/workspaces/{wid}/builtin-tools` 从工具注册表动态汇总内置工具（中文名/说明/分类/绑定角色/模式/参数 Schema/检查点 TOOL_CALL 调用次数）；`PATCH/DELETE /builtin-tools/{name}` 支持工作空间所有者配置非核心工具启停与调用提示词、恢复默认并写审计（`builtin_tool_overrides` 表，迁移 `0003_builtin_tool_overrides`），编排器加载扩展时应用覆盖配置；`/tools` 默认展示「系统内置工具」三列卡片网格，支持搜索/模式筛选与 `SlideDrawer` 结构化参数详情。
 - 追加（2026-12-21）：内置 4 套系统预置技能（`app/domain/services/builtin_skills.py`：`web-recon-baseline` / `api-authz-audit` / `vuln-verify-workflow` / `sast-triage-guide`，`source_type='builtin'`，工作空间创建时自动初始化并在技能/任务接口幂等补齐；内置技能仅允许启停、不可编辑/删除，可复制为自定义技能）。`GET /skills` 与详情响应新增 `call_count` / `last_used_at`（按检查点 `payload->'skills'` 去重统计任务加载次数与最近时间）；前端 `/skills` 新增 4 项 KPI 概览卡片、内置徽标、调用次数/最近使用时间，以及内置技能「查看详情」「复制为自定义」「启停开关」操作。
+
+## 工作台体验优化（失败重试 / 按需节点详情 / 新手友好化）
+
+- 后端恢复链路：`POST /api/v1/engagements/{eid}/control` 的 `start`/`resume` 现在允许 `FAILED` / `PAUSED` / `CANCELLED` 从最新检查点继续（仅 `COMPLETED`/`ARCHIVED` 返回 409）；`POST /interventions` 也允许对 `FAILED`/`CANCELLED` 任务注入新指令并 fork 分支重试，历史检查点完整保留。
+- 工作台顶部：主状态操作按钮按状态切换（`启动任务`/`暂停任务`/`继续执行`/`重试 / 继续`），移除标题下方冗长护栏说明改由模式标签 Tooltip 展示，战果胶囊移至次行并降低视觉权重；新增 `TerminalReasonCard` 以人话展示失败/终止原因。
+- 节点详情改版：右侧详情默认收起，点击工具卡片/画布/大纲节点按需滑出，头部提供 `X` 关闭按钮；`ThoughtChainTab` 默认以键值卡片展示执行动作、目标地址、响应状态与耗时、结果摘要/失败原因，原始 `payload`/`state_snapshot` JSON 折叠在默认收起的「查看原始技术数据」中。
+- 底部指挥框：`FAILED`/`CANCELLED` 状态可输入补充说明并触发「带新指令重试」。
+- 测试：新增 `tests/test_engagement_resume.py`、`WorkbenchHeader.test.tsx` 状态按钮测试与 `WorkbenchPage.test.tsx` 细节抽屉/失败重试测试；selfcheck 全绿（328 backend / 162 frontend）。
+
+## 工作台单行工具栏 + Token 预算默认不限制（继续执行）
+
+- 顶部工具栏：`WorkbenchHeader` 合并为单行 `h-12` 工具栏（返回、截断名称+完整标题/ID Tooltip、状态徽标+结束原因 Tooltip、对话流/拓扑画布紧凑分段、多路径时显示路径下拉、极简战果 `资产 X · 漏洞 X · 流量 X · 108k Token`、8px 呼吸连接圆点、单个可点击安全护栏模式胶囊 `ModeBadge`、图标导出/终止、主操作按钮）；移除第二行与 `ShortId`/结束原因徽标。
+- Token 预算：`OrchestratorConfig.max_tokens` 默认 0；`safety_policy.token_budget` / `max_tokens` 允许 0（不限制），`_effective_limits` 返回 `max_tokens=None` 跳过所有预算检查；`EngagementControlRequest` 新增可选 `token_budget`（≥0），`control` 接口 atomic 热更新预算后 `commit` 再启动引擎（修复快速任务终态被请求会话覆盖的竞态）；`PATCH` 在执行中仅允许修改预算键；`COMPLETED + TOKEN_BUDGET_EXCEEDED/EXHAUSTED` 允许 `resume`。
+- 前端：`controlEngagement(id, action, { tokenBudget })`；工作台对预算耗尽的完成任务显示「解除限制并继续」并调用 `resume` + `token_budget: 0`，`TerminalReasonCard` 展示提前收尾提示；新建/编辑任务表单 Token 预算改为「Token 预算」留空或 0 表示不限制并提交 `token_budget`。
+- Skill 注入优化：`orchestrator_extensions` 改为先注入全部技能索引（名称/标签/简短描述），仅按当前任务/查询关键词匹配 Top-2 注入完整正文（单技能时直接注入，上限 12k 字符），Strategist/Operator 每轮按各自查询生成。
+- 测试：新增 `tests/test_token_budget.py`、扩充 `test_engagement_resume.py` 与前端 `WorkbenchHeader`/`WorkbenchPage`/`CreateEngagementBindings` 用例；selfcheck 全绿（333 backend / 170 frontend）；control-plane 与 web 已重建 healthy。
+
+## Agent 自主探索与恢复逻辑修复（幽灵预算记忆 / 提示词升级 / COMPLETED 继续指挥）
+
+- 事故定位：任务 `漏洞挖掘` 首次运行至 6 步时因旧默认 `max_tokens=100000` 收尾为 `TOKEN_BUDGET_EXCEEDED`；点击「解除限制并继续」后，工作记忆仍残留 `Wrap-up (TOKEN_BUDGET_EXCEEDED) ...`，Strategist 误判预算仍耗尽，仅再探测 2 次首页即主动 `finalize`（`terminal_reason=null`，同时把旧收尾原因写进最终结论）；此外用户写在 `safety_policy.note` 的详细挖掘规则此前从未注入模型提示词。
+- 恢复记忆清理：`app/engine/state.py` 新增 `apply_resume_context`（清除 `Wrap-up (...)` 前缀、`TOKEN_BUDGET_EXCEEDED/EXHAUSTED` 片段与「预算耗尽」措辞，追加固定 `[系统通知] 任务已恢复执行，当前无 Token 预算限制，请忽略此前的停止/预算耗尽提示，继续深入测试未完成的攻击面。`）；在 `orchestrator_lifecycle._prepare_branch` 最新检查点续跑路径、`fork_service.create_fork_checkpoint` 与带父节点的人工干预检查点处生效。
+- 规划/执行提示词升级：新增 `templates/strategist.v2.md`（深挖攻击面链路、禁止重复请求、拒绝首页级空结论、结束前 JS/API 自检）、`templates/operator.v2.md`（禁止重复 URL/Method/参数、反馈重复后转向新路径）；`ACTIVE_VERSIONS` strategist/operator 升至 v2；`orchestrator` 将 `safety_policy.note` 与人工指令合并注入 `{{instruction}}`（标签：任务目标与规则 / 最新人工指令）；技能提示词上限调至 16k 字符以完整容纳 src-hunt。
+- 编排器硬约束：`replay_http` 命中 `attempted_action_hashes` 时不再下发 runner，直接返回 `该请求已执行过，请转向新的路径或 JS 文件分析` 并写入工作记忆/检查点； Strategist 在 `step_count<=8` 且上下文存在 apiURL/JS/API 等线索时首次 `finalize` 被拦截，写入 PLAN 检查点 `finalize_rejected=true` / `reason=SELF_CHECK_REQUIRED` 并追加 `[系统自检]` 提醒后重新规划（每次运行最多一次）。
+- 继续指挥：`POST /interventions` 仅拒绝 `ARCHIVED`（`任务已归档，无法发送指挥指令`）；`COMPLETED` 发送指令会自动 fork 人工干预分支、清理记忆、将状态唤醒为 `RUNNING` 并继续执行；前端 `CommandInputBar` 仅在 `ARCHIVED` 禁用，`COMPLETED` 提示「唤醒并继续」，发送成功 Toast「指令已提交，任务已唤醒继续执行」。
+- 测试：新增 `tests/test_autonomy_guard.py`（重复拦截、finalize 自检、note/规则注入），扩展 `test_intervention_command.py`（COMPLETED 唤醒与记忆清理）、`test_engagement_resume.py`（恢复清理预算耗尽记忆）、`test_orchestrator.py`（重复请求仅首包下发）；前端 `WorkbenchPage.test.tsx` 新增 COMPLETED 发指令唤醒与 ARCHIVED 禁用用例。selfcheck 全绿（338 backend / 171 frontend）；control-plane 与 web 已重建 healthy。
+
+## 探索能力升级：放宽步数 / 响应线索提取 / 规划引擎自动派发探索分支
+
+- 步数限制：`OrchestratorConfig.max_steps` 默认 12→100，`safety_policy.max_steps` 允许 0（不限制，schema 校验非负）；编排器改为按「本轮 run_steps」计步，恢复/唤醒/重试不再把历史 `snapshot.step_count` 计入上限；`Wrap-up` 文本与 payload 记录 `run_steps`（历史累计 `step_count` 保留）；`remaining_steps` 支持 unlimited。前端新建/编辑表单最大步数允许 0，提示「留空默认 100，填 0 表示不限制步数」。
+- HTTP 观测增强：新增 `app/engine/http_evidence.py`（`extract_http_evidence` / `normalize_url` / `normalize_request_key`）；`_record_observation` 输出高价值线索（`<script src>`、`<link>/<a href>`、`<form>`、内联 `SITE_CONFIG/apiURL/socketURL`、响应头 Server/Location/Set-Cookie 等、脚本/接口路径）与最多 3000 字符有效正文摘要，工作记忆上限提升到 12,000 字符并保留最近 2 条观测块，结构化线索写入 `CheckpointStateSnapshot.discovered_clues`。
+- 语义去重：`replay_http` 按归一化请求身份（方法 + 归一化 URL：`/`、`/index.html`、`/?_r=` 等价，忽略噪声参数 + 请求头/请求体）存入 `attempted_request_keys`，重复请求直接拦截并反馈「该请求已执行过，请转向新的路径或 JS 文件分析」。
+- 规划引擎自动派发：新增 `ExplorationBranch` 模型与迁移 `0004_exploration_branches`（branch_name/title/objective/source/status/priority/root_checkpoint_id/summary）；Strategist v2 支持 `dispatch` 动作（中文标题分支列表），并在 finalize 时基于 `discovered_clues` 自动派生方向（前端 JS 路由与接口提取 / 后台接口与鉴权排查（路径）/ WebSocket 接口安全测试 / 登录与认证流程测试，至少 2 个线索时）；`Orchestrator.run_branch` 顺序消费 PENDING 队列，每个分支以独立根检查点（step_count=0、active_goals=[objective]）执行并产出阶段结论，全部完成后才置 COMPLETED；`create_fork_checkpoint` 等人工分支同步登记 `source=HUMAN` 中文标题。
+- API/前端：新增 `GET /api/v1/engagements/{eid}/branches`（`app/api/engagement_branches.py`，返回标题/来源/状态/步数）；左侧「执行大纲」改为中文标题 + 来源标签（自动规划/人工指令/主路径）+ 状态图标（待探索/运行中/已完成/失败/暂停）+ 步数，`main`/`cmd-*`/`auto-*` 等底层 ID 收进 Tooltip；顶部路径筛选同步显示中文标题；工作台在检查点/状态变化时刷新分支列表。
+- 测试：新增 `tests/test_http_evidence.py`、`tests/test_exploration_branches.py`、`tests/test_step_limits.py`，扩充 `test_autonomy_guard.py`（语义去重）与 `test_intervention_command.py`（人工分支元数据）；前端新增最大步数 0 提交、自动规划分支大纲展示等用例。selfcheck 全绿（346 backend / 174 frontend），alembic 升级到 `0004_exploration_branches` 且 check 通过；control-plane 与 web 已重建 healthy。
+
+## 不限步数/预算 + 并发探索分支 + 工作台四角色视图
+
+- 默认不限制：`OrchestratorConfig` 默认 `max_steps=0`、`max_tokens=0`、`max_concurrency=3`；`max_steps=0` 与 `token_budget=0` 均跳过上限中断；`safety_policy.max_concurrency` 校验 1~5；前端新建/编辑表单「最大步数」「Token 预算」统一提示「留空或填 0 表示不限制」，留空提交 0，并新增「最大并发分支数」（默认 3，1~5）。
+- 并发调度：新增 `app/engine/orchestrator_queue.py`（`OrchestratorQueueMixin`），`run_branch` 主分支结束后用 `asyncio.Semaphore(max_concurrency)` 并发消费探索分支队列；`ExplorationBranch` 状态 RUNNING/PENDING 均视为未完成，`_finish_branch` 仅在无未完成分支时置 COMPLETED，`_drain_exploration_branches` 兜底完成竞态；各分支独立根检查点/工作记忆/检查点互不覆盖，锁竞争用 `FOR UPDATE SKIP LOCKED` 领取队列；并发分支共用同一 `RunnerGateway` 与 engagement_id（共享 SafetyGateway QPS/熔断策略），检查点事件通过事件总线实时推送（含 branch_name 进度）。
+- 工作台四角色与规划视图：`roleStyles.ts` 定义规划/执行/验证/整理语义色（accent/ok/warn/中性）；`OutlineSidebar` 顶部新增「当前协作状态」四角色微标（运行中按最新节点高亮当前角色并呼吸，其余置灰），探索列表上方新增可点击互斥选中项「规划引擎 · 全局研判」（运行状态图标 + 决策次数角标）；新增 `PlannerStream.tsx` 展示规划引擎全局记录（威胁线索汇总：JS/API/后台路径/表单/WebSocket；派发决策理由、目标拆解、分支阶段结论与可点击「进入分支探索」快捷链接；阶段性总结与最终结论）；选中分支时中间区域仅展示该分支检查点；`ConversationStream` 与 `ToolCallCard` 保留无边框极简排版并增加角色语义微标（规划/执行/验证/整理；工具调用右侧标明执行引擎/验证引擎及 Tooltip）。
+- 测试：更新 `test_step_limits.py`（默认 0 与 0 覆盖 config 限制、非法 max_concurrency 422）、`test_exploration_branches.py`（新增 5 分支并发、并发上限=2、状态/检查点隔离、共用 engagement_id 与 SSE 事件断言）；前端新增协作状态条、规划视图按钮/切换、线索汇总/派发决策/跳转分支、工具角色徽标、默认步数/并发表单校验测试。selfcheck 全绿（347 backend / 179 frontend）；control-plane 与 web 已重建 healthy。
+
+## 工作台顶部精简 + 拓扑树状布局 + 任务详情抽屉
+
+- 顶栏精简：移除 `WorkbenchHeader` 中「对话流 | 拓扑画布」右侧的路径选择下拉框及相关 props（branches/branchTitles/branchFilter/onBranchFilterChange），路径切换统一由左侧执行大纲承担；任务标题右侧新增 `Info` 图标按钮打开任务详情。
+- 拓扑画布（`TopologyCanvas.tsx`，保留 `AttackGraph` 兼容导出）：`graph/buildGraph.ts` 拆出 `graph/describe.ts` 并重写为自顶向下树状布局——任务根节点（目标）→ 分支锚点（主路径 / 自动规划 / 人工指令，带中文标题与来源徽标）→ 各分支列内纵向链式节点；默认缩放 `DEFAULT_TOPOLOGY_ZOOM=0.9`（min 0.35 / max 1.8），取消全图 fitView 蚂蚁线，`onInit`/聚焦时 `setCenter` 定位根节点或 `focusBranch` 对应分支；连续 ≥3 次工具调用按分支折叠为 `toolGroup` 节点（可展开/收起查看内部工具节点）；节点按四角色语义色（规划 accent / 执行 ok / 验证 warn / 整理 neutral）区分并带 `data-role`，点击任意节点（含分支锚点/工具组）按 `checkpointId` 打开右侧详情抽屉。
+- 任务详情抽屉：新增 `EngagementDetailsDrawer.tsx`（基于 `SlideDrawer`，新增 `headerActions` 插槽）；展示任务描述与完整换行指令备注（`safety_policy.note`）、测试目标与自动推导的授权范围域名/IP 列表、运行配置（安全模式/并发数/最大步数/Token 预算/扫描节点条件）、已挂载 Skill/MCP/自定义工具名称（按绑定 ID 过滤查询）；右上角「编辑配置」快捷按钮关闭详情并打开 `EditEngagementDrawer`，保存后刷新任务数据。
+- 测试：更新 `WorkbenchHeader.test`（无路径下拉 + 详情按钮）、`AttackGraph.test`（树状坐标/边/角色/折叠分组/ToolGroupNode/BranchNode）、新增 `TopologyCanvas.test`、`EngagementDetailsDrawer.test`、`WorkbenchPlannerView.test`（从页面测试拆分）；selfcheck 全绿（347 backend / 188 frontend），web 容器已重建 healthy。
+
+## 执行链路收敛：分支防增殖、子分支隔离、共享去重、沙箱修复与取消清理
+
+- 分支护栏：仅 `main` 允许 `dispatch`；子分支输出 `dispatch` 被拦截并写入 `dispatch_rejected/CHILD_BRANCH_DISPATCH_FORBIDDEN` 与固定反馈；新增 `max_branches`（默认 8，1~12，`safety_policy.max_branches`，前端高级配置可调）与 `prepare_branch_specs` 主题桶+关键词相似度语义去重（WebSocket/JS/后台鉴权等桶各保留一条）；`parse_dispatch_specs` 放宽到最多 12 条。
+- 子分支隔离：`build_child_snapshot` 不再复制父级 12k 工作记忆与全部线索，仅注入目标范围/本分支 objective/相关线索（≤3000 字符、线索按主题桶筛选）；子分支零工具调用前 `finalize` 被拒绝（`NO_TOOL_EXECUTION`，要求执行核心探测或提供 `blocked_reason`）；子分支 `dispatch` 循环 3 次后暂停该分支。
+- 共享去重与成本：新增 `engagement_request_fingerprints` 表（迁移 0005）与 `request_dedupe.py`，通过 `INSERT ... ON CONFLICT DO NOTHING` 原子认领请求指纹（Method+归一化 URL+关键请求头+Body），跨分支重复请求直接拦截并附带来源分支/检查点/线索指针，同时保留 Cookie 等鉴权差分；策略模板重排为静态规则前缀+动态快照，便于 Prompt Cache；策略输出上限提升至 4096 以修复截断导致 `INVALID_AGENT_OUTPUT`。
+- 工具修复：Go sandbox `docker.go` 修复 `container name not found in run args` 的 off-by-one；`parseToolArguments` 强制 `{"args":[...]}`（拒绝 `{"command":...}`）；control-plane 新增 `tool_args.py` 校验并返回结构化修正提示（拒绝 `bash -c`/换行/空字节，保留 URL `&`）；runner `runTool` 将 stdout/stderr（截断）写回 `result_json` 并透传模型；compose runner 安装 docker-cli、挂载 docker.sock、暴露 18090 映射网关代理并新增 `nemesisx/sandbox-tools:local` 沙箱镜像；gateway CA PEM 通过环境变量 base64 写入沙箱 `/tmp` tmpfs 并修正 `SSL_CERT_FILE`。
+- WS 与反失控：`derive_branch_specs` 在无 WS 工具且无凭证时不拆 WebSocket 分支；策略/执行提示词加入「HTTP GET 不能替代 WS 握手、401/业务未授权且无凭证时记录未测并结束」与 execute_tool 参数规范；分支级 `failure_streak`/`repeat_streak` 达 3 自动暂停该分支（`BRANCH_PAUSED`）不影响其他分支；`POST /engagements/{eid}/branches/{name}/skip` 跳过待探索分支；取消任务原子清理所有 PENDING 分支，人工指令唤醒不再复活旧队列；大纲待探索分支新增悬停跳过图标。
+- 测试：新增 `tests/test_branch_guardrails.py`、`tests/test_request_dedupe.py`、`tests/test_tool_args.py`，扩展 Go sandbox/runner 测试及前端大纲跳过/表单上限测试；selfcheck 全绿（361 backend / 189 frontend）。
+- 真实冒烟（cggl.ywicc.edu.cn，60s 手动取消）：2 条探索分支（无增殖），6 次工具调用 0 失败 0 重复，成功拉取并解析 `assets/index.3ff01391.js`（提取 `/zcy-admin`、SITE_CONFIG apiURL、登录路由等），curl 沙箱经 SafetyGateway 代理返回正常 stdout；总 Token 81,178（20 次 LLM 调用），单次工具平均约 13.5k Token。
+
+## 工作台极致减法（移除底部抽屉 / 沉浸式隐藏全局顶栏）
+
+- 底部抽屉彻底移除：删除 `BottomDrawer.tsx`、`SandboxTerminal.tsx`、`SideQuestionsPanel.tsx`、`TrafficTable.tsx` 及 `TrafficTable.test.tsx`；`WorkbenchPage` 移除 `drawerTab/drawerCollapsed/terminal/clearTerminal` 状态与渲染，仅保留中间唯一主输入框 `CommandInputBar`；顶栏流量胶囊改为选中当前/最新检查点并打开右侧节点详情「HTTP 流量」Tab；单次工具调用结果在对话流展开或右侧抽屉查看。
+- 沉浸式全屏工作台：`AppShell` 在 `/engagements/:eid` 路径隐藏外层全局 `<header>`（工作区切换、全局搜索框、主题切换、用户头像），保留折叠侧边栏、全局 `CommandPalette`（Cmd+K 仍可唤起）与 Toast；外层容器增加 `data-workbench-immersive="true"`；其他列表/管理页保持原样。
+- 顶栏路径下拉框已删除（统一由左侧执行大纲切换规划引擎/分支）；拓扑画布树状分叉布局（根节点→分支锚点→分支列内节点、默认 0.9 缩放、≥3 连续工具调用折叠）与任务详情 `SlideDrawer`（`safety_policy.note`/授权范围/运行配置/挂载 Skill/MCP/工具/编辑配置入口）保持有效。
+- 测试：重写 `WorkbenchPage.test.tsx` 默认交互用例（断言无底部抽屉/Tab、曝光右侧 HTTP 流量详情），新增 `AppShell.test.tsx`（工作台隐藏全局导航、普通页保持、命令面板常驻）；删除旧 `TrafficTable.test.tsx`。selfcheck 全绿（361 backend / 188 frontend），web 容器已重建 healthy。
+
+## 工作台视觉精修（浅灰底悬浮卡片 / 极简大纲 / 对话流去胶囊）
+
+- 移除顶部全宽提示横幅：删除 `TerminalReasonCard.tsx`（任务已终止/中断大红框）与 `BreakerBanner.tsx`，并移除 `WorkbenchPage` 中「当前实时事件来自探索路径」提示条及相关未用辅助函数；失败/预算状态仅通过顶栏状态胶囊与主操作按钮表达。
+- 布局重构：工作台根节点切换为 `.workbench-light` 浅色作用域（`styles/index.css` 覆盖浅色令牌：白底/浅灰分隔/深灰强调，尽量降低高饱和色），主背景 `bg-[#F8F9FA]`、内容区 `p-3 gap-3`；左侧大纲与右侧主视图（对话流/规划视图/拓扑画布 + 输入框）、右侧节点详情改为独立 `bg-white rounded-xl border border-slate-200/80` 圆角悬浮卡片；关联抽屉（任务详情/编辑配置/新建分支/模式确认）通过 `SlideDrawer`/`Modal` 新增的 `surfaceClassName="workbench-light"` 同步浅色化。
+- 执行大纲瘦身：删除「当前协作状态」「规划状态」区块和横向分割线；顶部仅保留标题 + 紧凑 Token 统计（`入 112k · 出 12.3k`）；内容仅用 12px 轻灰小标题分组（`规划引擎` / `探索路径` / `已发现漏洞`），分支项保留来源与步数极简两行信息，选中态统一 `bg-slate-100 rounded-lg`，漏洞保留克制的严重级别徽标。
+- 对话流降噪：`ToolCallCard` 工具行移除分支 ID 胶囊与角色底色胶囊，角色/分支收进行悬停 Tooltip 与展开详情；单行结构为箭头 + 淡灰图标 + 无衬线工具名 + 截断摘要 + 右侧纯文字耗时/状态码 + 绿勾/红叉；操作图标改为悬停淡入（`opacity-0 group-hover:opacity-100`）；`ConversationStream` 思考行与总结卡片移除饱和角色胶囊，统一 `text-slate-800/500/400` 层级与 `bg-slate-50/80` 卡片底色，时间/统计改为无衬线 `tabular-nums`，等宽字体仅保留在展开的 URL/请求与代码片段。
+- 顶栏与配色：主操作按钮（启动/继续/重试/解除限制并继续/发送指令）使用 `Button` 新增 `dark` 变体 `bg-slate-900 hover:bg-slate-800 text-white`；顶栏改为浅灰背景无底边框、白底分段式视图切换、低饱和模式标签与图标按钮；连接状态/漏洞红点仅保留小面积语义色。
+- 验证：更新 `WorkbenchPage`/`OutlineSidebar`/`ConversationStream`/`WorkbenchHeader` 相关断言并新增浅灰布局、紧凑 Token 统计、无横幅与悬停提示用例；`bash scripts/selfcheck.sh` 全绿（361 backend / 189 frontend），web 容器已重建并 healthy（http://localhost:8080 返回 200）。
+
+## 对比度提升 + 漏洞报告标准化（全中文五段式 + 报告视图/代码复制/流量回填）
+
+- 文字对比度：`.light` 与 `.workbench-light` 主题令牌加深（`--ink #0f172a`、`--ink-muted #1e293b`、`--ink-subtle #475569`）；工作台内清除全部 `text-slate-400/300` 可读文字，标题/漏洞标题/工具名统一 `text-slate-900`，URL/命令摘要/正文 `text-slate-700~800`，时间/耗时/步数/Token/占位提示等次要信息最低 `text-slate-600`；未做调整的通用组件通过浅色令牌同步加深。
+- 漏洞报告后端规范化：新增 `app/domain/services/finding_report.py`（五段式 `漏洞描述/前置条件/复现步骤/危害/修复与建议` 报告构建、简体中文标题兜底、结构校验、原始 HTTP 请求与 curl 生成、胶囊请求提取）；`Verifier` 升级 `verifier.v2.md`（强制简体中文标题/报告/五段式/完整 Burp 原始请求包或 curl/可运行脚本/响应判定依据，max_tokens 4096 并注入真实请求 method/headers/body）；`Strategist` 升级 `strategist.v3.md` 增加中文漏洞报告规范；`_apply_verification` 落库前标准化报告与真实请求，`upsert_finding` 入库强校验/修复，归档导出 `data/findings.json` 增加脱敏后的标准化 `report_md`。
+- 漏洞 API 字段：`FindingOut` 新增 `report_md`（五段式标准报告，旧数据自动由证据请求补全）与 `evidence_request`（来自最新 HTTP_TRAFFIC 证据胶囊的真实触发请求 method/url/headers/body/status_code）；列表、更新、状态流转接口统一返回；OpenAPI/TS 类型同步再生成。
+- 前端报告视图：`InspectorPanel` 增加「漏洞报告」Tab（点击大纲漏洞或对话流漏洞卡片默认打开）并保留次级「HTTP 流量」Tab；新增 `FindingReportTab` 与 `findingReport.ts`（优先 `report_md`、旧数据前端五段式兜底）；`SanitizedMarkdown` 支持 `copyableCode`（围栏代码块渲染 React 节点并带一键复制按钮）；`TrafficReplayTab` 支持 `evidenceRequest` 优先回填真实请求、无请求时展示说明而不再输出空 `url: ""`；`/findings` 详情页同步展示统一「漏洞报告」。
+- 测试：新增后端 `tests/test_finding_report.py`（提示词版本/五段式结构/中文校验/失败修复/真实请求回填）并更新 `test_orchestrator`、`test_autonomy_guard` 提示词版本断言；前端新增 `FindingReport.test.tsx`（五段式渲染、代码块复制、旧数据兜底、重放请求回填）与 markdown 分段测试，更新工作台/对话流测试。`bash scripts/selfcheck.sh` 全绿（前端 38 文件 195 项），`control-plane` 与 `web` 重建后均 healthy。
+
+## 漏洞中心全宽列表 + 独立详情页 + 全站表格字体规范
+
+- 列表重构：`FindingsPage` 删除右侧详情/占位面板与左右分栏，漏洞表格占满 100% 内容宽度；新增独立详情页路由 `/findings/$findingId`（`FindingDetailPage`），点击任意漏洞行或行内「查看详情」跳转详情页，顶部提供「返回漏洞中心」与「查看关联任务」入口。
+- 独立详情页：全宽主栏展示标准全中文五段式漏洞报告（`FindingReportTab`/`SanitizedMarkdown` 代码块一键复制 Burp 请求包/curl/脚本），侧栏提供处理状态流转、PoC 脚本复测/AI 自适应复测/自动选择与最近复测结果，下方展示复测历史与编辑/删除入口；`FindingDetail` 重排为页头 + 主报告 + 侧边操作布局。
+- 表格列宽：漏洞表格改为 `table-fixed` + 固定宽度（级别 88px / 状态 112px / 更新时间 144px / 操作 152px）+ `whitespace-nowrap`，仅漏洞名称列自适应并 `truncate`，操作列固定宽度完整显示；`tableHeadCellClass` 统一加入 `whitespace-nowrap`，成员/资产表格同步固定短列与 nowrap。
+- 字体规范：`tableStyles` 表头 `12px font-medium`、正文 `13px font-normal`；`TablePagination` 去掉分页文案的等宽字体改为无衬线 `tabular-nums`；漏洞中心及列表/管理页清理普通中文/计数/时间上的 `font-mono`（仅保留 ID、URL、代码、请求包与脚本），描述正文统一 13px、对比度沿用加深后的浅色令牌（slate-900/800/600）；`SectionHeader` 描述字号收口为 13px。
+- 测试：更新 `FindingsPage.test.tsx`（点击行/查看按钮跳转详情、无右侧详情面板、分页无等宽、表头 nowrap），新增 `FindingDetailPage.test.tsx`（返回列表、关联任务链接、五段式报告与复制按钮、状态流转/复测、未找到空状态）；`bash scripts/selfcheck.sh` 全绿（39 测试文件 / 199 项），`web` 容器已重建 healthy（`/findings/demo` 深链返回 200）。
+
+## 渗透任务列表视觉精修 + 单卡片工具栏 + 多选批量删除
+
+- 操作列减负：`IconButton` 新增 `bare` 变体（无边框，`size-7 p-1.5 rounded-md hover:bg-slate-100`，删除图标 `text-red-400` + 悬停浅灰底）；任务表 5 个操作图标全部改为 bare，操作列固定 172px 并 `whitespace-nowrap`，彻底避免表头「操作」与删除图标被裁切。
+- 列宽与折行：任务表使用 `table-fixed`，任务名 168px 截断、状态 96px、验证模式 116px、漏洞 104px、时间 140px、Token 150px、操作 172px；Token 与状态/验证模式/漏洞/时间/操作全部 `whitespace-nowrap`，Token 不再在 `·` 处折行；列头排序文案精简为「创建 / 时长」并保留完整 aria/title。
+- 布局合并：移除页面大标题与副标题，顶部改为轻量「当前任务 | 已归档」分段切换（按 `status === 'ARCHIVED'` 过滤、切换重置筛选/分页/勾选）；搜索/筛选/导入/新建与表格合并进同一张 `bg-white rounded-xl border border-slate-200/80` 卡片，工具栏以细分割线分隔；页面使用 `.workbench-light` 浅灰底工作台视觉；主按钮改为 `Button dark`（`bg-slate-900 hover:bg-slate-800 text-white`）；「允许漏洞验证」改为无边框淡琥珀微标（`bg-amber-50 text-amber-700`），「仅信息收集」为极浅灰微标。
+- 分页与多选删除：`TablePagination` 支持可选每页条数下拉（任务页 10/20/50 条），文案为「第 X-Y 条 / 共 N 条」；任务表新增勾选框（含当前页全选/半选态，运行中等活动任务不可勾选），工具栏显示「批量删除（N）」，`DeleteEngagementDialog` 支持单/多目标任务确认与清理选项复用，逐条调用删除接口并汇总 Toast；新建/导入/编辑抽屉与删除弹窗同步浅色 `workbench-light` 表面。
+- 测试：更新 `EngagementsCrud.test.tsx` 覆盖新增类名/Token nowrap/分页下拉/已归档切换/批量删除/单卡片与深色主按钮/模式微标；`bash scripts/selfcheck.sh` 全绿（39 测试文件 / 202 项），`web` 容器重建 healthy。
+
+## 全站极简现代 SaaS 视觉统一（Global Design Tokens）
+
+- 全局设计令牌：`AppShell` 根节点统一 `.workbench-light` 浅色作用域 + `bg-[#F8F9FA]` 主内容区；侧边栏/顶部栏改为白底细灰线；移除主题切换按钮；`CommandPalette`、`Toaster`、`SlideDrawer`、`Modal`、`LoginPage` 同步浅色作用域；页面统一 `p-6`。
+- 按钮与语义色：`Button` 主操作（含 `buttonClass('primary')`、ConfirmDialog、登录/保存/新建等）统一 `bg-slate-900 hover:bg-slate-800 text-white rounded-lg`；次要/幽灵/危险按钮改用浅灰/淡红；`Badge` 普通/信息/强调 tone 统一灰阶 `bg-slate-100 text-slate-700`，仅保留严重级别/错误等语义色；`StatusPill` 改为灰底 + 语义状态圆点；`IconButton` 默认无边框极简图标（`size-7 p-1.5 rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900`，删除 `text-red-400 hover:bg-red-50 hover:text-red-600`）；`SlideDrawer` 统一 70vw 宽抽屉（max 75vw / min 640px）。
+- 页头与列表范式：`PageHeader`/`SectionToolbar` 移除冗长副标题；`Tabs` 改为轻量分段胶囊；FindingsPage 筛选栏并入表格白卡；SkillsPage 改为单卡片全宽列表 + 内联 KPI + `全部/已启用/已停用` 分段过滤；PlaybooksPage 改为全宽列表 + 宽抽屉编辑；RunnersPage 改为单卡片全宽列表 + 无边框图标操作；AssetsPage 筛选/统计/表格合并单卡片、资产类型/来源灰阶微标，点击行打开 `AssetDetailDrawer`（资产信息 + 关联漏洞）。
+- 逐页去噪：Dashboard 指标改为独立轻边框极简卡片、最近任务/健康/快捷操作去嵌套框与彩色块；Tools 三个 Tab 去彩色标签/嵌套框，开关与图标操作极简；Settings 各 Section 去除配置项嵌套大框、改用留白与细分割线；所有 Monaco 编辑器强制浅色主题；保留纯 ID/URL/代码/脚本等宽字体，普通中文与统计使用无衬线 `tabular-nums`。
+- 验证：补充资产行抽屉/详情与全局限定断言；`bash scripts/selfcheck.sh` 全绿（39 测试文件 / 203 项），`web` 容器重建 healthy。
+
+## 归档 / 取消归档能力补齐（修复「已归档」无归档入口）
+
+- 后端：`engagements` 新增 `archived_from_status` 列（迁移 `0006_engagement_archive_state`）用于保留归档前状态；`EngagementControlRequest.action` 扩展 `archive | unarchive`；`apply_archive_action`（`app/domain/services/engagement_archive.py`）校验活动状态（QUEUED/RUNNING/PAUSED/DEGRADED）不可归档，归档写入原状态并置 `ARCHIVED`，取消归档恢复原状态（缺失时回落 COMPLETED）；control 接口发布状态事件与审计；新增 `tests/test_engagement_archive.py` 覆盖归档/恢复/幂等/活动拦截/归档后禁止 resume。
+- 前端：渗透任务表操作列新增「归档」与「取消归档」无边框图标按钮（活动状态禁用并提示，归档页显示取消归档），操作列宽度调整为 204px；工具栏支持「批量归档（N）/ 批量取消归档（N）」；归档/取消归档调用控制接口并刷新列表、清理勾选、Toast 提示。工作台顶栏同步新增「归档任务 / 取消归档任务」图标入口。OpenAPI 与 TS 类型已重新生成。
+- 测试：前端新增任务行归档/取消归档/活动禁用与工作台顶栏归档测试；`bash scripts/selfcheck.sh` 全绿（39 测试文件 / 205 项），control-plane 与 web 容器已重建 healthy 且迁移生效。
+
+## Token 三段式展示（入 · 缓 · 出）+ Prompt Cache 统计
+
+- 后端采集：`LLMUsage`/`ProviderOutput`/`LLMInvocationRecord` 新增 `cached_tokens`（默认 0）；`llm_providers.py` 兼容解析 OpenAI/Responses `prompt_tokens_details.cached_tokens`、DeepSeek `prompt_cache_hit_tokens`、Anthropic `cache_read_input_tokens`、Gemini `cachedContentTokenCount`，缺失为 0；`ModelRouter` 透传并写入审计记录。
+- 持久化与暴露：`_add_usage` 在 `engagement.token_usage` 累加 `cached_tokens` 并同步写入 `input_tokens`/`output_tokens` 别名（与 prompt/completion/total 并列），任务列表与详情接口原样返回；`CheckpointStateSnapshot` 新增 `branch_input_tokens/branch_cached_tokens/branch_output_tokens`，`checkpoint_event_data` 输出 `token_usage`（input/cached/output/total），`engagement.status` 事件携带最新 `token_usage`；脱敏白名单补充 `cached_tokens/input_tokens/output_tokens`。
+- 前端统一：`lib/format.ts` 新增 `tokenUsageParts`（`formatTokenUsage` 输出 `入 184.3K · 缓 60K · 出 1.2M`，`formatCompactNumber` 支持 K/M/B）；新增共享组件 `TokenUsage`（`whitespace-nowrap tabular-nums`，标签与 `·` 为 `text-slate-500`，数字 `text-slate-900 font-medium`）。
+- 展示覆盖：任务列表表头 `Token 用量` 精简为 `Token`（列宽 220px，表格 min-w 1190px）；工作台顶栏「任务战果」、左侧执行大纲（标题下独立 Token 行）、对话流 meta 栏、仪表盘最近任务列表统一替换为三段式；移除旧的 `compactTokenCount`。
+- 测试：后端新增 `tests/test_cached_tokens.py`（9 项：各厂商缓存字段解析/缺失归零/审计透传/`_add_usage` 累加/检查点事件 payload/脱敏保留）；前端新增 `format.test.ts` 与 `TokenUsage.test.tsx`，更新任务列表/顶栏/大纲/对话流断言；`bash scripts/selfcheck.sh` 全绿（41 测试文件 / 209 项），`control-plane` 与 `web` 已重建 healthy。

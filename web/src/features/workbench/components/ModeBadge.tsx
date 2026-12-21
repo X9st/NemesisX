@@ -53,15 +53,22 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
   const switchHint = canSwitch ? undefined : '需要验证模式切换权限'
 
   return (
-    <div className="flex items-center gap-1.5">
-      <span
+    <>
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={!canSwitch || pending}
+        title={
+          switchHint ??
+          `安全护栏模式：${active ? '允许漏洞验证' : '仅信息收集'} · 所有出站请求都会经过安全护栏校验与记录`
+        }
+        aria-label={active ? '切换为仅信息收集模式' : '切换为允许漏洞验证模式'}
         className={cn(
-          'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[13px] font-medium',
+          'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-[12px] font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45',
           active
-            ? 'border-warn/40 bg-warn/10 text-warn'
-            : 'border-accent/40 bg-accent-soft text-accent',
+            ? 'border-slate-300 bg-slate-100 text-slate-900 hover:bg-slate-200/70'
+            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900',
         )}
-        title={active ? '当前允许发送写入类请求' : '当前仅放行信息收集类只读请求'}
       >
         {active ? (
           <Zap className="size-3" aria-hidden="true" />
@@ -69,27 +76,13 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
           <ShieldCheck className="size-3" aria-hidden="true" />
         )}
         {active ? '允许漏洞验证' : '仅信息收集'}
-      </span>
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={!canSwitch || pending}
-        title={switchHint}
-        aria-label={active ? '切换为仅信息收集模式' : '切换为允许漏洞验证模式'}
-        className={cn(
-          'inline-flex h-7 items-center rounded-md border px-2 text-[13px] font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45',
-          active
-            ? 'border-line bg-panel-raised text-ink hover:border-line-strong'
-            : 'border-warn/40 bg-warn/10 text-warn hover:bg-warn/20',
-        )}
-      >
-        {active ? '切回仅信息收集' : '切换为允许漏洞验证'}
       </button>
 
       <Modal
         open={dialogOpen}
         title="切换为「允许漏洞验证」模式？"
         width="sm"
+        surfaceClassName="workbench-light"
         onClose={() => {
           if (!pending) {
             setDialogOpen(false)
@@ -101,7 +94,7 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
               取消
             </Button>
             <Button
-              variant="danger"
+              variant="dark"
               loading={pending}
               onClick={() => void applyMode('ACTIVE_VERIFY')}
             >
@@ -121,6 +114,6 @@ export function ModeBadge({ engagementId, mode, canSwitch, onChanged }: ModeBadg
           {error ? <p className="text-danger">{error}</p> : null}
         </div>
       </Modal>
-    </div>
+    </>
   )
 }

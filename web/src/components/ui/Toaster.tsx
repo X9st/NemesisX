@@ -25,7 +25,7 @@ export function Toaster() {
     <div
       aria-live="polite"
       aria-label="通知"
-      className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-80 flex-col gap-2"
+      className="workbench-light pointer-events-none fixed right-4 bottom-4 z-[60] flex w-80 flex-col gap-2"
     >
       {toasts.map((item) => {
         const Icon = KIND_ICON[item.kind]

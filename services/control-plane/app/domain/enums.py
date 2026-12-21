@@ -74,6 +74,20 @@ class CheckpointNodeType(StrEnum):
     FINDING_DISCOVERY = "FINDING_DISCOVERY"
 
 
+class ExplorationBranchSource(StrEnum):
+    AUTO = "AUTO"
+    HUMAN = "HUMAN"
+
+
+class ExplorationBranchStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    PAUSED = "PAUSED"
+    CANCELLED = "CANCELLED"
+
+
 class Severity(StrEnum):
     CRITICAL = "CRITICAL"
     HIGH = "HIGH"

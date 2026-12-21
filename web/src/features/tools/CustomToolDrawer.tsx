@@ -219,7 +219,7 @@ export function CustomToolDrawer({
           />
         </Field>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
             <div className="min-w-0">
               <p className="text-xs font-medium text-ink">仅主动验证模式可用</p>
               <p className="mt-0.5 text-[13px] text-ink-subtle">开启后 READ_ONLY 任务自动屏蔽</p>
@@ -230,7 +230,7 @@ export function CustomToolDrawer({
               label={requiresActiveMode ? '设为只读也可用' : '设为仅主动验证模式可用'}
             />
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
             <div className="min-w-0">
               <p className="text-xs font-medium text-ink">启用工具</p>
               <p className="mt-0.5 text-[13px] text-ink-subtle">启用后新任务默认挂载</p>

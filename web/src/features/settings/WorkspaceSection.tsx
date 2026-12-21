@@ -250,45 +250,45 @@ export function WorkspaceSection() {
       />
 
       {workspace ? (
-        <section className="rounded-lg border border-line bg-panel p-4">
+        <section className="rounded-xl border border-slate-200/80 bg-white p-4">
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <dt className="text-[13px] text-ink-subtle">工作空间名称</dt>
-              <dd className="mt-0.5 text-ink">{workspace.name}</dd>
+              <dt className="text-[13px] text-slate-600">工作空间名称</dt>
+              <dd className="mt-0.5 text-slate-900">{workspace.name}</dd>
             </div>
             <div>
-              <dt className="text-[13px] text-ink-subtle">标识（Slug）</dt>
-              <dd className="mt-0.5 font-mono text-ink-muted">{workspace.slug}</dd>
+              <dt className="text-[13px] text-slate-600">标识（Slug）</dt>
+              <dd className="mt-0.5 font-mono text-slate-700">{workspace.slug}</dd>
             </div>
             <div>
-              <dt className="text-[13px] text-ink-subtle">当前角色</dt>
-              <dd className="mt-0.5 text-ink">{roleLabel(workspace.role)}</dd>
+              <dt className="text-[13px] text-slate-600">当前角色</dt>
+              <dd className="mt-0.5 text-slate-900">{roleLabel(workspace.role)}</dd>
             </div>
             <div>
-              <dt className="text-[13px] text-ink-subtle">工作空间 ID</dt>
+              <dt className="text-[13px] text-slate-600">工作空间 ID</dt>
               <dd className="mt-0.5">
                 <ShortId id={workspace.id} label="工作空间 ID" className="text-[13px]" />
               </dd>
             </div>
             <div>
-              <dt className="text-[13px] text-ink-subtle">创建时间</dt>
-              <dd className="mt-0.5 font-mono text-ink-muted">{formatDateTime(workspace.created_at)}</dd>
+              <dt className="text-[13px] text-slate-600">创建时间</dt>
+              <dd className="mt-0.5 text-slate-700 tabular-nums">{formatDateTime(workspace.created_at)}</dd>
             </div>
             <div>
-              <dt className="text-[13px] text-ink-subtle">最大并发任务数</dt>
-              <dd className="mt-0.5 font-mono text-ink-muted">
+              <dt className="text-[13px] text-slate-600">最大并发任务数</dt>
+              <dd className="mt-0.5 text-slate-700 tabular-nums">
                 {maxConcurrentValue !== null ? formatNumber(maxConcurrentValue) : '未限制'}
               </dd>
             </div>
             <div>
-              <dt className="text-[13px] text-ink-subtle">月度 Token 上限</dt>
-              <dd className="mt-0.5 font-mono text-ink-muted">
+              <dt className="text-[13px] text-slate-600">月度 Token 上限</dt>
+              <dd className="mt-0.5 text-slate-700 tabular-nums">
                 {monthlyTokenValue !== null ? formatNumber(monthlyTokenValue) : '未限制'}
               </dd>
             </div>
           </dl>
           {!canUpdate ? (
-            <p className="mt-3 text-[13px] text-ink-subtle">
+            <p className="mt-3 text-[13px] text-slate-600">
               当前角色没有工作空间管理权限，仅可查看配置。
             </p>
           ) : null}
@@ -300,29 +300,29 @@ export function WorkspaceSection() {
         />
       )}
 
-      <section className="rounded-lg border border-line bg-panel p-4">
+      <section className="rounded-xl border border-slate-200/80 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-ink">工作空间列表</h3>
-            <p className="mt-1 text-[13px] text-ink-subtle">
+            <h3 className="text-sm font-semibold text-slate-900">工作空间列表</h3>
+            <p className="mt-1 text-[13px] text-slate-600">
               当前工作空间不可直接删除；删除其他闲置工作空间需输入名称二次确认，且至少保留一个工作空间。
             </p>
           </div>
         </div>
-        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-md border border-line">
+        <ul className="mt-3 divide-y divide-slate-200/70">
           {workspaces.map((item) => {
             const isCurrent = item.id === workspace?.id
             const canDeleteThis = canDelete && !isCurrent && workspaces.length > 1
             return (
               <li key={item.id} className="flex flex-wrap items-center gap-2 bg-canvas/40 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink">
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-900">
                     {item.name}
                     {isCurrent ? <Badge tone="accent">当前</Badge> : null}
                     <Badge tone="neutral">{roleLabel(item.role)}</Badge>
                   </p>
-                  <p className="mt-0.5 font-mono text-[12px] text-ink-subtle">
-                    {item.slug} · <ShortId id={item.id} label="工作空间 ID" />
+                  <p className="mt-0.5 text-[12px] text-slate-600">
+                    <span className="font-mono">{item.slug}</span> · <ShortId id={item.id} label="工作空间 ID" />
                   </p>
                 </div>
                 {canDeleteThis ? (
@@ -341,7 +341,7 @@ export function WorkspaceSection() {
           })}
         </ul>
         {canDelete && workspaces.length <= 1 ? (
-          <p className="mt-2 text-[13px] text-ink-subtle">
+          <p className="mt-2 text-[13px] text-slate-600">
             当前仅有一个工作空间，需先新建另一个工作空间后才可删除此工作空间。
           </p>
         ) : null}
@@ -468,7 +468,7 @@ export function WorkspaceSection() {
         description={
           <>
             即将删除工作空间「
-            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」：删除后所有成员都将无法再访问该空间内的任务、资产、漏洞与凭证。此操作不可在界面恢复。
           </>
         }

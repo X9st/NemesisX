@@ -157,7 +157,7 @@ export function CommandInputBar({
   return (
     <div
       data-testid="command-input-bar"
-      className="shrink-0 border-t border-line bg-panel px-3 py-2.5"
+      className="shrink-0 border-t border-slate-200/70 bg-white px-3 py-2.5"
       title={disabled ? disabledReason : undefined}
     >
       <div className="relative mx-auto flex max-w-4xl items-end gap-2">
@@ -165,14 +165,14 @@ export function CommandInputBar({
           <div
             role="listbox"
             aria-label="引用资产或漏洞"
-            className="absolute bottom-full left-0 z-30 mb-1.5 w-full max-w-md overflow-hidden rounded-lg border border-line bg-panel shadow-lg"
+            className="absolute bottom-full left-0 z-30 mb-1.5 w-full max-w-md overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg"
           >
-            <p className="flex items-center gap-1.5 border-b border-line px-2.5 py-1.5 text-[12px] text-ink-subtle">
+            <p className="flex items-center gap-1.5 border-b border-slate-200 px-2.5 py-1.5 text-[12px] text-slate-600">
               <AtSign className="size-3" aria-hidden="true" />
               选择要引用的资产或漏洞
             </p>
             {options.length === 0 ? (
-              <p className="px-2.5 py-2.5 text-[13px] text-ink-subtle">
+              <p className="px-2.5 py-2.5 text-[13px] text-slate-600">
                 没有匹配的资产或漏洞
               </p>
             ) : (
@@ -189,8 +189,8 @@ export function CommandInputBar({
                       className={cn(
                         'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px] transition-colors duration-150',
                         index === activeIndex
-                          ? 'bg-accent-soft text-ink'
-                          : 'text-ink-muted hover:bg-panel-raised hover:text-ink',
+                          ? 'bg-slate-100 text-slate-900'
+                          : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900',
                       )}
                     >
                       <Badge
@@ -201,7 +201,7 @@ export function CommandInputBar({
                       </Badge>
                       <span className="min-w-0 flex-1 truncate">{option.label}</span>
                       {option.hint ? (
-                        <span className="shrink-0 truncate text-[12px] text-ink-subtle">
+                        <span className="shrink-0 truncate text-[12px] text-slate-600">
                           {option.hint}
                         </span>
                       ) : null}
@@ -224,10 +224,10 @@ export function CommandInputBar({
             updateValue(event.target.value, event.target.selectionStart ?? event.target.value.length)
           }
           onKeyDown={onKeyDown}
-          className="min-h-[42px] min-w-0 flex-1 resize-none rounded-lg border border-line bg-canvas px-3 py-2 text-[13px] leading-relaxed text-ink transition-colors duration-150 placeholder:text-ink-subtle hover:border-line-strong focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-h-[42px] min-w-0 flex-1 resize-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] leading-relaxed text-slate-900 transition-colors duration-150 placeholder:text-slate-600 hover:border-slate-300 focus:border-slate-400 focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
         />
         <Button
-          variant="primary"
+          variant="dark"
           size="sm"
           className="h-[42px]! px-3.5!"
           loading={submitting}
@@ -239,16 +239,30 @@ export function CommandInputBar({
           发送
         </Button>
       </div>
-      <div className="mx-auto mt-1.5 flex max-w-4xl items-center justify-between gap-2 px-1 text-[12px] text-ink-subtle">
+      <div className="mx-auto mt-1.5 flex max-w-4xl items-center justify-between gap-2 px-1 text-[12px] text-slate-600">
         <span>
           {disabled
             ? (disabledReason ?? '当前无法发送指令')
             : status === 'DRAFT'
               ? '发送后将携带该指令立即启动任务'
-              : 'Enter 发送 · Shift+Enter 换行 · 输入 @ 引用资产或漏洞'}
+              : status === 'FAILED' || status === 'CANCELLED'
+                ? '发送后将携带该指令从最近检查点重试任务 · Enter 发送'
+                : status === 'PAUSED'
+                  ? '发送后将携带该指令继续执行任务 · Enter 发送'
+                  : status === 'COMPLETED'
+                    ? '发送后将携带该指令唤醒任务继续执行 · Enter 发送'
+                    : 'Enter 发送 · Shift+Enter 换行 · 输入 @ 引用资产或漏洞'}
         </span>
         <span className="hidden sm:inline">
-          {status === 'DRAFT' ? '草稿任务' : '将以人工干预节点注入当前探索路径'}
+          {status === 'DRAFT'
+            ? '草稿任务'
+            : status === 'FAILED' || status === 'CANCELLED'
+              ? '带新指令重试'
+              : status === 'PAUSED'
+                ? '带新指令继续'
+                : status === 'COMPLETED'
+                  ? '唤醒并继续'
+                  : '将以人工干预节点注入当前探索路径'}
         </span>
       </div>
     </div>

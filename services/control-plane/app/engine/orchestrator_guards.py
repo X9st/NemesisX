@@ -1,0 +1,221 @@
+"""Branch-level anti-stall, blocker and shared-dedupe helpers for the orchestrator."""
+
+from __future__ import annotations
+
+import re
+import uuid
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.enums import CheckpointNodeType, EngagementStatus, ExplorationBranchStatus
+from app.domain.models.engagement import Engagement
+from app.engine.exploration import (
+    CHILD_DISPATCH_FORBIDDEN_MESSAGE,
+    DUPLICATE_HINT_FALLBACK,
+    mark_branch_status,
+)
+from app.engine.orchestrator_types import RunSummary
+from app.engine.request_dedupe import FingerprintClaim, claim_request_fingerprint
+from app.engine.state import MAX_WORKING_MEMORY_CHARS, CheckpointStateSnapshot
+
+_BLOCKER_RE = re.compile(
+    r"受阻|无可用|缺少.{0,8}(工具|凭证|权限|账号)|需(要)?登录|需登录后|"
+    r"无法.{0,8}(测试|验证|继续|访问|探测|执行)|没有.{0,8}可用工具|"
+    r"not available|requires?\s+(login|auth|credential)|blocked",
+    re.IGNORECASE,
+)
+
+CHILD_BRANCH_CONSTRAINT = (
+    "【子探索分支约束】当前分支为子探索分支，禁止调用 dispatch 或继续派发子方向；"
+    "请直接调用工具验证本分支目标。若确实无可用工具或受阻（如需要登录凭证），"
+    "请在 finalize 载荷中提供 blocked_reason 后再结束。"
+)
+DUPLICATE_REQUEST_MESSAGE = "该请求已执行过，请转向新的路径或 JS 文件分析"
+
+
+def append_feedback(snapshot: CheckpointStateSnapshot, message: str) -> None:
+    """Append a system feedback line while keeping working memory bounded."""
+    memory = (snapshot.working_memory_summary or "").strip()
+    snapshot.working_memory_summary = (f"{memory}\n{message}" if memory else message)[
+        -MAX_WORKING_MEMORY_CHARS:
+    ]
+
+
+def has_explicit_blocker(payload: dict[str, Any], summary: str) -> bool:
+    raw = payload.get("blocked_reason")
+    if isinstance(raw, str) and raw.strip():
+        return True
+    text = f"{summary} {payload.get('summary') or ''}"
+    return bool(_BLOCKER_RE.search(text))
+
+
+def build_effective_instruction(
+    *,
+    raw_note: str,
+    human_instruction: str,
+    branch_name: str,
+) -> str:
+    if raw_note and human_instruction:
+        instruction = (
+            f"【任务目标与规则】\n{raw_note}\n\n"
+            f"【最新人工指令（优先遵循）】\n{human_instruction}"
+        )
+    else:
+        instruction = human_instruction or raw_note
+    if branch_name != "main":
+        instruction = (
+            f"{instruction}\n\n{CHILD_BRANCH_CONSTRAINT}"
+            if instruction
+            else CHILD_BRANCH_CONSTRAINT
+        )
+    return instruction
+
+
+def duplicate_message_for_claim(claim: FingerprintClaim, branch_name: str) -> str:
+    if claim.existing_branch and claim.existing_branch != branch_name:
+        pointer = claim.existing_hint or DUPLICATE_HINT_FALLBACK
+        checkpoint = (
+            f"，检查点 {claim.existing_checkpoint_id}" if claim.existing_checkpoint_id else ""
+        )
+        return (
+            f"{DUPLICATE_REQUEST_MESSAGE}；该请求已由分支 {claim.existing_branch}"
+            f"{checkpoint} 执行并沉淀线索：{pointer}"
+        )
+    return DUPLICATE_REQUEST_MESSAGE
+
+
+class OrchestratorGuardsMixin:
+    _emit_status: Any
+
+    async def _claim_replay_request(
+        self,
+        session: AsyncSession,
+        engagement: Engagement,
+        snapshot: CheckpointStateSnapshot,
+        *,
+        request_key: str,
+        branch_name: str,
+        method: str,
+        url: str,
+        step_hash: str,
+    ) -> tuple[bool, str, FingerprintClaim | None]:
+        """Check snapshot + engagement-wide fingerprints before replay_http."""
+        if step_hash in snapshot.attempted_action_hashes or (
+            request_key in snapshot.attempted_request_keys
+        ):
+            return True, DUPLICATE_REQUEST_MESSAGE, None
+        claim = await claim_request_fingerprint(
+            session,
+            engagement_id=engagement.id,
+            request_key=request_key,
+            branch_name=branch_name,
+            method=method,
+            url=url,
+        )
+        if not claim.claimed:
+            return True, duplicate_message_for_claim(claim, branch_name), None
+        return False, DUPLICATE_REQUEST_MESSAGE, claim
+
+    async def _pause_branch_stalled(
+        self,
+        session: AsyncSession,
+        engagement: Engagement,
+        snapshot: CheckpointStateSnapshot,
+        parent_id: uuid.UUID | None,
+        branch_name: str,
+        summary: RunSummary,
+        *,
+        reason: str,
+        detail: str,
+        run_steps: int,
+        tool_name: str | None = None,
+        repeat_count: int = 0,
+    ) -> RunSummary:
+        """Pause a stalled child branch (or the legacy main-branch stall path)."""
+        parent_id = await self._save_checkpoint(  # type: ignore[attr-defined]
+            session,
+            engagement,
+            parent_id,
+            branch_name,
+            CheckpointNodeType.PLAN,
+            snapshot,
+            {
+                "stalled": True,
+                "reason": reason,
+                "repeat_count": repeat_count,
+                "tool": tool_name,
+                "feedback": detail,
+            },
+        )
+        await mark_branch_status(
+            session,
+            engagement_id=engagement.id,
+            branch_name=branch_name,
+            status=ExplorationBranchStatus.PAUSED,
+            summary=detail,
+        )
+        if branch_name != "main":
+            await session.commit()
+            summary.status = "BRANCH_PAUSED"
+            summary.terminal_reason = reason
+            summary.final_summary = detail
+            summary.steps_executed = run_steps
+            summary.final_checkpoint_id = str(parent_id)
+            return summary
+        engagement.status = EngagementStatus.PAUSED
+        engagement.terminal_reason = "STALLED"
+        await session.commit()
+        await self._emit_status(engagement, branch_name)
+        summary.status = "STALLED"
+        summary.terminal_reason = "STALLED"
+        summary.steps_executed = run_steps
+        summary.final_checkpoint_id = str(parent_id)
+        return summary
+
+
+    async def _reject_child_dispatch(
+        self,
+        session: AsyncSession,
+        engagement: Engagement,
+        snapshot: CheckpointStateSnapshot,
+        parent_id: uuid.UUID | None,
+        branch_name: str,
+        summary: RunSummary,
+        *,
+        strategist_payload: dict[str, Any],
+        run_steps: int,
+        rejection_count: int,
+    ) -> tuple[RunSummary | None, uuid.UUID]:
+        """Intercept dispatch on child branches and feed the constraint back."""
+        append_feedback(snapshot, CHILD_DISPATCH_FORBIDDEN_MESSAGE)
+        new_parent = await self._save_checkpoint(  # type: ignore[attr-defined]
+            session,
+            engagement,
+            parent_id,
+            branch_name,
+            CheckpointNodeType.PLAN,
+            snapshot,
+            {
+                "dispatch_rejected": True,
+                "reason": "CHILD_BRANCH_DISPATCH_FORBIDDEN",
+                "feedback": CHILD_DISPATCH_FORBIDDEN_MESSAGE,
+                "decision": strategist_payload,
+            },
+        )
+        await session.commit()
+        if rejection_count >= 3:
+            paused = await self._pause_branch_stalled(
+                session,
+                engagement,
+                snapshot,
+                new_parent,
+                branch_name,
+                summary,
+                reason="DISPATCH_FORBIDDEN_LOOP",
+                detail=CHILD_DISPATCH_FORBIDDEN_MESSAGE,
+                run_steps=run_steps,
+                repeat_count=rejection_count,
+            )
+            return paused, new_parent
+        return None, new_parent

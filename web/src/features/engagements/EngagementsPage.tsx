@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Swords } from 'lucide-react'
+import { Plus, Swords } from 'lucide-react'
 
 import {
   controlEngagement,
@@ -14,8 +14,8 @@ import type { EngagementDeleteOptions, EngagementOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
-import { PageHeader } from '@/components/ui/SectionHeader'
 import { CenteredSpinner } from '@/components/ui/Spinner'
+import { cn } from '@/components/ui/cn'
 import { CreateEngagementDialog } from '@/features/engagements/CreateEngagementDialog'
 import { DeleteEngagementDialog } from '@/features/engagements/DeleteEngagementDialog'
 import { EditEngagementDrawer } from '@/features/engagements/EditEngagementDrawer'
@@ -24,6 +24,7 @@ import { EngagementsToolbar } from '@/features/engagements/EngagementsToolbar'
 import { RestoreArchiveDialog } from '@/features/engagements/RestoreArchiveDialog'
 import {
   PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
   filterEngagements,
   isBlockedFromDelete,
   readSearchFlag,
@@ -37,6 +38,8 @@ import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
 import { toast } from '@/stores/toastStore'
 
+type TaskScope = 'active' | 'archived'
+
 export function EngagementsPage() {
   const workspaceId = useWorkspaceId()
   const navigate = useNavigate()
@@ -46,12 +49,14 @@ export function EngagementsPage() {
   const canManage = can('engagement:create_and_run')
   const canExport = can('evidence:export_raw')
 
+  const [scope, setScope] = useState<TaskScope>('active')
   const [createOpen, setCreateOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [exportingId, setExportingId] = useState<string | null>(null)
   const [controllingId, setControllingId] = useState<string | null>(null)
+  const [archivingId, setArchivingId] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<EngagementOut | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<EngagementOut | null>(null)
+  const [deleteTargets, setDeleteTargets] = useState<EngagementOut[]>([])
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -59,6 +64,8 @@ export function EngagementsPage() {
   const [modeFilter, setModeFilter] = useState('')
   const [sort, setSort] = useState<SortState | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(PAGE_SIZE)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     if (readSearchFlag(rawSearch.new)) {
@@ -80,21 +87,82 @@ export function EngagementsPage() {
   })
 
   const engagements = useMemo(() => engagementsQuery.data ?? [], [engagementsQuery.data])
+  const scoped = useMemo(
+    () =>
+      engagements.filter((item) =>
+        scope === 'archived' ? item.status === 'ARCHIVED' : item.status !== 'ARCHIVED',
+      ),
+    [engagements, scope],
+  )
   const filtered = useMemo(
-    () => filterEngagements(engagements, { search, statusFilter, modeFilter }),
-    [engagements, search, statusFilter, modeFilter],
+    () => filterEngagements(scoped, { search, statusFilter, modeFilter }),
+    [scoped, search, statusFilter, modeFilter],
   )
   const sorted = useMemo(() => sortEngagements(filtered, sort), [filtered, sort])
 
+  useEffect(() => {
+    setSelectedIds((current) => {
+      if (current.size === 0) {
+        return current
+      }
+      const validIds = new Set(
+        engagements
+          .filter((item) => current.has(item.id) && !isBlockedFromDelete(item.status))
+          .map((item) => item.id),
+      )
+      return validIds.size === current.size ? current : validIds
+    })
+  }, [engagements])
+
   const total = sorted.length
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   useEffect(() => {
     if (page > totalPages) {
       setPage(totalPages)
     }
   }, [page, totalPages])
   const safePage = Math.min(page, totalPages)
-  const pageItems = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+  const pageItems = sorted.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+  const switchScope = (next: TaskScope): void => {
+    if (next === scope) {
+      return
+    }
+    setScope(next)
+    setStatusFilter('')
+    setPage(1)
+    setSelectedIds(new Set())
+  }
+
+  const toggleSelect = (engagement: EngagementOut): void => {
+    if (isBlockedFromDelete(engagement.status)) {
+      return
+    }
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(engagement.id)) {
+        next.delete(engagement.id)
+      } else {
+        next.add(engagement.id)
+      }
+      return next
+    })
+  }
+
+  const toggleSelectAll = (items: readonly EngagementOut[]): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      const allSelected = items.length > 0 && items.every((item) => current.has(item.id))
+      for (const item of items) {
+        if (allSelected) {
+          next.delete(item.id)
+        } else {
+          next.add(item.id)
+        }
+      }
+      return next
+    })
+  }
 
   const onSort = (key: SortKey): void => {
     setPage(1)
@@ -104,6 +172,11 @@ export function EngagementsPage() {
       }
       return { key, direction: key === 'created_at' ? 'desc' : 'asc' }
     })
+  }
+
+  const onPageSizeChange = (nextSize: number): void => {
+    setPageSize(nextSize)
+    setPage(1)
   }
 
   const onExport = async (engagement: EngagementOut): Promise<void> => {
@@ -139,6 +212,35 @@ export function EngagementsPage() {
     }
   }
 
+  const onArchive = async (
+    engagement: EngagementOut,
+    action: 'archive' | 'unarchive',
+  ): Promise<void> => {
+    setArchivingId(engagement.id)
+    try {
+      await controlEngagement(engagement.id, action)
+      await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
+      setSelectedIds((current) => {
+        if (!current.has(engagement.id)) {
+          return current
+        }
+        const next = new Set(current)
+        next.delete(engagement.id)
+        return next
+      })
+      toast.success(
+        action === 'archive'
+          ? `已归档任务「${engagement.name}」`
+          : `已取消归档任务「${engagement.name}」`,
+      )
+    } catch (err) {
+      toast.error(errorMessage(err, action === 'archive' ? '归档任务失败' : '取消归档失败'))
+    } finally {
+      setArchivingId(null)
+    }
+  }
+
   const onRename = async (
     engagement: EngagementOut,
     name: string,
@@ -170,31 +272,77 @@ export function EngagementsPage() {
       return
     }
     setDeleteError(null)
-    setDeleteTarget(engagement)
+    setDeleteTargets([engagement])
+  }
+
+  const onBulkArchive = async (): Promise<void> => {
+    const action = scope === 'archived' ? 'unarchive' : 'archive'
+    const targets = engagements.filter((item) =>
+      selectedIds.has(item.id) &&
+      (action === 'archive' ? !isBlockedFromDelete(item.status) : item.status === 'ARCHIVED'),
+    )
+    if (targets.length === 0) {
+      return
+    }
+    try {
+      for (const target of targets) {
+        await controlEngagement(target.id, action)
+      }
+      await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
+      await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
+      setSelectedIds(new Set())
+      toast.success(
+        action === 'archive'
+          ? `已归档 ${targets.length} 个任务`
+          : `已取消归档 ${targets.length} 个任务`,
+      )
+    } catch (err) {
+      toast.error(errorMessage(err, action === 'archive' ? '批量归档失败' : '批量取消归档失败'))
+    }
+  }
+
+  const requestBulkDelete = (): void => {
+    const targets = engagements.filter(
+      (item) => selectedIds.has(item.id) && !isBlockedFromDelete(item.status),
+    )
+    if (targets.length === 0) {
+      toast.info('请先选择可删除的任务')
+      return
+    }
+    setDeleteError(null)
+    setDeleteTargets(targets)
   }
 
   const closeDelete = (): void => {
     if (!deleting) {
       setDeleteError(null)
-      setDeleteTarget(null)
+      setDeleteTargets([])
     }
   }
 
   const onConfirmDelete = async (options: EngagementDeleteOptions): Promise<void> => {
-    if (!deleteTarget) {
+    if (deleteTargets.length === 0) {
       return
     }
     setDeleting(true)
     setDeleteError(null)
     try {
-      await deleteEngagement(deleteTarget.id, options)
+      for (const target of deleteTargets) {
+        await deleteEngagement(target.id, options)
+      }
       await queryClient.invalidateQueries({ queryKey: ['engagements', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['overview', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['assets', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['findings', workspaceId] })
       await queryClient.invalidateQueries({ queryKey: ['playbooks', workspaceId] })
-      toast.success(`已删除渗透任务「${deleteTarget.name}」`)
-      setDeleteTarget(null)
+      const deletedIds = new Set(deleteTargets.map((target) => target.id))
+      setSelectedIds((current) => new Set([...current].filter((id) => !deletedIds.has(id))))
+      toast.success(
+        deleteTargets.length === 1
+          ? `已删除渗透任务「${deleteTargets[0].name}」`
+          : `已删除 ${deleteTargets.length} 个渗透任务`,
+      )
+      setDeleteTargets([])
     } catch (err) {
       setDeleteError(errorMessage(err, '删除渗透任务失败'))
     } finally {
@@ -203,12 +351,42 @@ export function EngagementsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-5 px-6 py-8 lg:px-10">
-        <PageHeader
-          title="渗透任务"
-          description="每个渗透任务对应一次可回溯、可分叉的授权测试，进入工作台即可查看实时攻击路径与每一步推理。"
-        />
+    <div className="workbench-light h-full overflow-y-auto bg-[#F8F9FA] text-slate-900">
+      <div className="flex w-full flex-col gap-4 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="任务视图切换"
+            className="inline-flex items-center gap-0.5 rounded-lg bg-slate-200/60 p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={scope === 'active'}
+              onClick={() => switchScope('active')}
+              className={cn(
+                'inline-flex h-7 items-center rounded-md px-3 text-[13px] font-medium transition-colors duration-150',
+                scope === 'active'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900',
+              )}
+            >
+              当前任务
+            </button>
+            <button
+              type="button"
+              aria-pressed={scope === 'archived'}
+              onClick={() => switchScope('archived')}
+              className={cn(
+                'inline-flex h-7 items-center rounded-md px-3 text-[13px] font-medium transition-colors duration-150',
+                scope === 'archived'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900',
+              )}
+            >
+              已归档
+            </button>
+          </div>
+        </div>
 
         {!workspaceId ? (
           <Notice tone="warn">
@@ -227,66 +405,89 @@ export function EngagementsPage() {
         ) : null}
 
         {workspaceId ? (
-          <EngagementsToolbar
-            search={search}
-            statusFilter={statusFilter}
-            modeFilter={modeFilter}
-            total={total}
-            canManage={canManage}
-            onSearchChange={(value) => {
-              setSearch(value)
-              setPage(1)
-            }}
-            onStatusChange={(value) => {
-              setStatusFilter(value)
-              setPage(1)
-            }}
-            onModeChange={(value) => {
-              setModeFilter(value)
-              setPage(1)
-            }}
-            onImport={() => setRestoreOpen(true)}
-            onCreate={() => setCreateOpen(true)}
-          />
-        ) : null}
+          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
+            <EngagementsToolbar
+              search={search}
+              statusFilter={statusFilter}
+              modeFilter={modeFilter}
+              total={total}
+              canManage={canManage}
+              selectedCount={selectedIds.size}
+              bulkArchiveLabel={
+                scope === 'archived'
+                  ? `批量取消归档（${selectedIds.size}）`
+                  : `批量归档（${selectedIds.size}）`
+              }
+              onSearchChange={(value) => {
+                setSearch(value)
+                setPage(1)
+              }}
+              onStatusChange={(value) => {
+                setStatusFilter(value)
+                setPage(1)
+              }}
+              onModeChange={(value) => {
+                setModeFilter(value)
+                setPage(1)
+              }}
+              onImport={() => setRestoreOpen(true)}
+              onCreate={() => setCreateOpen(true)}
+              onBulkDelete={requestBulkDelete}
+              onBulkArchive={() => void onBulkArchive()}
+            />
 
-        {workspaceId && engagementsQuery.isPending ? (
-          <CenteredSpinner label="正在加载渗透任务…" />
-        ) : null}
-
-        {engagementsQuery.isSuccess && engagements.length === 0 ? (
-          <EmptyState
-            icon={<Swords className="size-4" aria-hidden="true" />}
-            title="还没有渗透任务"
-            description="新建渗透任务并选择「仅信息收集」或「允许漏洞验证」模式，随后进入安全工作台观察 AI 的每一步推理与工具调用。"
-            action={
-              canManage ? (
-                <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-                  新建渗透任务
-                </Button>
-              ) : undefined
-            }
-          />
-        ) : null}
-
-        {engagements.length > 0 ? (
-          <EngagementsTable
-            items={pageItems}
-            total={total}
-            page={safePage}
-            sort={sort}
-            canManage={canManage}
-            canExport={canExport}
-            controllingId={controllingId}
-            exportingId={exportingId}
-            onSort={onSort}
-            onPageChange={setPage}
-            onControl={(engagement, action) => void onControl(engagement, action)}
-            onEdit={setEditTarget}
-            onRename={onRename}
-            onRequestDelete={requestDelete}
-            onExport={(engagement) => void onExport(engagement)}
-          />
+            {engagementsQuery.isPending ? (
+              <div className="flex min-h-56 items-center justify-center p-6">
+                <CenteredSpinner label="正在加载渗透任务…" />
+              </div>
+            ) : engagementsQuery.isSuccess && engagements.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={<Swords className="size-4" aria-hidden="true" />}
+                  title="还没有渗透任务"
+                  description="新建渗透任务并选择「仅信息收集」或「允许漏洞验证」模式，随后进入安全工作台观察 AI 的每一步推理与工具调用。"
+                  action={
+                    canManage ? (
+                      <Button
+                        variant="dark"
+                        size="sm"
+                        icon={<Plus className="size-3.5" aria-hidden="true" />}
+                        onClick={() => setCreateOpen(true)}
+                      >
+                        新建渗透任务
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : engagements.length > 0 ? (
+              <EngagementsTable
+                items={pageItems}
+                total={total}
+                page={safePage}
+                pageSize={pageSize}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                sort={sort}
+                canManage={canManage}
+                canExport={canExport}
+                selectedIds={selectedIds}
+                controllingId={controllingId}
+                exportingId={exportingId}
+                archivingId={archivingId}
+                onSort={onSort}
+                onArchive={(engagement, action) => void onArchive(engagement, action)}
+                onPageChange={setPage}
+                onPageSizeChange={onPageSizeChange}
+                onToggleSelect={toggleSelect}
+                onToggleSelectAll={toggleSelectAll}
+                onControl={(engagement, action) => void onControl(engagement, action)}
+                onEdit={setEditTarget}
+                onRename={onRename}
+                onRequestDelete={requestDelete}
+                onExport={(engagement) => void onExport(engagement)}
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -295,6 +496,7 @@ export function EngagementsPage() {
           <CreateEngagementDialog
             open={createOpen}
             workspaceId={workspaceId}
+            surfaceClassName="workbench-light"
             onClose={() => {
               setCreateOpen(false)
               clearSearch()
@@ -306,6 +508,7 @@ export function EngagementsPage() {
           <RestoreArchiveDialog
             open={restoreOpen}
             workspaceId={workspaceId}
+            surfaceClassName="workbench-light"
             onClose={() => {
               setRestoreOpen(false)
               clearSearch()
@@ -315,11 +518,12 @@ export function EngagementsPage() {
             open={Boolean(editTarget)}
             workspaceId={workspaceId}
             engagement={editTarget}
+            surfaceClassName="workbench-light"
             onClose={() => setEditTarget(null)}
           />
           <DeleteEngagementDialog
-            open={Boolean(deleteTarget)}
-            engagement={deleteTarget}
+            open={deleteTargets.length > 0}
+            engagements={deleteTargets}
             loading={deleting}
             error={deleteError}
             onConfirm={(options) => void onConfirmDelete(options)}

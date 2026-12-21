@@ -118,6 +118,7 @@ export function ForkModal({
       open={open}
       title="从此步新建分支"
       description="从当前节点分出一条独立探索路径，可附加新的探索指令与请求头；不会影响原有路径。"
+      surfaceClassName="workbench-light"
       onClose={close}
       footer={
         <>

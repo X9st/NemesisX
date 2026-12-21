@@ -61,7 +61,7 @@ async def _create_engagement(
     return uuid.UUID(workspace["id"]), uuid.UUID(response.json()["data"]["id"])
 
 
-def _full_flow_router(*, usage_tokens: int = 5) -> ScriptedRouter:
+def _full_flow_router(*, usage_tokens=5, headers=None) -> ScriptedRouter:
     router = ScriptedRouter(usage_tokens=usage_tokens)
     router.push(
         "STRATEGIST",
@@ -75,7 +75,7 @@ def _full_flow_router(*, usage_tokens: int = 5) -> ScriptedRouter:
             "arguments": {
                 "method": "GET",
                 "url": "http://127.0.0.1:8000/api/v1/orders/10086",
-                "headers": {"Accept": "application/json"},
+                "headers": headers or {"Accept": "application/json"},
             },
             "rationale": "probe order detail endpoint",
         },
@@ -109,7 +109,6 @@ async def test_full_flow_creates_checkpoints_finding_playbook_and_memory(
     router = _full_flow_router()
     gateway = FakeGateway()
     orchestrator = _build_orchestrator(router, gateway)
-
     summary = await orchestrator.run_engagement(engagement_id)
 
     assert summary.status == "COMPLETED", summary.final_summary
@@ -130,7 +129,7 @@ async def test_full_flow_creates_checkpoints_finding_playbook_and_memory(
     assert roles == ["STRATEGIST", "OPERATOR", "VERIFIER", "STRATEGIST"]
     strategist_request = router.requests_for("STRATEGIST")[0]
     assert strategist_request.metadata["prompt_role"] == "strategist"
-    assert strategist_request.metadata["prompt_version"] == "v1"
+    assert strategist_request.metadata["prompt_version"] == "v3"
     assert "Fetch victim order detail" in router.requests_for("OPERATOR")[0].messages[0].content
     assert "13800000000" in router.requests_for("VERIFIER")[0].messages[0].content
 
@@ -281,7 +280,7 @@ async def test_fork_parallel_branches_dedupe_assets_and_findings(
         checkpoint_id=root.id,
         branch_name="branch-b",
         instruction_override="Use injected X-User-Id header to fetch order 10086",
-        injected_headers={"X-User-Id": "10086"},
+        injected_headers={"X-User-Id": "10087"},
     )
     await db_session.commit()
 
@@ -295,7 +294,8 @@ async def test_fork_parallel_branches_dedupe_assets_and_findings(
     )
     assert (fork_a.payload or {})["injected_header_keys"] == ["X-User-Id"]
 
-    router_a, router_b = _full_flow_router(), _full_flow_router()
+    router_a = _full_flow_router()
+    router_b = _full_flow_router(headers={"Accept": "application/json", "X-User-Id": "10087"})
     gateway_a, gateway_b = FakeGateway(), FakeGateway()
     orch_a = _build_orchestrator(router_a, gateway_a)
     orch_b = _build_orchestrator(router_b, gateway_b)
@@ -387,7 +387,8 @@ async def test_repeated_action_loop_brake_marks_stalled(
     assert summary.status == "STALLED"
     assert summary.terminal_reason == "STALLED"
     assert summary.steps_executed == 3
-    assert len(gateway.replay_calls) == 3
+    # Only the first request reaches the runner; later identical requests are intercepted.
+    assert len(gateway.replay_calls) == 1
     assert router.requests_for("STRATEGIST")
     assert len(router.requests_for("OPERATOR")) == 3
 
@@ -397,9 +398,14 @@ async def test_repeated_action_loop_brake_marks_stalled(
     assert engagement.status is EngagementStatus.PAUSED
     assert engagement.terminal_reason == "STALLED"
     nodes = await _all(CheckpointNode)
+    tool_nodes = [node for node in nodes if node.node_type is CheckpointNodeType.TOOL_CALL]
+    assert len(tool_nodes) == 3
+    duplicate_error = "该请求已执行过，请转向新的路径或 JS 文件分析"
+    assert [(n.payload or {})["result"]["error"] for n in tool_nodes[1:]] == [duplicate_error] * 2
     last = nodes[-1]
-    assert (last.payload or {})["stalled"] is True
-    assert (last.payload or {})["repeat_count"] == 3
+    assert (last.payload or {})["stalled"] is True and (last.payload or {})["repeat_count"] == 3
+    memory = (last.state_snapshot or {}).get("working_memory_summary") or ""
+    assert duplicate_error in memory
 
 
 async def test_token_budget_wrapup(client: AsyncClient, db_session: AsyncSession) -> None:

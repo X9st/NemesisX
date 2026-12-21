@@ -56,22 +56,46 @@ function renderSidebar(overrides: Partial<Parameters<typeof OutlineSidebar>[0]> 
     findings: [lowFinding, highFinding, criticalFinding],
     onFindingSelect: vi.fn(),
     scrollToFindingsToken: 0,
+    plannerSelected: false,
+    onPlannerSelect: vi.fn(),
     ...overrides,
   }
   return { ...render(<OutlineSidebar {...props} />), props }
 }
 
 describe('OutlineSidebar 执行大纲', () => {
-  it('展示 Strategist 规划摘要、分支状态点与步数', () => {
-    const { props } = renderSidebar()
-    expect(screen.getByText('规划状态')).toBeInTheDocument()
+  it('展示极简分组标题、中文分支标题、来源标签、状态图标与步数', () => {
+    const { props } = renderSidebar({
+      branchMeta: [
+        {
+          id: 'br-main',
+          engagement_id: 'eng-1',
+          branch_name: 'main',
+          title: '主探索路径',
+          objective: '综合测绘',
+          source: 'AUTO',
+          status: 'RUNNING',
+          priority: 100,
+          steps: 3,
+          summary: null,
+          created_at: '2025-01-01T00:00:00Z',
+          updated_at: '2025-01-01T00:00:00Z',
+        },
+      ],
+    })
     expect(screen.getByText('规划引擎')).toBeInTheDocument()
-    expect(screen.getByText('枚举订单接口 · 确认越权访问')).toBeInTheDocument()
+    expect(screen.getByText('探索路径')).toBeInTheDocument()
+    expect(screen.getByText('已发现漏洞')).toBeInTheDocument()
+    expect(screen.queryByText('规划状态')).not.toBeInTheDocument()
+    expect(screen.queryByText('当前协作状态')).not.toBeInTheDocument()
 
-    const mainButton = screen.getByRole('button', { name: /main/ })
+    const mainButton = screen.getByRole('button', { name: /主探索路径/ })
     expect(mainButton).toHaveAttribute('aria-pressed', 'true')
     expect(mainButton).toHaveTextContent('3 步')
+    expect(mainButton).toHaveTextContent('自动规划')
     expect(within(mainButton).getByLabelText('运行中')).toBeInTheDocument()
+    expect(mainButton).toHaveAttribute('title', expect.stringContaining('底层分支 ID：main'))
+    expect(mainButton).not.toHaveTextContent('main')
 
     const forkButton = screen.getByRole('button', { name: /bypass-waf/ })
     expect(forkButton).toHaveTextContent('5 步')
@@ -79,6 +103,183 @@ describe('OutlineSidebar 执行大纲', () => {
 
     fireEvent.click(forkButton)
     expect(props.onBranchSelect).toHaveBeenCalledWith('bypass-waf')
+  })
+
+  it('展示自动规划与人工指令分支并隐藏底层 cmd 分支 ID', () => {
+    const humanCheckpoint = makeCheckpoint({
+      id: 'cp-cmd',
+      parent_id: 'cp-main',
+      node_type: 'HUMAN_INTERVENTION',
+      branch_name: 'cmd-641a93a0',
+      state_snapshot: { step_count: 2 },
+      payload: { instruction_override: '继续深入挖掘 /zcy-admin 和前端 JS 接口' },
+    })
+    renderSidebar({
+      checkpoints: [mainPlan, forkTool, humanCheckpoint],
+      branchMeta: [
+        {
+          id: 'br-auto-1',
+          engagement_id: 'eng-1',
+          branch_name: 'auto-js-1',
+          title: '前端 JS 路由与接口提取',
+          objective: '提取接口',
+          source: 'AUTO',
+          status: 'PENDING',
+          priority: 10,
+          steps: 0,
+          summary: null,
+          created_at: '2025-01-01T00:00:04Z',
+          updated_at: '2025-01-01T00:00:04Z',
+        },
+        {
+          id: 'br-auto-2',
+          engagement_id: 'eng-1',
+          branch_name: 'auto-api-2',
+          title: '后台接口与鉴权排查（/zcy-admin）',
+          objective: '鉴权排查',
+          source: 'AUTO',
+          status: 'RUNNING',
+          priority: 20,
+          steps: 4,
+          summary: null,
+          created_at: '2025-01-01T00:00:05Z',
+          updated_at: '2025-01-01T00:00:05Z',
+        },
+      ],
+    })
+    const autoButton = screen.getByRole('button', {
+      name: /前端 JS 路由与接口提取/,
+    })
+    expect(autoButton).toHaveTextContent('自动规划')
+    expect(autoButton).toHaveTextContent('0 步')
+    expect(within(autoButton).getByLabelText('待探索')).toBeInTheDocument()
+    expect(autoButton).toHaveAttribute('title', expect.stringContaining('底层分支 ID：auto-js-1'))
+    expect(autoButton).not.toHaveTextContent('auto-js-1')
+
+    const apiButton = screen.getByRole('button', {
+      name: /后台接口与鉴权排查/,
+    })
+    expect(within(apiButton).getByLabelText('运行中')).toBeInTheDocument()
+    expect(apiButton).toHaveTextContent('4 步')
+
+    const humanButton = screen.getByRole('button', {
+      name: /继续深入挖掘 \/zcy-admin 和前端 JS 接口/,
+    })
+    expect(humanButton).toHaveTextContent('人工指令')
+    expect(humanButton).not.toHaveTextContent('cmd-641a93a0')
+    expect(humanButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('底层分支 ID：cmd-641a93a0'),
+    )
+  })
+
+  it('顶部只保留极简标题与紧凑 Token 统计，移除协作状态与规划状态区块', () => {
+    renderSidebar({ promptTokens: 112000, cachedTokens: 45000, completionTokens: 12300 })
+    const aside = screen.getByLabelText('执行大纲')
+    expect(aside).toHaveClass('bg-white', 'rounded-xl', 'border', 'border-slate-200/80')
+    expect(aside).toHaveTextContent('执行大纲')
+    expect(aside).toHaveTextContent('入 112K · 缓 45K · 出 12.3K')
+    expect(screen.queryByTestId('collaboration-status')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('role-chip-executor')).not.toBeInTheDocument()
+    expect(screen.queryByText('当前协作状态')).not.toBeInTheDocument()
+    expect(screen.queryByText('规划状态')).not.toBeInTheDocument()
+  })
+
+  it('选中探索路径使用圆角灰底高亮，未选中项保持轻量文本', () => {
+    renderSidebar({ branchFilter: 'bypass-waf' })
+    const selected = screen.getByTestId('branch-button-bypass-waf')
+    expect(selected).toHaveAttribute('aria-pressed', 'true')
+    expect(selected).toHaveClass('bg-slate-100', 'rounded-lg')
+    const mainButton = screen.getByTestId('branch-button-main')
+    expect(mainButton).toHaveAttribute('aria-pressed', 'false')
+    expect(mainButton).not.toHaveClass('bg-slate-100')
+  })
+
+  it('规划引擎 · 全局研判为可点击独立视图，互斥选中并展示决策次数角标', () => {
+    const finalPlan = makeCheckpoint({
+      id: 'cp-final',
+      parent_id: 'cp-main',
+      node_type: 'PLAN',
+      branch_name: 'main',
+      created_at: '2025-01-01T00:00:10Z',
+      payload: { finalized: true, summary: '阶段结论', decision: { action: 'dispatch' } },
+    })
+    const onPlannerSelect = vi.fn()
+    const { rerender } = renderSidebar({
+      checkpoints: [mainPlan, finalPlan, forkTool],
+      status: 'RUNNING',
+      plannerSelected: false,
+      onPlannerSelect,
+    })
+    const plannerButton = screen.getByTestId('planner-view-button')
+    expect(plannerButton).toHaveTextContent('规划引擎 · 全局研判')
+    expect(plannerButton).toHaveTextContent('1 次决策')
+    expect(plannerButton).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(plannerButton)
+    expect(onPlannerSelect).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <OutlineSidebar
+        collapsed={false}
+        onToggle={vi.fn()}
+        checkpoints={[mainPlan, finalPlan, forkTool]}
+        status="RUNNING"
+        branchFilter="planner"
+        onBranchSelect={vi.fn()}
+        findings={[]}
+        onFindingSelect={vi.fn()}
+        plannerSelected
+        onPlannerSelect={onPlannerSelect}
+      />,
+    )
+    const selectedPlanner = screen.getByTestId('planner-view-button')
+    expect(selectedPlanner).toHaveAttribute('aria-pressed', 'true')
+    expect(selectedPlanner).toHaveClass('bg-slate-100')
+    const forkButton = screen.getByRole('button', { name: /bypass-waf/ })
+    expect(forkButton).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('待探索分支悬停可跳过，已完成分支不显示跳过按钮', () => {
+    const onBranchSkip = vi.fn()
+    const branchMeta = [
+      {
+        id: 'br-p',
+        engagement_id: 'eng-1',
+        branch_name: 'auto-pending',
+        title: '待探索方向',
+        objective: '待执行',
+        source: 'AUTO' as const,
+        status: 'PENDING' as const,
+        priority: 10,
+        steps: 0,
+        summary: null,
+        created_at: '2025-01-01T00:00:01Z',
+        updated_at: '2025-01-01T00:00:01Z',
+      },
+      {
+        id: 'br-c',
+        engagement_id: 'eng-1',
+        branch_name: 'auto-done',
+        title: '完成方向',
+        objective: '已完成',
+        source: 'AUTO' as const,
+        status: 'COMPLETED' as const,
+        priority: 20,
+        steps: 2,
+        summary: 'done',
+        created_at: '2025-01-01T00:00:02Z',
+        updated_at: '2025-01-01T00:00:03Z',
+      },
+    ]
+    renderSidebar({
+      checkpoints: [mainPlan],
+      branchMeta,
+      onBranchSkip,
+    })
+    const skipButton = screen.getByTestId('branch-skip-auto-pending')
+    fireEvent.click(skipButton)
+    expect(onBranchSkip).toHaveBeenCalledWith('auto-pending')
+    expect(screen.queryByTestId('branch-skip-auto-done')).not.toBeInTheDocument()
   })
 
   it('按严重等级列出漏洞并支持点击定位', () => {

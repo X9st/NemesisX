@@ -190,7 +190,7 @@ export function CommandPalette() {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/60 p-4 pt-[12vh]"
+      className="workbench-light fixed inset-0 z-[70] flex items-start justify-center bg-black/60 p-4 pt-[12vh]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           close()

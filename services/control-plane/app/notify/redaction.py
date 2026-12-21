@@ -57,7 +57,15 @@ EXACT_SENSITIVE_KEYS: frozenset[str] = frozenset(
 )
 # Token accounting keys are not credentials and must stay readable.
 SAFE_TOKEN_KEYS: frozenset[str] = frozenset(
-    {"token_usage", "prompt_tokens", "completion_tokens", "total_tokens"}
+    {
+        "token_usage",
+        "prompt_tokens",
+        "completion_tokens",
+        "cached_tokens",
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+    }
 )
 _SENSITIVE_KEY_SUFFIXES = ("_secret", "_password", "_token")
 

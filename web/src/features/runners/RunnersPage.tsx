@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Field, Input } from '@/components/ui/Field'
+import { IconButton } from '@/components/ui/IconButton'
 import {
   KeyValueEditor,
   createKeyValueRow,
@@ -17,7 +18,6 @@ import {
   type KeyValueRow,
 } from '@/components/ui/KeyValueEditor'
 import { Notice } from '@/components/ui/Notice'
-import { PageHeader } from '@/components/ui/SectionHeader'
 import { ShortId, copyToClipboard } from '@/components/ui/ShortId'
 import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { CenteredSpinner } from '@/components/ui/Spinner'
@@ -26,7 +26,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
-import { runnerStatusLabel, runnerStatusTone } from '@/lib/labels'
+import { runnerStatusLabel } from '@/lib/labels'
 import { useAuthStore } from '@/stores/authStore'
 import { toast } from '@/stores/toastStore'
 
@@ -62,33 +62,30 @@ function RunnerCard({ runner, canManage, onEdit, onRequestRemove }: RunnerCardPr
           className={`size-2 shrink-0 rounded-full ${online ? 'bg-ok' : 'bg-ink-subtle'}`}
           aria-hidden="true"
         />
-        <span className="text-sm font-medium text-ink">{runner.name}</span>
-        <Badge tone={runnerStatusTone(status)}>{runnerStatusLabel(status)}</Badge>
-        <span className="ml-auto flex items-center gap-2">
-          <span className="font-mono text-[13px] text-ink-subtle">
+        <span className="text-sm font-medium text-slate-900">{runner.name}</span>
+        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[12px] font-medium text-slate-700">
+          {runnerStatusLabel(status)}
+        </span>
+        <span className="ml-auto flex items-center gap-1.5">
+          <span className="text-[12px] text-slate-600">
             心跳 {formatRelativeTime(runner.last_heartbeat_at)}
           </span>
           {canManage ? (
             <>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<Pencil className="size-3" aria-hidden="true" />}
+              <IconButton
+                icon={Pencil}
+                label={`编辑节点 ${runner.name}`}
+                title="编辑节点"
                 onClick={onEdit}
-                aria-label={`编辑节点 ${runner.name}`}
-              >
-                编辑
-              </Button>
+              />
               {!online ? (
-                <Button
-                  size="sm"
-                  variant="danger"
-                  icon={<Trash2 className="size-3" aria-hidden="true" />}
+                <IconButton
+                  icon={Trash2}
+                  tone="danger"
+                  label={`移除节点 ${runner.name}`}
+                  title="移除节点"
                   onClick={onRequestRemove}
-                  aria-label={`移除节点 ${runner.name}`}
-                >
-                  移除
-                </Button>
+                />
               ) : null}
             </>
           ) : null}
@@ -97,7 +94,7 @@ function RunnerCard({ runner, canManage, onEdit, onRequestRemove }: RunnerCardPr
 
       <div className="flex flex-wrap gap-1">
         {Object.entries(runner.labels).length === 0 ? (
-          <span className="text-[13px] text-ink-subtle">无标签</span>
+          <span className="text-[13px] text-slate-600">无标签</span>
         ) : (
           Object.entries(runner.labels).map(([key, value]) => (
             <Badge key={key} tone="neutral" mono>
@@ -109,30 +106,30 @@ function RunnerCard({ runner, canManage, onEdit, onRequestRemove }: RunnerCardPr
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-4">
         <div>
-          <dt className="text-ink-subtle">CPU</dt>
-          <dd className="font-mono text-ink-muted tabular-nums">{metricText(runner.metrics.cpu_percent)}</dd>
+          <dt className="text-slate-600">CPU</dt>
+          <dd className="text-slate-700 tabular-nums">{metricText(runner.metrics.cpu_percent)}</dd>
         </div>
         <div>
-          <dt className="text-ink-subtle">内存</dt>
-          <dd className="font-mono text-ink-muted tabular-nums">
+          <dt className="text-slate-600">内存</dt>
+          <dd className="text-slate-700 tabular-nums">
             {metricText(runner.metrics.memory_percent)}
           </dd>
         </div>
         <div>
-          <dt className="text-ink-subtle">运行中沙箱</dt>
-          <dd className="font-mono text-ink-muted tabular-nums">
+          <dt className="text-slate-600">运行中沙箱</dt>
+          <dd className="text-slate-700 tabular-nums">
             {typeof runner.metrics.active_sandboxes === 'number'
               ? runner.metrics.active_sandboxes
               : '—'}
           </dd>
         </div>
         <div>
-          <dt className="text-ink-subtle">节点版本</dt>
-          <dd className="font-mono text-ink-muted">{textMetric(runner.metrics.agent_version)}</dd>
+          <dt className="text-slate-600">节点版本</dt>
+          <dd className="text-slate-700">{textMetric(runner.metrics.agent_version)}</dd>
         </div>
       </dl>
 
-      <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] text-ink-subtle">
+      <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-600">
         <ShortId id={runner.id} label="节点 ID" />
         <span>· 安全护栏 {textMetric(runner.metrics.gateway_addr)} · 接入于</span>
         <span>{formatDateTime(runner.created_at)}</span>
@@ -248,23 +245,7 @@ export function RunnersPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-6 px-6 py-8 lg:px-10">
-        <PageHeader
-          title="扫描节点"
-          description="管理执行扫描任务的节点，实时查看在线状态与负载，并签发一次性节点接入密钥。"
-          actions={
-            <Button
-              variant="primary"
-              icon={<Plus className="size-3.5" aria-hidden="true" />}
-              disabled={!canManage || !workspaceId}
-              title={canManage ? undefined : '当前角色没有节点管理权限'}
-              onClick={openDrawer}
-            >
-              生成接入密钥
-            </Button>
-          }
-        />
-
+      <div className="flex w-full flex-col gap-4 p-6">
         {!workspaceId ? (
           <Notice tone="warn">
             尚未选择工作空间，请先前往{' '}
@@ -278,40 +259,58 @@ export function RunnersPage() {
         {runnersQuery.isError ? (
           <Notice tone="danger">节点列表加载失败：{errorMessage(runnersQuery.error)}</Notice>
         ) : null}
-        {workspaceId && runnersQuery.isPending ? (
-          <CenteredSpinner label="正在加载扫描节点…" />
-        ) : null}
-        {runnersQuery.isSuccess && runners.length === 0 ? (
-          <EmptyState
-            icon={<Cpu className="size-4" aria-hidden="true" />}
-            title="还没有接入扫描节点"
-            description="点击右上角「生成接入密钥」，然后在目标主机或容器中启动 nemesis-node 完成接入。"
-          />
-        ) : null}
-        {runners.length > 0 ? (
-          <section aria-label="节点列表" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-              <span>
-                在线 <span className="font-mono font-semibold text-ink">{onlineCount}</span> / 共{' '}
-                <span className="font-mono font-semibold text-ink">{runners.length}</span> 个节点
-              </span>
-              <span className="text-[13px] text-ink-subtle">仅离线节点可以移除</span>
+
+        {workspaceId ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-3">
+              <div className="flex flex-wrap items-baseline gap-2">
+                <h1 className="text-[15px] font-semibold text-slate-900">扫描节点</h1>
+                <span className="text-[12px] text-slate-600 tabular-nums">
+                  在线 {onlineCount} / 共 {runners.length} 个节点
+                </span>
+                <span className="text-[12px] text-slate-600">· 仅离线节点可以移除</span>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Plus className="size-3.5" aria-hidden="true" />}
+                disabled={!canManage}
+                title={canManage ? undefined : '当前角色没有节点管理权限'}
+                onClick={openDrawer}
+              >
+                生成接入密钥
+              </Button>
             </div>
-            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-              {runners.map((runner) => (
-                <RunnerCard
-                  key={runner.id}
-                  runner={runner}
-                  canManage={canManage && (runner.workspace_id !== null || isSystemAdmin)}
-                  onEdit={() => setEditTarget(runner)}
-                  onRequestRemove={() => {
-                    setDeleteError(null)
-                    setDeleteTarget(runner)
-                  }}
+
+            {runnersQuery.isPending ? (
+              <div className="flex min-h-56 items-center justify-center p-6">
+                <CenteredSpinner label="正在加载扫描节点…" />
+              </div>
+            ) : runnersQuery.isSuccess && runners.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={<Cpu className="size-4" aria-hidden="true" />}
+                  title="还没有接入扫描节点"
+                  description="点击右上角「生成接入密钥」，然后在目标主机或容器中启动 nemesis-node 完成接入。"
                 />
-              ))}
-            </ul>
-          </section>
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-200/70">
+                {runners.map((runner) => (
+                  <RunnerCard
+                    key={runner.id}
+                    runner={runner}
+                    canManage={canManage && (runner.workspace_id !== null || isSystemAdmin)}
+                    onEdit={() => setEditTarget(runner)}
+                    onRequestRemove={() => {
+                      setDeleteError(null)
+                      setDeleteTarget(runner)
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
         ) : null}
       </div>
 
@@ -355,10 +354,10 @@ export function RunnersPage() {
       >
         {token ? (
           <div className="flex flex-col gap-4">
-            <div className="rounded-lg border border-ok/40 bg-ok/10 p-4">
-              <p className="text-xs font-medium text-ok">接入密钥已生成（仅显示一次）</p>
+            <div className="rounded-lg bg-emerald-50 p-4">
+              <p className="text-xs font-medium text-emerald-700">接入密钥已生成（仅显示一次）</p>
               <div className="mt-2 flex items-start gap-2">
-                <code className="min-w-0 flex-1 rounded-md border border-line bg-canvas px-2 py-1.5 font-mono text-[13px] break-all text-ink">
+                <code className="min-w-0 flex-1 rounded-md bg-slate-50 px-2 py-1.5 font-mono text-[13px] break-all text-slate-900">
                   {token.token}
                 </code>
                 <Button
@@ -376,16 +375,16 @@ export function RunnersPage() {
                   {copied ? '已复制' : '复制'}
                 </Button>
               </div>
-              <p className="mt-2 font-mono text-[13px] text-ink-muted">
+              <p className="mt-2 font-mono text-[13px] text-slate-700">
                 过期时间：{formatDateTime(token.expires_at)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-ink-muted">在节点主机上执行以下命令完成接入：</p>
-              <pre className="mt-1.5 overflow-x-auto rounded-md border border-line bg-canvas p-3 font-mono text-[13px] leading-relaxed text-ink-muted">
+              <p className="text-xs text-slate-700">在节点主机上执行以下命令完成接入：</p>
+              <pre className="mt-1.5 overflow-x-auto rounded-md bg-slate-50 p-3 font-mono text-[13px] leading-relaxed text-slate-700">
                 {cliCommand}
               </pre>
-              <p className="mt-1.5 text-[13px] text-ink-subtle">
+              <p className="mt-1.5 text-[13px] text-slate-600">
                 请妥善保管密钥，关闭抽屉后将无法再次查看完整明文。
               </p>
             </div>
@@ -403,8 +402,8 @@ export function RunnersPage() {
               />
             </Field>
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-ink-muted">预设节点标签</span>
-              <p className="text-[13px] text-ink-subtle">
+              <span className="text-xs font-medium text-slate-700">预设节点标签</span>
+              <p className="text-[13px] text-slate-600">
                 节点接入后会自动带上这些标签，可用于新建任务时按条件匹配扫描节点。
               </p>
               <KeyValueEditor
@@ -432,7 +431,7 @@ export function RunnersPage() {
         description={
           <>
             确定移除离线扫描节点「
-            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」吗？移除后该节点需使用新的接入密钥重新注册才能再次接入。
           </>
         }

@@ -8,13 +8,11 @@ import {
   Command,
   Cpu,
   LayoutDashboard,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
   Settings,
   Sparkles,
-  Sun,
   Swords,
   type LucideIcon,
 } from 'lucide-react'
@@ -86,8 +84,6 @@ interface AppShellProps {
 }
 
 export function AppShell({ children }: AppShellProps) {
-  const theme = useLayoutStore((state) => state.theme)
-  const toggleTheme = useLayoutStore((state) => state.toggleTheme)
   const sidebarCollapsed = useLayoutStore((state) => state.sidebarCollapsed)
   const toggleSidebar = useLayoutStore((state) => state.toggleSidebar)
   const setSidebarCollapsed = useLayoutStore((state) => state.setSidebarCollapsed)
@@ -108,12 +104,6 @@ export function AppShell({ children }: AppShellProps) {
       setWorkspaces(workspacesQuery.data)
     }
   }, [workspacesQuery.data, setWorkspaces])
-
-  useEffect(() => {
-    const root = document.documentElement
-    root.classList.toggle('light', theme === 'light')
-    root.style.colorScheme = theme
-  }, [theme])
 
   // Entering the penetration workbench (/engagements/:eid) collapses the
   // sidebar by default to give the topology canvas maximum room; leaving
@@ -145,16 +135,18 @@ export function AppShell({ children }: AppShellProps) {
     toggleSidebar()
   }
 
-  const themeLabel = theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'
   const toggleLabel = sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-canvas text-ink">
+    <div
+      className="workbench-light flex h-dvh w-full overflow-hidden bg-[#F8F9FA] text-slate-900"
+      data-workbench-immersive={isWorkbench ? 'true' : 'false'}
+    >
       <aside
         aria-label="主导航"
         data-collapsed={sidebarCollapsed ? 'true' : 'false'}
         className={cn(
-          'flex shrink-0 flex-col border-r border-line bg-panel py-2.5 transition-[width] duration-200 ease-out',
+          'flex shrink-0 flex-col border-r border-slate-200/80 bg-white py-2.5 transition-[width] duration-200 ease-out',
           sidebarCollapsed ? 'w-16 items-center px-2' : 'w-60 px-3',
         )}
       >
@@ -177,10 +169,10 @@ export function AppShell({ children }: AppShellProps) {
           />
           {!sidebarCollapsed ? (
             <span className="min-w-0">
-              <span className="block font-mono text-sm leading-none font-bold tracking-[0.14em] text-ink">
+              <span className="block font-mono text-[14px] leading-none font-bold tracking-[0.14em] text-slate-900">
                 NEMESISX
               </span>
-              <span className="mt-1 block text-xs font-medium text-ink-muted">安全渗透工作台</span>
+              <span className="mt-1 block text-[12px] font-medium text-slate-600">安全渗透工作台</span>
             </span>
           ) : null}
         </Link>
@@ -193,7 +185,7 @@ export function AppShell({ children }: AppShellProps) {
                   <div className="mx-auto my-1 h-px w-6 bg-line" aria-hidden="true" />
                 ) : null
               ) : (
-                <p className="mb-1.5 px-3 text-xs font-semibold tracking-[0.12em] text-ink-muted">
+                <p className="mb-1.5 px-3 text-[12px] font-semibold tracking-[0.12em] text-slate-500">
                   {group.title}
                 </p>
               )}
@@ -211,14 +203,14 @@ export function AppShell({ children }: AppShellProps) {
                       'relative flex h-10 items-center rounded-lg text-sm transition-colors duration-150',
                       sidebarCollapsed ? 'w-11 justify-center' : 'w-full gap-3 px-3',
                       active
-                        ? 'bg-accent-soft font-semibold text-accent'
-                        : 'font-medium text-ink-muted hover:bg-panel-raised hover:text-ink',
+                        ? 'bg-slate-100 font-semibold text-slate-900'
+                        : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900',
                     )}
                   >
                     {active ? (
                       <span
                         aria-hidden="true"
-                        className="absolute top-2 bottom-2 -left-3 w-0.5 rounded-full bg-accent"
+                        className="absolute top-2 bottom-2 -left-3 w-0.5 rounded-full bg-slate-900"
                       />
                     ) : null}
                     <Icon className="size-[18px] shrink-0" aria-hidden="true" />
@@ -230,7 +222,7 @@ export function AppShell({ children }: AppShellProps) {
           ))}
         </nav>
 
-        <div className={cn('mt-4 w-full border-t border-line pt-2.5', sidebarCollapsed ? 'flex justify-center' : '')}>
+        <div className={cn('mt-4 w-full border-t border-slate-200/80 pt-2.5', sidebarCollapsed ? 'flex justify-center' : '')}>
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -238,7 +230,7 @@ export function AppShell({ children }: AppShellProps) {
             aria-expanded={!sidebarCollapsed}
             title={toggleLabel}
             className={cn(
-              'flex h-10 items-center rounded-lg text-sm font-medium text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink',
+              'flex h-10 items-center rounded-lg text-[13px] font-medium text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900',
               sidebarCollapsed ? 'w-11 justify-center' : 'w-full gap-3 px-3',
             )}
           >
@@ -255,7 +247,8 @@ export function AppShell({ children }: AppShellProps) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
+        {!isWorkbench ? (
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white px-4">
           <WorkspaceSwitcher />
 
           <div className="flex min-w-0 flex-1 justify-center">
@@ -263,39 +256,27 @@ export function AppShell({ children }: AppShellProps) {
               type="button"
               onClick={openCommandPalette}
               aria-label="打开命令面板（Ctrl+K）"
-              className="hidden h-9 w-full max-w-lg items-center gap-2.5 rounded-md border border-line bg-canvas px-3.5 text-sm text-ink-subtle transition-colors duration-150 hover:border-line-strong hover:text-ink-muted lg:flex"
+              className="hidden h-9 w-full max-w-lg items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 text-[13px] text-slate-600 transition-colors duration-150 hover:border-slate-300 hover:text-slate-900 lg:flex"
             >
               <Command className="size-4 shrink-0" aria-hidden="true" />
               <span className="flex-1 truncate text-left">搜索页面、操作或工作区…</span>
-              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[12px] text-ink-muted">
+              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[12px] text-slate-600">
                 ⌘K
               </kbd>
               <span className="font-mono text-[12px] text-ink-subtle">/</span>
-              <kbd className="rounded border border-line bg-panel px-1.5 py-0.5 font-mono text-[12px] text-ink-muted">
+              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[12px] text-slate-600">
                 Ctrl+K
               </kbd>
             </button>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={themeLabel}
-              title={themeLabel}
-              className="flex size-9 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
-            >
-              {theme === 'dark' ? (
-                <Sun className="size-[18px]" aria-hidden="true" />
-              ) : (
-                <Moon className="size-[18px]" aria-hidden="true" />
-              )}
-            </button>
             <UserMenu />
           </div>
         </header>
+        ) : null}
 
-        <main className="min-w-0 flex-1 overflow-hidden bg-canvas">{children}</main>
+        <main className="min-w-0 flex-1 overflow-hidden bg-[#F8F9FA]">{children}</main>
       </div>
 
       <CommandPalette />

@@ -26,7 +26,11 @@ from app.domain.models.asset import Asset
 from app.domain.models.finding import Finding, Playbook
 from app.domain.schemas import Envelope, FindingOut, FindingStatusUpdate, FindingUpdate
 from app.domain.services.audit_service import record_audit
-from app.domain.services.finding_service import transition_finding_status
+from app.domain.services.finding_report import build_finding_report_markdown
+from app.domain.services.finding_service import (
+    load_finding_evidence_requests,
+    transition_finding_status,
+)
 from app.domain.services.workspace_service import resolve_workspace_role
 from app.engine.memory import MemoryService
 from app.events import EVENT_FINDING_CONFIRMED
@@ -36,6 +40,22 @@ router = APIRouter(prefix="/findings", tags=["findings"])
 workspace_router = APIRouter(
     prefix="/workspaces/{workspace_id}/findings", tags=["findings"]
 )
+
+
+def _finding_out(
+    finding: Finding, evidence_request: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    payload = FindingOut.model_validate(finding).model_dump()
+    payload["report_md"] = build_finding_report_markdown(
+        finding, evidence_request=evidence_request
+    )
+    payload["evidence_request"] = evidence_request
+    return FindingOut.model_validate(payload).model_dump(mode="json")
+
+
+async def _load_finding_out(session: DbSession, finding: Finding) -> dict[str, Any]:
+    requests = await load_finding_evidence_requests(session, [finding.id])
+    return _finding_out(finding, requests.get(finding.id))
 
 
 @workspace_router.get(
@@ -69,7 +89,8 @@ async def list_workspace_findings(
         .scalars()
         .all()
     )
-    items = [FindingOut.model_validate(row).model_dump(mode="json") for row in rows]
+    requests = await load_finding_evidence_requests(ctx.session, [row.id for row in rows])
+    items = [_finding_out(row, requests.get(row.id)) for row in rows]
     return envelope(items, get_request_id(request))
 
 
@@ -144,7 +165,7 @@ async def update_finding(
         after=_finding_snapshot(finding),
     )
     return envelope(
-        FindingOut.model_validate(finding).model_dump(mode="json"),
+        await _load_finding_out(session, finding),
         get_request_id(request),
     )
 
@@ -224,7 +245,7 @@ async def update_finding_status(
     old_status = finding.status
     if payload.status is old_status:
         return envelope(
-            FindingOut.model_validate(finding).model_dump(mode="json"),
+            await _load_finding_out(session, finding),
             get_request_id(request),
         )
     await transition_finding_status(session, finding, payload.status)
@@ -279,6 +300,6 @@ async def update_finding_status(
         after={"status": finding.status.value},
     )
     return envelope(
-        FindingOut.model_validate(finding).model_dump(mode="json"),
+        await _load_finding_out(session, finding),
         get_request_id(request),
     )

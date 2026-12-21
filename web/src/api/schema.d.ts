@@ -598,6 +598,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engagements/{engagement_id}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Exploration Branches */
+        get: operations["list_exploration_branches_api_v1_engagements__engagement_id__branches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engagements/{engagement_id}/branches/{branch_name}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip Exploration Branch */
+        post: operations["skip_exploration_branch_api_v1_engagements__engagement_id__branches__branch_name__skip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/engagements/{engagement_id}/interventions": {
         parameters: {
             query?: never;
@@ -1364,7 +1398,9 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "start" | "pause" | "resume" | "cancel";
+            action: "start" | "pause" | "resume" | "cancel" | "archive" | "unarchive";
+            /** Token Budget */
+            token_budget?: number | null;
         };
         /** EngagementCreate */
         EngagementCreate: {
@@ -1550,6 +1586,11 @@ export interface components {
             data: components["schemas"]["EngagementOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[ExplorationBranchOut] */
+        Envelope_ExplorationBranchOut_: {
+            data: components["schemas"]["ExplorationBranchOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[FindingOut] */
         Envelope_FindingOut_: {
             data: components["schemas"]["FindingOut"];
@@ -1698,6 +1739,12 @@ export interface components {
             data: components["schemas"]["EngagementOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[list[ExplorationBranchOut]] */
+        Envelope_list_ExplorationBranchOut__: {
+            /** Data */
+            data: components["schemas"]["ExplorationBranchOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[list[FindingOut]] */
         Envelope_list_FindingOut__: {
             /** Data */
@@ -1770,6 +1817,56 @@ export interface components {
             data: components["schemas"]["WorkspaceOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** ExplorationBranchOut */
+        ExplorationBranchOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Engagement Id
+             * Format: uuid
+             */
+            engagement_id: string;
+            /** Branch Name */
+            branch_name: string;
+            /** Title */
+            title: string;
+            /** Objective */
+            objective: string;
+            source: components["schemas"]["ExplorationBranchSource"];
+            status: components["schemas"]["ExplorationBranchStatus"];
+            /** Priority */
+            priority: number;
+            /**
+             * Steps
+             * @default 0
+             */
+            steps?: number;
+            /** Summary */
+            summary?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ExplorationBranchSource
+         * @enum {string}
+         */
+        ExplorationBranchSource: "AUTO" | "HUMAN";
+        /**
+         * ExplorationBranchStatus
+         * @enum {string}
+         */
+        ExplorationBranchStatus: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "PAUSED" | "CANCELLED";
         /** FindingCounts */
         FindingCounts: {
             /**
@@ -1792,6 +1889,32 @@ export interface components {
              * @default 0
              */
             low?: number;
+        };
+        /**
+         * FindingEvidenceRequest
+         * @description Replayable HTTP request captured when a finding was triggered.
+         */
+        FindingEvidenceRequest: {
+            /**
+             * Method
+             * @default GET
+             */
+            method?: string;
+            /** Url */
+            url: string;
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            };
+            /**
+             * Body
+             * @default
+             */
+            body?: string;
+            /** Status Code */
+            status_code?: number | null;
+            /** Evidence Sha256 */
+            evidence_sha256?: string | null;
         };
         /** FindingOut */
         FindingOut: {
@@ -1831,6 +1954,9 @@ export interface components {
             description_md: string | null;
             /** Remediation Md */
             remediation_md: string | null;
+            /** Report Md */
+            report_md?: string | null;
+            evidence_request?: components["schemas"]["FindingEvidenceRequest"] | null;
             /**
              * Created At
              * Format: date-time
@@ -4820,6 +4946,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_SideQuestionOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_exploration_branches_api_v1_engagements__engagement_id__branches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_ExplorationBranchOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_exploration_branch_api_v1_engagements__engagement_id__branches__branch_name__skip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                branch_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ExplorationBranchOut_"];
                 };
             };
             /** @description Validation Error */

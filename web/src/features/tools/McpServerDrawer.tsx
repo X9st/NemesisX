@@ -208,7 +208,7 @@ export function McpServerDrawer({
               ))}
             </Select>
           </Field>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
             <div className="min-w-0">
               <p className="text-xs font-medium text-ink">启用服务</p>
               <p className="mt-0.5 text-[13px] text-ink-subtle">停用后任务不会加载该服务</p>

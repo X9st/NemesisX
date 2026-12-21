@@ -17,6 +17,9 @@ from app.api.audit_logs import router as audit_logs_router
 from app.api.auth import router as auth_router
 from app.api.builtin_tools import router as builtin_tools_router
 from app.api.custom_tools import router as custom_tools_router
+from app.api.engagement_branches import (
+    engagement_branches_router,
+)
 from app.api.engagement_deletion import (
     engagement_router as deletion_engagement_router,
 )
@@ -170,6 +173,7 @@ def create_app(
         audit_logs_router,
         workspace_engagements_router,
         engagement_router,
+        engagement_branches_router,
         deletion_engagement_router,
         intervention_engagement_router,
         events_router,

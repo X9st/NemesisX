@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -13,6 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.ids import uuid7
+from app.domain.enums import OperationMode, ScopeMatchType, ScopeRuleEffect
+from app.domain.models.engagement import Engagement
+from app.domain.services.scope_service import ensure_engagement_scope_rules
 from app.gen.runner.v1 import runner_pb2
 from app.infra.runner_hub import RunnerSessionHub
 
@@ -113,6 +117,105 @@ class RunnerGateway(Protocol):
     async def cancel_engagement(self, engagement_id: str, reason: str = "cancelled") -> int: ...
 
 
+_MATCH_TYPE_TO_PROTO = {
+    ScopeMatchType.CIDR.value: runner_pb2.SCOPE_MATCH_TYPE_CIDR,
+    ScopeMatchType.DOMAIN_WILDCARD.value: runner_pb2.SCOPE_MATCH_TYPE_DOMAIN_WILDCARD,
+    ScopeMatchType.URL_REGEX.value: runner_pb2.SCOPE_MATCH_TYPE_URL_REGEX,
+    ScopeMatchType.PORT_RANGE.value: runner_pb2.SCOPE_MATCH_TYPE_PORT_RANGE,
+}
+
+
+def _positive_float(value: object, default: float) -> float:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)) and float(value) > 0:
+        return float(value)
+    return default
+
+
+def _positive_int(value: object, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int) and value > 0:
+        return value
+    return default
+
+
+def _string_list(value: object) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    return [
+        str(item)
+        for item in value
+        if isinstance(item, (str, int, float)) and str(item).strip()
+    ]
+
+
+def build_sync_policy_command(
+    engagement: Engagement, rules: list[object]
+) -> runner_pb2.ControlCommand:
+    """Build the SyncPolicyCommand that pushes scope/mode/limits to a runner."""
+    safety = engagement.safety_policy if isinstance(engagement.safety_policy, dict) else {}
+    mode = (
+        runner_pb2.OPERATION_MODE_ACTIVE_VERIFY
+        if engagement.operation_mode is OperationMode.ACTIVE_VERIFY
+        else runner_pb2.OPERATION_MODE_READ_ONLY
+    )
+    scope_rules: list[runner_pb2.ScopeRule] = []
+    for raw_rule in rules:
+        rule_id = str(getattr(raw_rule, "id", "") or "")
+        if not rule_id:
+            continue
+        effect_value = getattr(raw_rule, "rule_effect", ScopeRuleEffect.ALLOW)
+        effect_enum = getattr(effect_value, "value", str(effect_value))
+        match_value = getattr(raw_rule, "match_type", ScopeMatchType.DOMAIN_WILDCARD)
+        match_enum = getattr(match_value, "value", str(match_value))
+        scope_rules.append(
+            runner_pb2.ScopeRule(
+                rule_id=rule_id,
+                effect=(
+                    runner_pb2.SCOPE_RULE_EFFECT_DENY
+                    if str(effect_enum).upper() == "DENY"
+                    else runner_pb2.SCOPE_RULE_EFFECT_ALLOW
+                ),
+                match_type=_MATCH_TYPE_TO_PROTO.get(
+                    str(match_enum), runner_pb2.SCOPE_MATCH_TYPE_UNSPECIFIED
+                ),
+                pattern=str(getattr(raw_rule, "pattern", "") or ""),
+                priority=int(getattr(raw_rule, "priority", 0) or 0),
+            )
+        )
+    return runner_pb2.ControlCommand(
+        command_id=str(uuid7()),
+        engagement_id=str(engagement.id),
+        sync_policy=runner_pb2.SyncPolicyCommand(
+            engagement_id=str(engagement.id),
+            operation_mode=mode,
+            scope_rules=scope_rules,
+            safety_policy=runner_pb2.SafetyPolicy(
+                max_qps=_positive_float(safety.get("max_qps"), 10.0),
+                breaker_error_rate_threshold=_positive_float(
+                    safety.get("breaker_error_rate_threshold"), 0.3
+                ),
+                breaker_window_seconds=_positive_int(
+                    safety.get("breaker_window_seconds"), 10
+                ),
+                allowed_http_methods=_string_list(safety.get("allowed_http_methods")),
+                read_only_allowlist_paths=_string_list(
+                    safety.get("read_only_allowlist_paths")
+                ),
+                blocked_request_patterns=_string_list(
+                    safety.get("blocked_request_patterns")
+                ),
+                max_evidence_body_bytes=_positive_int(
+                    safety.get("max_evidence_body_bytes"), 10 * 1024 * 1024
+                ),
+            ),
+            policy_version=int(time.time()),
+        ),
+    )
+
+
 class HubRunnerGateway:
     """Dispatches commands over the in-process RunnerSessionHub (gRPC session)."""
 
@@ -137,6 +240,26 @@ class HubRunnerGateway:
             tasks.discard((runner_id, task_id))
             if not tasks:
                 self._inflight.pop(engagement_id, None)
+
+    async def sync_engagement_policy(
+        self, *, engagement_id: str, runner_id: str
+    ) -> None:
+        """Push the engagement scope, mode and safety policy to a runner."""
+        if self._session_factory is None:
+            return
+        try:
+            engagement_uuid = uuid.UUID(engagement_id)
+        except ValueError:
+            return
+        async with self._session_factory() as session:
+            engagement = await session.get(Engagement, engagement_uuid)
+            if engagement is None:
+                return
+            rules = await ensure_engagement_scope_rules(session, engagement)
+            await session.commit()
+            command = build_sync_policy_command(engagement, list(rules))
+        if not await self._hub.send_command(runner_id, command):
+            raise RunnerUnavailableError(f"runner {runner_id} went offline")
 
     async def _pick_runner(self, runner_selector: dict[str, str] | None) -> str:
         online = self._hub.online_runners()
@@ -215,6 +338,7 @@ class HubRunnerGateway:
         timeout_seconds: float = 30.0,
     ) -> ReplayOutcome:
         runner_id = await self._pick_runner(None)
+        await self.sync_engagement_policy(engagement_id=engagement_id, runner_id=runner_id)
         raw_request, _path, full_url = self._build_raw_request(method, url, headers, body)
         task_id = str(uuid7())
         replay_id = str(uuid7())
@@ -275,6 +399,7 @@ class HubRunnerGateway:
         timeout_seconds: float = 120.0,
     ) -> PlaybookOutcome:
         runner_id = await self._pick_runner(None)
+        await self.sync_engagement_policy(engagement_id=engagement_id, runner_id=runner_id)
         task_id = str(uuid7())
         self._hub.bind_task(task_id, engagement_id)
         self._track(engagement_id, runner_id, task_id)
@@ -323,6 +448,7 @@ class HubRunnerGateway:
         timeout_seconds: float = 120.0,
     ) -> ToolOutcome:
         runner_id = await self._pick_runner(None)
+        await self.sync_engagement_policy(engagement_id=engagement_id, runner_id=runner_id)
         task_id = str(uuid7())
         self._hub.bind_task(task_id, engagement_id)
         self._track(engagement_id, runner_id, task_id)

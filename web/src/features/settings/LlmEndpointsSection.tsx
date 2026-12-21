@@ -146,25 +146,25 @@ export function LlmEndpointsSection() {
       ) : null}
 
       {endpoints.length > 0 ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+        <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
           {endpoints.map((endpoint) => (
             <li key={endpoint.id} className="flex flex-col gap-2 px-4 py-3">
               <div className="flex flex-wrap items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink">
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-900">
                     {endpoint.name}
                     <Badge tone={llmHealthTone(endpoint.health_status)}>
                       {llmHealthLabel(endpoint.health_status)}
                     </Badge>
                   </p>
-                  <p className="mt-1 truncate text-[13px] text-ink-muted">
+                  <p className="mt-1 truncate text-[13px] text-slate-700">
                     {llmProviderLabel(endpoint.provider)} · {llmTierLabel(endpoint.tier)} ·{' '}
                     <span className="font-mono">{endpoint.model_name}</span>
                   </p>
-                  <p className="mt-0.5 truncate font-mono text-[13px] text-ink-subtle">
+                  <p className="mt-0.5 truncate font-mono text-[13px] text-slate-600">
                     {endpoint.base_url}
                   </p>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] text-ink-subtle">
+                  <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-600">
                     <ShortId id={endpoint.id} label="端点 ID" />
                     <span>· 权重 {endpoint.weight} · 关联凭证</span>
                     {endpoint.secret_vault_id ? (
@@ -239,7 +239,7 @@ export function LlmEndpointsSection() {
         description={
           <>
             确定删除模型端点「
-            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」吗？删除后模型路由不再向该端点分发推理请求，关联凭证不会被删除。
           </>
         }

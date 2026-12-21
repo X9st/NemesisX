@@ -78,12 +78,35 @@ class EngagementUpdate(BaseModel):
     ) -> dict[str, Any] | None:
         if value is None:
             return None
-        for key in ("max_steps", "max_tokens"):
+        raw_steps = value.get("max_steps")
+        if raw_steps is not None and (
+            isinstance(raw_steps, bool) or not isinstance(raw_steps, int) or raw_steps < 0
+        ):
+            raise ValueError(
+                "safety_policy.max_steps must be a non-negative integer (0 = unlimited)"
+            )
+        for key in ("max_tokens", "token_budget"):
             raw = value.get(key)
             if raw is not None and (
-                isinstance(raw, bool) or not isinstance(raw, int) or raw < 1
+                isinstance(raw, bool) or not isinstance(raw, int) or raw < 0
             ):
-                raise ValueError(f"safety_policy.{key} must be a positive integer")
+                raise ValueError(
+                    f"safety_policy.{key} must be a non-negative integer (0 = unlimited)"
+                )
+        raw_concurrency = value.get("max_concurrency")
+        if raw_concurrency is not None and (
+            isinstance(raw_concurrency, bool)
+            or not isinstance(raw_concurrency, int)
+            or not 1 <= raw_concurrency <= 5
+        ):
+            raise ValueError("safety_policy.max_concurrency must be an integer between 1 and 5")
+        raw_branches = value.get("max_branches")
+        if raw_branches is not None and (
+            isinstance(raw_branches, bool)
+            or not isinstance(raw_branches, int)
+            or not 1 <= raw_branches <= 12
+        ):
+            raise ValueError("safety_policy.max_branches must be an integer between 1 and 12")
         note = value.get("note")
         if note is not None and (not isinstance(note, str) or len(note) > 4000):
             raise ValueError("safety_policy.note must be a string up to 4000 characters")

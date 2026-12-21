@@ -38,9 +38,12 @@ from app.domain.schemas import (
     SideQuestionRequest,
 )
 from app.domain.services.audit_service import record_audit
+from app.domain.services.engagement_archive import apply_archive_action
 from app.domain.services.extension_service import resolve_extension_bindings
+from app.domain.services.scope_service import ensure_engagement_scope_rules
+from app.engine.checkpoint_events import checkpoint_event_data
+from app.engine.exploration import cancel_pending_branches
 from app.engine.fork_service import create_fork_checkpoint, create_side_question
-from app.engine.orchestrator_lifecycle import checkpoint_event_data
 from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS
 
 workspace_router = APIRouter(
@@ -58,6 +61,8 @@ _EXECUTION_LOCKED_FIELDS = (
     "custom_tool_ids",
 )
 _BINDING_FIELDS = {"skill_ids", "mcp_server_ids", "custom_tool_ids"}
+_TOKEN_BUDGET_KEYS = frozenset({"token_budget", "max_tokens"})
+_BUDGET_EXHAUSTED_REASONS = frozenset({"TOKEN_BUDGET_EXCEEDED", "TOKEN_BUDGET_EXHAUSTED"})
 _EXECUTION_LOCKED_MESSAGE = "任务已启动，执行配置已锁定，仅支持修改任务名称"
 
 
@@ -83,6 +88,16 @@ def _locked_execution_fields(
                 # Existing PATCH semantics ignore null selector/policy values.
                 continue
             incoming = dict(incoming)
+            if field == "safety_policy":
+                changed_keys = {
+                    key
+                    for key in set(current) | set(incoming)
+                    if current.get(key) != incoming.get(key)
+                }
+                if changed_keys and changed_keys <= _TOKEN_BUDGET_KEYS:
+                    # Token budget can be hot-updated at any time (e.g. lift a
+                    # budget limit and resume); other execution policy stays locked.
+                    continue
         if incoming != current:
             modified.append(field)
     return modified
@@ -158,6 +173,7 @@ async def create_engagement(
     )
     ctx.session.add(engagement)
     await ctx.session.flush()
+    scope_rules = await ensure_engagement_scope_rules(ctx.session, engagement)
     await record_audit(
         ctx.session,
         workspace_id=ctx.workspace_id,
@@ -172,6 +188,7 @@ async def create_engagement(
             "skill_ids": list(engagement.skill_ids or []),
             "mcp_server_ids": list(engagement.mcp_server_ids or []),
             "custom_tool_ids": list(engagement.custom_tool_ids or []),
+            "scope_rules": [rule.pattern for rule in scope_rules],
         },
     )
     return envelope(
@@ -242,14 +259,32 @@ async def control_engagement(
     engine = get_engine(request)
     action = payload.action
     if action in {"start", "resume"}:
-        if engagement.status in {EngagementStatus.COMPLETED, EngagementStatus.CANCELLED}:
+        budget_exhausted = engagement.terminal_reason in _BUDGET_EXHAUSTED_REASONS
+        if engagement.status in {EngagementStatus.COMPLETED, EngagementStatus.ARCHIVED} and not (
+            budget_exhausted and engagement.status is EngagementStatus.COMPLETED
+        ):
             raise ConflictError(
                 f"Cannot {action} an engagement in status {engagement.status.value}"
             )
+        if payload.token_budget is not None:
+            safety = dict(engagement.safety_policy or {})
+            safety["token_budget"] = int(payload.token_budget)
+            safety.pop("max_tokens", None)
+            engagement.safety_policy = safety
+        # FAILED / PAUSED / CANCELLED (and DRAFT) resume from the latest valid
+        # checkpoint on the main branch without discarding history. A task that
+        # stopped because its token budget was exhausted can also resume once
+        # that budget is lifted (0 = unlimited).
         engagement.status = EngagementStatus.RUNNING
         engagement.terminal_reason = None
-        await ctx.session.flush()
+        # Commit before spawning the background run so the orchestrator reads the
+        # updated status/budget and the request session cannot overwrite the
+        # terminal state written by a very fast run.
+        await ctx.session.commit()
         engine.start_engagement(engagement.id)
+    elif action in {"archive", "unarchive"}:
+        apply_archive_action(engagement, action)
+        await ctx.session.flush()
     elif action == "pause":
         engagement.status = EngagementStatus.PAUSED
         engagement.terminal_reason = "USER_PAUSED"
@@ -258,6 +293,11 @@ async def control_engagement(
     elif action == "cancel":
         engagement.status = EngagementStatus.CANCELLED
         engagement.terminal_reason = "USER_CANCELLED"
+        await cancel_pending_branches(
+            ctx.session,
+            engagement.id,
+            reason="任务已取消，待执行分支已清理",
+        )
         await engine.cancel_engagement(engagement.id)
         await ctx.session.flush()
     await ctx.session.refresh(engagement)
@@ -283,6 +323,7 @@ async def control_engagement(
         after={
             "status": engagement.status.value,
             "terminal_reason": engagement.terminal_reason,
+            "token_budget": (engagement.safety_policy or {}).get("token_budget"),
         },
     )
     counts_map = await _finding_counts_map(ctx.session, [engagement.id])

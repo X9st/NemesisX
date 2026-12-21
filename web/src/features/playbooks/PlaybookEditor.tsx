@@ -14,7 +14,6 @@ import { errorMessage } from '@/lib/errors'
 import { retestResultLabel } from '@/lib/findingStatus'
 import { formatDateTime, shortId } from '@/lib/format'
 import { playbookFormatLabel } from '@/lib/labels'
-import { useLayoutStore } from '@/stores/layoutStore'
 import { toast } from '@/stores/toastStore'
 
 interface PlaybookEditorProps {
@@ -25,7 +24,6 @@ interface PlaybookEditorProps {
 }
 
 export function PlaybookEditor({ playbook, canEdit, onSaved, onDeleted }: PlaybookEditorProps) {
-  const theme = useLayoutStore((state) => state.theme)
   const [value, setValue] = useState(playbook.script_content)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -84,7 +82,7 @@ export function PlaybookEditor({ playbook, canEdit, onSaved, onDeleted }: Playbo
             PoC 验证脚本
             <ShortId id={playbook.id} label="脚本 ID" />
           </p>
-          <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[12px] text-ink-subtle">
+          <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink-subtle">
             关联漏洞
             <ShortId id={playbook.finding_id} label="漏洞 ID" />
             <span>· {playbookFormatLabel(playbook.format)}</span>
@@ -134,7 +132,7 @@ export function PlaybookEditor({ playbook, canEdit, onSaved, onDeleted }: Playbo
         <MonacoEditor
           height="100%"
           language="yaml"
-          theme={theme === 'dark' ? 'vs-dark' : 'light'}
+          theme="light"
           value={value}
           onChange={(next) => setValue(next ?? '')}
           options={{
@@ -175,11 +173,11 @@ export function PlaybookEditor({ playbook, canEdit, onSaved, onDeleted }: Playbo
           </div>
           <div>
             <dt className="text-ink-subtle">创建时间</dt>
-            <dd className="font-mono text-ink-muted">{formatDateTime(playbook.created_at)}</dd>
+            <dd className="text-ink-muted tabular-nums">{formatDateTime(playbook.created_at)}</dd>
           </div>
           <div>
             <dt className="text-ink-subtle">更新时间</dt>
-            <dd className="font-mono text-ink-muted">{formatDateTime(playbook.updated_at)}</dd>
+            <dd className="text-ink-muted tabular-nums">{formatDateTime(playbook.updated_at)}</dd>
           </div>
         </dl>
       </div>

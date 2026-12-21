@@ -1,9 +1,21 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { Bot, ShieldAlert, Sparkles, UserRound } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  GitBranch,
+  PanelRightOpen,
+  ShieldAlert,
+  Sparkles,
+  UserRound,
+  XCircle,
+} from 'lucide-react'
 
 import type { CheckpointOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { SanitizedMarkdown } from '@/components/ui/SanitizedMarkdown'
+import { TokenUsage } from '@/components/ui/TokenUsage'
 import { cn } from '@/components/ui/cn'
 import { ToolCallCard } from '@/features/workbench/components/ToolCallCard'
 import {
@@ -12,9 +24,11 @@ import {
   readString,
   reasoningMarkdownFor,
 } from '@/features/workbench/conversationUtils'
+import { roleMetaForCheckpoint } from '@/features/workbench/roleStyles'
+import { summaryCardClass } from '@/features/workbench/summaryStyles'
 import { sortCheckpoints, severityText } from '@/features/workbench/workbenchUtils'
 import { severityTone } from '@/lib/findingStatus'
-import { formatTime } from '@/lib/format'
+import { formatDuration, formatTime } from '@/lib/format'
 import { branchLabel } from '@/lib/labels'
 import type { TrafficEntry } from '@/stores/eventStore'
 
@@ -23,23 +37,135 @@ interface ConversationStreamProps {
   selectedId: string | null
   traffic: readonly TrafficEntry[]
   pendingInstruction?: string | null
+  sessionName?: string
+  branchName?: string
+  modelLabel?: string
+  tokenUsage?: Record<string, unknown> | null
   onSelectCheckpoint: (checkpointId: string) => void
+  onOpenFinding?: (checkpoint: CheckpointOut) => void
   onInspect: (checkpoint: CheckpointOut, tab: 'traffic' | 'source') => void
 }
 
 function roleLabelFor(checkpoint: CheckpointOut): string {
-  switch (checkpoint.node_type) {
-    case 'SAST_HYPOTHESIS':
-      return '规划引擎 · 源码线索'
-    case 'COMPACTION':
-      return '上下文整理'
-    case 'FINDING_DISCOVERY':
-      return '漏洞验证'
-    case 'HUMAN_INTERVENTION':
-      return '你'
-    default:
-      return '规划引擎 · 推理'
+  return roleMetaForCheckpoint(checkpoint).label
+}
+
+function isSummaryCheckpoint(checkpoint: CheckpointOut): boolean {
+  if (
+    checkpoint.node_type === 'COMPACTION' ||
+    checkpoint.node_type === 'HUMAN_INTERVENTION' ||
+    checkpoint.node_type === 'FINDING_DISCOVERY' ||
+    checkpoint.node_type === 'SAST_HYPOTHESIS'
+  ) {
+    return true
   }
+  return checkpoint.node_type === 'PLAN' && checkpoint.payload.finalized === true
+}
+
+function oneLineSummary(markdown: string | null, fallback: string): string {
+  if (!markdown) {
+    return fallback
+  }
+  const plain = markdown
+    .replace(/[#>*_`~()[\]\-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!plain) {
+    return fallback
+  }
+  return plain.length > 90 ? `${plain.slice(0, 90)}…` : plain
+}
+
+interface ThoughtProcessRowProps {
+  checkpoint: CheckpointOut
+  selected: boolean
+  onSelectCheckpoint: (checkpointId: string) => void
+}
+
+function ThoughtProcessRow({
+  checkpoint,
+  selected,
+  onSelectCheckpoint,
+}: ThoughtProcessRowProps) {
+  const [expanded, setExpanded] = useState(false)
+  const summary = reasoningMarkdownFor(checkpoint)
+  const label = roleLabelFor(checkpoint)
+  const line = oneLineSummary(summary, label)
+  const payload = readRecord(checkpoint.payload) ?? {}
+  const failed = Boolean(
+    payload.stalled === true ||
+      payload.cancelled === true ||
+      readString(payload, ['error']),
+  )
+
+  return (
+    <div
+      data-testid="thought-process-row"
+      className="group rounded-lg py-1.5 pr-1 transition-colors duration-150"
+    >
+      <div className="flex items-center gap-0.5">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-label={`${expanded ? '收起' : '展开'}思考过程 ${line}`}
+          title={`发起角色：${label}\n${line}`}
+          onClick={() => setExpanded((value) => !value)}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-0.5 text-left transition-colors duration-150"
+        >
+          {expanded ? (
+            <ChevronDown className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+          )}
+          <Sparkles className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+          <span className="shrink-0 text-[12px] text-slate-600">{label}</span>
+          <span className="min-w-0 flex-1 truncate text-[13px] text-slate-800">{line}</span>
+        </button>
+        <span className="shrink-0 text-[12px] text-slate-600 tabular-nums">
+          {formatTime(checkpoint.created_at)}
+        </span>
+        <span
+          role="img"
+          aria-label={failed ? '思考中断' : '思考完成'}
+          title={failed ? '思考中断' : '思考完成'}
+          className="shrink-0 pl-0.5"
+        >
+          {failed ? (
+            <XCircle className="size-3.5 text-red-500" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="size-3.5 text-emerald-500" aria-hidden="true" />
+          )}
+        </span>
+        <button
+          type="button"
+          aria-label={`查看节点详情 ${label}`}
+          title="在右侧查看节点详情"
+          onClick={() => onSelectCheckpoint(checkpoint.id)}
+          className={cn(
+            'flex size-6 shrink-0 items-center justify-center rounded-md text-slate-500 opacity-0 transition-opacity duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:opacity-100 group-hover:opacity-100',
+            selected && 'text-slate-700 opacity-100',
+          )}
+        >
+          <PanelRightOpen className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+      {expanded ? (
+        <div
+          data-testid="thought-detail"
+          className={cn(
+            'conversation-summary-card mt-1.5 ml-5 rounded-lg px-3.5 py-2.5 text-sm leading-relaxed',
+            summaryCardClass(),
+          )}
+        >
+          <SanitizedMarkdown
+            markdown={summary}
+            emptyText="该节点没有记录推理摘要。"
+            className="text-sm leading-relaxed"
+          />
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 export function ConversationStream({
@@ -47,7 +173,12 @@ export function ConversationStream({
   selectedId,
   traffic,
   pendingInstruction = null,
+  sessionName = '',
+  branchName,
+  modelLabel = '默认模型',
+  tokenUsage = null,
   onSelectCheckpoint,
+  onOpenFinding,
   onInspect,
 }: ConversationStreamProps) {
   const ordered = useMemo(() => sortCheckpoints(checkpoints), [checkpoints])
@@ -63,15 +194,18 @@ export function ConversationStream({
     })
   }, [selectedId, ordered.length])
 
-  if (ordered.length === 0 && !pendingInstruction) {
-    return (
-      <div className="flex h-full items-center justify-center p-6">
-        <p className="max-w-md rounded-md border border-dashed border-line-strong bg-panel px-4 py-3 text-center text-xs leading-relaxed text-ink-subtle">
-          暂无对话记录。启动任务后，AI 的推理过程、工具调用与人工指令会按时间顺序出现在这里。
-        </p>
-      </div>
-    )
-  }
+  const activeBranch = branchName ?? ordered[ordered.length - 1]?.branch_name ?? 'main'
+  const totalDurationMs = useMemo(() => {
+    if (ordered.length < 2) {
+      return null
+    }
+    const first = Date.parse(ordered[0].created_at)
+    const last = Date.parse(ordered[ordered.length - 1].created_at)
+    if (!Number.isFinite(first) || !Number.isFinite(last)) {
+      return null
+    }
+    return Math.max(0, last - first)
+  }, [ordered])
 
   const registerRef = (id: string) => (element: HTMLDivElement | null) => {
     if (element) {
@@ -81,187 +215,261 @@ export function ConversationStream({
     }
   }
 
+  const summaryCardClasses = (selected: boolean): string =>
+    cn(
+      'conversation-summary-card rounded-lg px-4 py-3 text-sm leading-relaxed text-slate-800',
+      summaryCardClass(),
+      selected ? 'ring-1 ring-slate-200' : '',
+    )
+
   return (
-    <div className="h-full overflow-y-auto" data-testid="conversation-stream">
-      <div className="mx-auto flex max-w-4xl flex-col gap-3 px-4 py-4">
-        {ordered.map((checkpoint) => {
-          const selected = checkpoint.id === selectedId
-          const branchBadge =
-            checkpoint.branch_name !== 'main' ? (
-              <Badge tone="accent" className="px-1.5 py-0 text-[12px]">
-                {branchLabel(checkpoint.branch_name)}
-              </Badge>
-            ) : null
+    <div className="flex h-full min-h-0 flex-col" data-testid="conversation-stream">
+      <div
+        data-testid="conversation-meta-bar"
+        className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-200/70 px-4 py-2 text-[12px] text-slate-600"
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <GitBranch className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+          <span className="font-medium whitespace-nowrap text-slate-900">
+            {branchLabel(activeBranch)}
+          </span>
+          {sessionName ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="max-w-[28ch] truncate" title={sessionName}>
+                {sessionName}
+              </span>
+            </>
+          ) : null}
+        </span>
+        <span
+          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[12px] text-slate-700"
+          title="当前使用模型"
+        >
+          <Cpu className="size-3" aria-hidden="true" />
+          {modelLabel}
+        </span>
+        <span className="ml-auto flex shrink-0 items-center gap-2 text-[12px] tabular-nums whitespace-nowrap">
+          <TokenUsage usage={tokenUsage} className="text-[12px]" />
+          <span aria-hidden="true">·</span>
+          <span>耗时 {totalDurationMs !== null ? formatDuration(totalDurationMs) : '—'}</span>
+        </span>
+      </div>
 
-          if (checkpoint.node_type === 'HUMAN_INTERVENTION') {
-            return (
-              <div
-                key={checkpoint.id}
-                ref={registerRef(checkpoint.id)}
-                data-testid="conversation-item"
-                data-node-type="HUMAN_INTERVENTION"
-                className="flex flex-col items-end gap-1"
-              >
-                <div className="flex items-center gap-1.5 text-[12px] text-ink-subtle">
-                  {branchBadge}
-                  <span>人工指令</span>
-                  <span className="font-mono">{formatTime(checkpoint.created_at)}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onSelectCheckpoint(checkpoint.id)}
-                  className={cn(
-                    'max-w-[88%] rounded-lg rounded-tr-sm border px-3 py-2 text-left text-[13px] leading-relaxed break-words whitespace-pre-wrap text-ink transition-colors duration-150',
-                    selected
-                      ? 'border-accent/70 bg-accent-soft'
-                      : 'border-accent/35 bg-accent-soft/60 hover:border-accent/55',
-                  )}
-                >
-                  <span className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-accent">
-                    <UserRound className="size-3" aria-hidden="true" />
-                    我的指令
+      {ordered.length === 0 && !pendingInstruction ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+          <p className="max-w-md rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-center text-[13px] leading-relaxed text-slate-600">
+            暂无对话记录。启动任务后，AI 的推理过程、工具调用与人工指令会按时间顺序出现在这里。
+          </p>
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-4xl flex-col gap-0.5 px-4 py-4">
+            {ordered.map((checkpoint) => {
+              const selected = checkpoint.id === selectedId
+              const branchBadge =
+                checkpoint.branch_name !== 'main' ? (
+                  <span className="text-[11px] text-slate-600">
+                    {branchLabel(checkpoint.branch_name)}
                   </span>
-                  {humanInstructionFor(checkpoint)}
-                </button>
-              </div>
-            )
-          }
+                ) : null
 
-          if (checkpoint.node_type === 'TOOL_CALL') {
-            return (
-              <div
-                key={checkpoint.id}
-                ref={registerRef(checkpoint.id)}
-                data-testid="conversation-item"
-                data-node-type="TOOL_CALL"
-                className="flex gap-2.5"
-                onClick={() => onSelectCheckpoint(checkpoint.id)}
-              >
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-panel text-ink-muted">
-                  <Bot className="size-3.5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="mb-1 flex items-center gap-1.5 text-[12px] text-ink-subtle">
-                    <span className="font-medium text-ink-muted">工具调用</span>
-                    <span className="font-mono">{formatTime(checkpoint.created_at)}</span>
-                    {branchBadge}
+              if (checkpoint.node_type === 'TOOL_CALL') {
+                return (
+                  <div
+                    key={checkpoint.id}
+                    ref={registerRef(checkpoint.id)}
+                    data-testid="conversation-item"
+                    data-node-type="TOOL_CALL"
+                  >
+                    <ToolCallCard
+                      checkpoint={checkpoint}
+                      traffic={traffic}
+                      selected={selected}
+                      branchName={checkpoint.branch_name}
+                      onSelectCheckpoint={onSelectCheckpoint}
+                      onInspect={(tab) => onInspect(checkpoint, tab)}
+                    />
                   </div>
-                  <ToolCallCard
-                    checkpoint={checkpoint}
-                    traffic={traffic}
-                    selected={selected}
-                    onInspect={(tab) => onInspect(checkpoint, tab)}
+                )
+              }
+
+              if (!isSummaryCheckpoint(checkpoint)) {
+                return (
+                  <div
+                    key={checkpoint.id}
+                    ref={registerRef(checkpoint.id)}
+                    data-testid="conversation-item"
+                    data-node-type={checkpoint.node_type}
+                  >
+                    <ThoughtProcessRow
+                      checkpoint={checkpoint}
+                      selected={selected}
+                      onSelectCheckpoint={onSelectCheckpoint}
+                    />
+                  </div>
+                )
+              }
+
+              if (checkpoint.node_type === 'HUMAN_INTERVENTION') {
+                return (
+                  <div
+                    key={checkpoint.id}
+                    ref={registerRef(checkpoint.id)}
+                    data-testid="conversation-item"
+                    data-node-type="HUMAN_INTERVENTION"
+                    className={summaryCardClasses(selected)}
+                  >
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[12px] text-slate-600">
+                      <UserRound className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                      <span className="font-semibold text-slate-700">我的指令</span>
+                      {branchBadge}
+                      <span className="ml-auto tabular-nums">
+                        {formatTime(checkpoint.created_at)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="查看节点详情 人工指令"
+                        title="在右侧查看节点详情"
+                        onClick={() => onSelectCheckpoint(checkpoint.id)}
+                        className="flex size-6 items-center justify-center rounded-md text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <PanelRightOpen className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectCheckpoint(checkpoint.id)}
+                      className="block w-full text-left text-[14px] leading-relaxed font-medium break-words whitespace-pre-wrap text-slate-900"
+                    >
+                      {humanInstructionFor(checkpoint)}
+                    </button>
+                  </div>
+                )
+              }
+
+              if (checkpoint.node_type === 'FINDING_DISCOVERY') {
+                const payload = readRecord(checkpoint.payload)
+                const severity = readString(payload, ['severity']) ?? 'INFO'
+                const title = readString(payload, ['title', 'summary']) ?? '发现疑似漏洞'
+                const openFinding = (): void => {
+                  if (onOpenFinding) {
+                    onOpenFinding(checkpoint)
+                  } else {
+                    onSelectCheckpoint(checkpoint.id)
+                  }
+                }
+                return (
+                  <div
+                    key={checkpoint.id}
+                    ref={registerRef(checkpoint.id)}
+                    data-testid="conversation-item"
+                    data-node-type="FINDING_DISCOVERY"
+                    className={summaryCardClasses(selected)}
+                  >
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[12px] text-slate-600">
+                      <ShieldAlert className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                      <span className="font-semibold text-slate-700">验证引擎 · 漏洞发现</span>
+                      {branchBadge}
+                      <span className="ml-auto tabular-nums">
+                        {formatTime(checkpoint.created_at)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="查看节点详情 漏洞发现"
+                        title="查看漏洞报告"
+                        onClick={openFinding}
+                        className="flex size-6 items-center justify-center rounded-md text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900"
+                      >
+                        <PanelRightOpen className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openFinding}
+                      className="flex w-full items-center gap-2 text-left"
+                    >
+                      <Badge
+                        tone={severityTone(severity)}
+                        className="shrink-0 px-1.5 py-0 text-[11px]"
+                      >
+                        {severityText(severity)}
+                      </Badge>
+                      <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-slate-900">
+                        {title}
+                      </span>
+                    </button>
+                  </div>
+                )
+              }
+
+              const markdown = reasoningMarkdownFor(checkpoint)
+              const isFinal = checkpoint.payload.finalized === true
+              return (
+                <div
+                  key={checkpoint.id}
+                  ref={registerRef(checkpoint.id)}
+                  data-testid="conversation-item"
+                  data-node-type={checkpoint.node_type}
+                  className={summaryCardClasses(selected)}
+                >
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[12px] text-slate-600">
+                    <Sparkles className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                    <span className="text-[12px] text-slate-600">
+                      {roleLabelFor(checkpoint)}
+                    </span>
+                    {isFinal ? (
+                      <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                        最终结论
+                      </span>
+                    ) : checkpoint.node_type === 'COMPACTION' ? (
+                      <span className="rounded bg-slate-200/50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                        阶段性总结
+                      </span>
+                    ) : null}
+                    {branchBadge}
+                    <span className="ml-auto tabular-nums">
+                      {formatTime(checkpoint.created_at)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`查看节点详情 ${roleLabelFor(checkpoint)}`}
+                      title="在右侧查看节点详情"
+                      onClick={() => onSelectCheckpoint(checkpoint.id)}
+                      className="flex size-6 items-center justify-center rounded-md text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900"
+                    >
+                      <PanelRightOpen className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <SanitizedMarkdown
+                    markdown={markdown}
+                    emptyText="该节点没有记录推理摘要。"
+                    className="text-sm leading-relaxed"
                   />
                 </div>
-              </div>
-            )
-          }
+              )
+            })}
 
-          if (checkpoint.node_type === 'FINDING_DISCOVERY') {
-            const payload = readRecord(checkpoint.payload)
-            const severity = readString(payload, ['severity']) ?? 'INFO'
-            const title =
-              readString(payload, ['title', 'summary']) ?? '发现疑似漏洞'
-            return (
+            {pendingInstruction ? (
               <div
-                key={checkpoint.id}
-                ref={registerRef(checkpoint.id)}
-                data-testid="conversation-item"
-                data-node-type="FINDING_DISCOVERY"
-                className="flex gap-2.5"
-              >
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-danger/30 bg-danger/10 text-danger">
-                  <ShieldAlert className="size-3.5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="mb-1 flex items-center gap-1.5 text-[12px] text-ink-subtle">
-                    <span className="font-medium text-ink-muted">漏洞发现</span>
-                    <span className="font-mono">{formatTime(checkpoint.created_at)}</span>
-                    {branchBadge}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSelectCheckpoint(checkpoint.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-lg border bg-panel px-3 py-2 text-left transition-colors duration-150',
-                      selected
-                        ? 'border-accent/60 bg-accent-soft/40'
-                        : 'border-line hover:border-line-strong hover:bg-panel-raised',
-                    )}
-                  >
-                    <ShieldAlert className="size-4 shrink-0 text-danger" aria-hidden="true" />
-                    <Badge
-                      tone={severityTone(severity)}
-                      className="shrink-0 px-1.5 py-0 text-[12px]"
-                    >
-                      {severityText(severity)}
-                    </Badge>
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
-                      {title}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )
-          }
-
-          const markdown = reasoningMarkdownFor(checkpoint)
-          return (
-            <div
-              key={checkpoint.id}
-              ref={registerRef(checkpoint.id)}
-              data-testid="conversation-item"
-              data-node-type={checkpoint.node_type}
-              className={cn(
-                'flex gap-2.5 rounded-lg border px-3 py-2.5 transition-colors duration-150',
-                selected
-                  ? 'border-accent/50 bg-accent-soft/25'
-                  : 'border-transparent hover:bg-panel-raised/60',
-              )}
-            >
-              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-panel text-accent">
-                {checkpoint.node_type === 'COMPACTION' ? (
-                  <Sparkles className="size-3.5" aria-hidden="true" />
-                ) : (
-                  <Bot className="size-3.5" aria-hidden="true" />
+                data-testid="pending-instruction"
+                className={cn(
+                  'conversation-summary-card rounded-lg px-4 py-3 text-sm leading-relaxed text-slate-800',
+                  summaryCardClass(),
                 )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => onSelectCheckpoint(checkpoint.id)}
-                  className="mb-1 flex w-full items-center gap-1.5 text-left text-[12px] text-ink-subtle transition-colors hover:text-ink"
-                >
-                  <span className="font-medium text-ink-muted">
-                    {roleLabelFor(checkpoint)}
-                  </span>
-                  <span className="font-mono">{formatTime(checkpoint.created_at)}</span>
-                  {branchBadge}
-                </button>
-                <SanitizedMarkdown
-                  markdown={markdown}
-                  emptyText="该节点没有记录推理摘要。"
-                  className="text-[13px]"
-                />
+              >
+                <div className="mb-1 flex items-center gap-1.5 text-[12px] text-slate-600">
+                  <UserRound className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                  <span className="font-semibold text-slate-700">人工指令 · 发送中</span>
+                </div>
+                <p className="font-medium break-words whitespace-pre-wrap text-slate-900">
+                  {pendingInstruction}
+                </p>
               </div>
-            </div>
-          )
-        })}
-
-        {pendingInstruction ? (
-          <div
-            data-testid="pending-instruction"
-            className="flex flex-col items-end gap-1"
-          >
-            <div className="flex items-center gap-1.5 text-[12px] text-ink-subtle">
-              <span>人工指令 · 发送中</span>
-            </div>
-            <div className="max-w-[88%] rounded-lg rounded-tr-sm border border-accent/35 bg-accent-soft/60 px-3 py-2 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-ink">
-              {pendingInstruction}
-            </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

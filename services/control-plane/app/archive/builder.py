@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import uuid
 import zipfile
 from collections.abc import Mapping
@@ -18,12 +19,16 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.archive.sanitize import sanitize_obj
+from app.archive.sanitize import sanitize_headers, sanitize_obj
 from app.domain.models.asset import Asset
 from app.domain.models.audit import AuditLog
 from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
 from app.domain.models.finding import EvidenceCapsule, Finding, Playbook, RetestRun
 from app.domain.models.identity import Workspace
+from app.domain.services.finding_report import (
+    build_finding_report_markdown,
+    request_from_capsule_meta,
+)
 from app.infra.evidence_store import EvidenceStore
 
 ARCHIVE_FORMAT = "nemesisx-archive/1"
@@ -84,6 +89,38 @@ def _dump(document: Any) -> dict[str, Any]:
 
 def _dump_list(rows: list[Any]) -> list[dict[str, Any]]:
     return [_dump(row) for row in rows]
+
+
+_SENSITIVE_HEADER_RE = re.compile(
+    r"(?i)\b((?:proxy-)?authorization|cookie|x-api-key|x-auth-token)\s*:\s*[^\r\n'\"`]+"
+)
+
+
+def _redact_report(report: str) -> str:
+    redacted = _SENSITIVE_HEADER_RE.sub(r"\1: [REDACTED]", report)
+    return str(sanitize_obj(redacted))
+
+
+def _finding_docs(
+    findings: list[Finding], capsules: list[EvidenceCapsule]
+) -> list[dict[str, Any]]:
+    requests: dict[uuid.UUID, dict[str, Any]] = {}
+    for capsule in capsules:
+        meta = capsule.summary_meta if isinstance(capsule.summary_meta, dict) else {}
+        request = request_from_capsule_meta(meta)
+        if request is not None:
+            sanitized_request = dict(request)
+            sanitized_request["headers"] = sanitize_headers(request.get("headers") or {})
+            requests[capsule.finding_id] = sanitized_request
+    docs: list[dict[str, Any]] = []
+    for finding in findings:
+        doc = _dump(finding)
+        report = build_finding_report_markdown(
+            finding, evidence_request=requests.get(finding.id)
+        )
+        doc["report_md"] = _redact_report(report)
+        docs.append(doc)
+    return docs
 
 
 def _write_zip(entries: list[tuple[str, bytes]]) -> bytes:
@@ -228,7 +265,7 @@ async def build_engagement_archive(
         "data/engagement.json": _json_bytes(_dump(engagement)),
         "data/assets.json": _json_bytes(_dump_list(assets)),
         "data/checkpoints.json": _json_bytes(_dump_list(checkpoints)),
-        "data/findings.json": _json_bytes(_dump_list(findings)),
+        "data/findings.json": _json_bytes(_finding_docs(findings, capsules)),
         "data/evidence_capsules.json": _json_bytes(_dump_list(capsules)),
         "data/playbooks.json": _json_bytes(_dump_list(playbooks)),
         "data/retest_runs.json": _json_bytes(_dump_list(retest_runs)),

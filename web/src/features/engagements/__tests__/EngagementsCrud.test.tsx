@@ -125,10 +125,17 @@ describe('EngagementsPage CRUD', () => {
     expect(screen.queryByRole('button', { name: '编辑配置 旧任务' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '删除 旧任务' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '启动任务 旧任务' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '归档 旧任务' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重命名 旧任务' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '暂停任务 运行中任务' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '进入工作台 旧任务' })).toHaveClass('size-8')
-    expect(screen.getByRole('button', { name: '导出任务包 旧任务' })).toHaveClass('size-8')
+    const viewLink = screen.getByRole('link', { name: '进入工作台 旧任务' })
+    expect(viewLink).toHaveClass('p-1.5', 'rounded-md', 'hover:bg-slate-100')
+    expect(viewLink).not.toHaveClass('border')
+    expect(screen.getByRole('button', { name: '导出任务包 旧任务' })).toHaveClass(
+      'p-1.5',
+      'rounded-md',
+      'hover:bg-slate-100',
+    )
   })
 })
 
@@ -186,25 +193,45 @@ describe('EngagementsPage 列表工具栏与表格', () => {
         status: 'COMPLETED',
         created_at: '2025-12-19T05:38:00Z',
         updated_at: '2025-12-19T08:42:00Z',
-        token_usage: { prompt_tokens: 12400, completion_tokens: 3200, total_tokens: 15600 },
+        token_usage: {
+          prompt_tokens: 12400,
+          cached_tokens: 1200,
+          completion_tokens: 3200,
+          total_tokens: 15600,
+        },
         finding_counts: { critical: 0, high: 1, medium: 1, low: 0 },
       }),
     ])
     renderPage()
     await screen.findByText('归档任务')
-    expect(screen.getByText('入 12.4K · 出 3.2K')).toBeInTheDocument()
+    const tokenUsage = screen.getByLabelText('入 12.4K · 缓 1.2K · 出 3.2K')
+    expect(tokenUsage).toHaveClass('whitespace-nowrap', 'tabular-nums')
+    expect(within(tokenUsage).getByText('缓')).toHaveClass('text-slate-500')
+    expect(within(tokenUsage).getByText('1.2K')).toHaveClass('text-slate-900', 'font-medium')
+    expect(tokenUsage).toHaveAttribute('title', '总 Token：15,600')
+    expect(screen.getByRole('columnheader', { name: 'Token' })).toHaveClass('whitespace-nowrap')
     expect(screen.getByText('3h 4m')).toBeInTheDocument()
     expect(screen.getByText(/\d{2}-\d{2} \d{2}:\d{2}/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '状态' })).toHaveClass('whitespace-nowrap')
+    expect(screen.getByRole('columnheader', { name: '验证模式' })).toHaveClass('whitespace-nowrap')
+    expect(screen.getByRole('columnheader', { name: '操作' })).toHaveClass('whitespace-nowrap')
 
     const row = screen.getAllByTestId('engagement-row')[0]
     expect(row).toHaveTextContent('0/1/1/0')
-    expect(within(row).getByRole('link', { name: '进入工作台 归档任务' })).toHaveClass('size-8')
+    const viewLink = within(row).getByRole('link', { name: '进入工作台 归档任务' })
+    expect(viewLink).toHaveClass('p-1.5', 'rounded-md', 'hover:bg-slate-100')
+    expect(viewLink).not.toHaveClass('border')
     expect(within(row).getByRole('button', { name: '启动任务 归档任务' })).toBeDisabled()
     const archiveEdit = within(row).getByRole('button', { name: '编辑配置 归档任务' })
-    expect(archiveEdit).toHaveClass('size-8')
+    expect(archiveEdit).toHaveClass('p-1.5', 'rounded-md', 'hover:bg-slate-100')
     expect(archiveEdit).toBeDisabled()
-    expect(within(row).getByRole('button', { name: '导出任务包 归档任务' })).toHaveClass('size-8')
-    expect(within(row).getByRole('button', { name: '删除 归档任务' })).toHaveClass('size-8')
+    expect(within(row).getByRole('button', { name: '导出任务包 归档任务' })).toHaveClass(
+      'p-1.5',
+      'hover:bg-slate-100',
+    )
+    const deleteButton = within(row).getByRole('button', { name: '删除 归档任务' })
+    expect(deleteButton).toHaveClass('p-1.5', 'rounded-md', 'hover:bg-red-50', 'text-red-400')
+    expect(deleteButton).not.toHaveClass('border')
   })
 
   it('启动/暂停图标按状态动态切换并调用控制接口', async () => {
@@ -259,6 +286,117 @@ describe('EngagementsPage 列表工具栏与表格', () => {
     )
   })
 
+  it('当前任务/已归档分段切换过滤列表，并移除大段副标题', async () => {
+    const archived = makeEngagement({
+      id: 'eng-archived',
+      name: '已归档任务',
+      status: 'ARCHIVED',
+    })
+    api.listEngagements.mockResolvedValue([draft, archived])
+    renderPage()
+    await screen.findByText('旧任务')
+    expect(screen.queryByText('已归档任务')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/每个渗透任务对应一次可回溯/),
+    ).not.toBeInTheDocument()
+    const scopeGroup = screen.getByRole('group', { name: '任务视图切换' })
+    const activeTab = within(scopeGroup).getByRole('button', { name: '当前任务' })
+    const archivedTab = within(scopeGroup).getByRole('button', { name: '已归档' })
+    expect(activeTab).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(archivedTab)
+    expect(await screen.findByText('已归档任务')).toBeInTheDocument()
+    expect(screen.queryByText('旧任务')).not.toBeInTheDocument()
+    expect(archivedTab).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('共 1 条')).toBeInTheDocument()
+
+    fireEvent.click(activeTab)
+    expect(await screen.findByText('旧任务')).toBeInTheDocument()
+    expect(screen.queryByText('已归档任务')).not.toBeInTheDocument()
+  })
+
+  it('支持勾选多个任务批量删除，运行中任务不可勾选', async () => {
+    const completed = makeEngagement({
+      id: 'eng-done',
+      name: '已完成任务',
+      status: 'COMPLETED',
+    })
+    api.listEngagements.mockResolvedValue([draft, completed, running])
+    renderPage()
+    await screen.findByText('旧任务')
+    const draftCheckbox = screen.getByRole('checkbox', { name: '选择任务 旧任务' })
+    const doneCheckbox = screen.getByRole('checkbox', { name: '选择任务 已完成任务' })
+    const runningCheckbox = screen.getByRole('checkbox', { name: '选择任务 运行中任务' })
+    expect(runningCheckbox).toBeDisabled()
+
+    fireEvent.click(draftCheckbox)
+    fireEvent.click(doneCheckbox)
+    const bulkButton = await screen.findByRole('button', { name: '批量删除（2）' })
+    fireEvent.click(bulkButton)
+    const dialog = await screen.findByRole('dialog', { name: '确认删除 2 个任务？' })
+    expect(dialog).toHaveTextContent('旧任务')
+    expect(dialog).toHaveTextContent('已完成任务')
+    fireEvent.click(within(dialog).getByRole('button', { name: '删除' }))
+    await waitFor(() =>
+      expect(api.deleteEngagement).toHaveBeenCalledWith('eng-1', expect.any(Object)),
+    )
+    expect(api.deleteEngagement).toHaveBeenCalledWith('eng-done', expect.any(Object))
+    expect(toastMock.toast.success).toHaveBeenCalledWith('已删除 2 个渗透任务')
+  })
+
+  it('任务行支持归档与取消归档，活动状态任务禁止归档', async () => {
+    const archived = makeEngagement({
+      id: 'eng-archived',
+      name: '已归档任务',
+      status: 'ARCHIVED',
+    })
+    api.listEngagements.mockResolvedValue([draft, running, archived])
+    renderPage()
+    await screen.findByText('旧任务')
+
+    const draftRow = screen.getAllByTestId('engagement-row')[0]
+    fireEvent.click(within(draftRow).getByRole('button', { name: '归档 旧任务' }))
+    await waitFor(() => expect(api.controlEngagement).toHaveBeenCalledWith('eng-1', 'archive'))
+    expect(toastMock.toast.success).toHaveBeenCalledWith('已归档任务「旧任务」')
+
+    const runningRow = screen.getAllByTestId('engagement-row')[1]
+    const runningArchive = within(runningRow).getByRole('button', { name: '归档 运行中任务' })
+    expect(runningArchive).toBeDisabled()
+
+    fireEvent.click(within(screen.getByRole('group', { name: '任务视图切换' })).getByRole('button', { name: '已归档' }))
+    const archivedRow = await screen.findByTestId('engagement-row')
+    expect(within(archivedRow).queryByRole('button', { name: '归档 已归档任务' })).not.toBeInTheDocument()
+    fireEvent.click(within(archivedRow).getByRole('button', { name: '取消归档 已归档任务' }))
+    await waitFor(() =>
+      expect(api.controlEngagement).toHaveBeenCalledWith('eng-archived', 'unarchive'),
+    )
+    expect(toastMock.toast.success).toHaveBeenCalledWith('已取消归档任务「已归档任务」')
+  })
+
+  it('筛选栏与表格合并在同一张圆角卡片内，主按钮使用深色样式', async () => {
+    api.listEngagements.mockResolvedValue([
+      makeEngagement({
+        id: 'eng-mode',
+        name: '验证模式任务',
+        status: 'DRAFT',
+        operation_mode: 'ACTIVE_VERIFY',
+      }),
+    ])
+    renderPage()
+    await screen.findByText('验证模式任务')
+    const searchInput = screen.getByLabelText('搜索渗透任务')
+    const card = searchInput.closest('div.rounded-xl')
+    expect(card).not.toBeNull()
+    expect(card).toContainElement(screen.getByRole('table'))
+    expect(screen.getByRole('button', { name: '新建渗透任务' })).toHaveClass(
+      'bg-slate-900',
+      'text-white',
+    )
+    const row = screen.getAllByTestId('engagement-row')[0]
+    const modeBadge = within(row).getByText('允许漏洞验证')
+    expect(modeBadge).toHaveClass('bg-amber-50', 'text-amber-700')
+  })
+
   it('底部标准分页栏展示范围并支持上一页/下一页', async () => {
     const items = Array.from({ length: 23 }, (_, index) =>
       makeEngagement({
@@ -269,18 +407,24 @@ describe('EngagementsPage 列表工具栏与表格', () => {
     api.listEngagements.mockResolvedValue(items)
     renderPage()
     await screen.findByText('任务 01')
-    expect(screen.getByText('20 条/页 · 第 1-20 条 / 共 23 条')).toBeInTheDocument()
+    expect(screen.getByLabelText('每页条数')).toHaveValue('20')
+    expect(screen.getByText('第 1-20 条 / 共 23 条')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '上一页' })).toBeDisabled()
     expect(screen.queryByText('任务 21')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }))
-    expect(await screen.findByText('20 条/页 · 第 21-23 条 / 共 23 条')).toBeInTheDocument()
+    expect(await screen.findByText('第 21-23 条 / 共 23 条')).toBeInTheDocument()
     expect(screen.getByText('任务 21')).toBeInTheDocument()
     expect(screen.queryByText('任务 01')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled()
 
     fireEvent.click(screen.getByRole('button', { name: '上一页' }))
     expect(await screen.findByText('任务 01')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('每页条数'), { target: { value: '10' } })
+    expect(await screen.findByText('第 1-10 条 / 共 23 条')).toBeInTheDocument()
+    expect(screen.getByText('任务 01')).toBeInTheDocument()
+    expect(screen.queryByText('任务 11')).not.toBeInTheDocument()
   })
 })
 

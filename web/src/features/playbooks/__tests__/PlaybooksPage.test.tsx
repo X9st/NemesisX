@@ -81,8 +81,8 @@ describe('PlaybooksPage 列表操作与分页', () => {
     renderPage()
     await screen.findByText('漏洞 f0000001')
     expect(screen.getByText('20 条/页 · 第 1-20 条 / 共 22 条')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '编辑脚本 f0000001' })).toHaveClass('size-8')
-    expect(screen.getByRole('button', { name: '删除脚本 f0000001' })).toHaveClass('size-8')
+    expect(screen.getByRole('button', { name: '编辑脚本 f0000001' })).toHaveClass('size-7', 'p-1.5')
+    expect(screen.getByRole('button', { name: '删除脚本 f0000001' })).toHaveClass('size-7', 'p-1.5')
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }))
     expect(await screen.findByText('20 条/页 · 第 21-22 条 / 共 22 条')).toBeInTheDocument()

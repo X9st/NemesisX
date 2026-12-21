@@ -38,11 +38,11 @@ export function AuditLogsSection() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+        <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
           <ScrollText className="size-3.5 text-accent" aria-hidden="true" />
           审计日志（最近 100 条）
         </h3>
-        <span className="font-mono text-[13px] text-ink-subtle">{logs.length} 条</span>
+        <span className="text-[13px] text-slate-600 tabular-nums">{logs.length} 条</span>
       </div>
 
       {logsQuery.isPending ? <Spinner label="加载审计日志…" /> : null}
@@ -54,7 +54,7 @@ export function AuditLogsSection() {
       ) : null}
 
       {logs.length > 0 ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+        <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
           {logs.map((log) => {
             const hasSnapshots = log.before_snapshot !== null || log.after_snapshot !== null
             return (
@@ -63,7 +63,7 @@ export function AuditLogsSection() {
                   <Badge tone="accent" title={log.action}>
                     {auditActionLabel(log.action)}
                   </Badge>
-                  <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-700">
                     {auditResourceLabel(log.resource_type)}
                     {log.resource_id ? (
                       <>
@@ -72,11 +72,11 @@ export function AuditLogsSection() {
                       </>
                     ) : null}
                   </span>
-                  <span className="ml-auto font-mono text-[13px] text-ink-subtle">
+                  <span className="ml-auto text-[13px] text-slate-600 tabular-nums">
                     {formatDateTime(log.created_at)}
                   </span>
                 </div>
-                <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-ink-subtle">
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-slate-600">
                   <span>操作者</span>
                   {log.actor_user_id ? (
                     <ShortId id={log.actor_user_id} label="用户 ID" />
@@ -88,16 +88,16 @@ export function AuditLogsSection() {
                 </p>
                 {hasSnapshots ? (
                   <details className="mt-1">
-                    <summary className="cursor-pointer text-[13px] text-ink-muted hover:text-ink">
+                    <summary className="cursor-pointer text-[13px] text-slate-700 hover:text-slate-900">
                       查看变更快照
                     </summary>
                     <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div>
-                        <p className="mb-1 text-[12px] text-ink-subtle">变更前</p>
+                        <p className="mb-1 text-[12px] text-slate-600">变更前</p>
                         <JsonBlock value={log.before_snapshot} maxHeightClass="max-h-32" />
                       </div>
                       <div>
-                        <p className="mb-1 text-[12px] text-ink-subtle">变更后</p>
+                        <p className="mb-1 text-[12px] text-slate-600">变更后</p>
                         <JsonBlock value={log.after_snapshot} maxHeightClass="max-h-32" />
                       </div>
                     </div>

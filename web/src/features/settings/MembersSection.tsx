@@ -183,30 +183,36 @@ export function MembersSection() {
       ) : null}
 
       {members.length > 0 ? (
-        <div className="overflow-hidden rounded-lg border border-line bg-panel">
+        <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[620px] border-collapse text-left text-[13px] font-normal">
               <thead>
-                <tr className="border-b border-line text-[13px] tracking-wide text-ink-subtle">
+                <tr className="border-b border-slate-200/70 text-[12px] font-medium tracking-wide text-slate-600">
                   <th className="px-4 py-2.5 font-medium">成员</th>
-                  <th className="px-3 py-2.5 font-medium">角色</th>
-                  <th className="px-3 py-2.5 font-medium">加入时间</th>
-                  <th className="px-4 py-2.5 text-right font-medium">操作</th>
+                  <th className="w-[128px] px-3 py-2.5 font-medium whitespace-nowrap">角色</th>
+                  <th className="w-[172px] px-3 py-2.5 font-medium whitespace-nowrap">加入时间</th>
+                  <th className="w-[176px] px-4 py-2.5 text-right font-medium whitespace-nowrap">
+                    操作
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-slate-200/70">
                 {members.map((member) => (
                   <tr key={member.user_id}>
-                    <td className="px-4 py-2.5">
-                      <span className="block font-medium text-ink">{member.display_name}</span>
-                      <span className="block font-mono text-[13px] text-ink-subtle">{member.email}</span>
+                    <td className="min-w-0 px-4 py-2.5">
+                      <span className="block truncate text-[14px] font-medium text-slate-900">
+                        {member.display_name}
+                      </span>
+                      <span className="block truncate text-[12px] text-slate-600">
+                        {member.email}
+                      </span>
                     </td>
                     <td className="px-3 py-2.5">
                       <Badge tone="neutral">
                         {ROLE_LABEL[member.role] ?? member.role}
                       </Badge>
                     </td>
-                    <td className="px-3 py-2.5 font-mono text-[13px] text-ink-subtle">
+                    <td className="px-3 py-2.5 whitespace-nowrap text-[13px] text-slate-600 tabular-nums">
                       {formatDateTime(member.created_at)}
                     </td>
                     <td className="px-4 py-2.5 text-right">
@@ -235,7 +241,7 @@ export function MembersSection() {
                           </Button>
                         </div>
                       ) : (
-                        <span className="text-[13px] text-ink-subtle">—</span>
+                        <span className="text-[13px] text-slate-600">—</span>
                       )}
                     </td>
                   </tr>
@@ -316,9 +322,9 @@ export function MembersSection() {
         }
       >
         <form id="member-role-form" onSubmit={onSaveRole} className="flex flex-col gap-4" noValidate>
-          <div className="rounded-md border border-line bg-canvas px-3 py-2.5">
-            <p className="text-xs font-medium text-ink">{editTarget?.display_name}</p>
-            <p className="mt-0.5 font-mono text-[13px] text-ink-subtle">{editTarget?.email}</p>
+          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
+            <p className="text-xs font-medium text-slate-900">{editTarget?.display_name}</p>
+            <p className="mt-0.5 font-mono text-[13px] text-slate-600">{editTarget?.email}</p>
           </div>
           <Field label="工作空间角色" htmlFor="member-edit-role">
             <Select
@@ -343,7 +349,7 @@ export function MembersSection() {
         description={
           <>
             确定将成员「
-            <span className="font-medium text-ink">{deleteTarget?.display_name}</span>」
+            <span className="font-medium text-slate-900">{deleteTarget?.display_name}</span>」
             （{deleteTarget?.email}）移出当前工作空间吗？移除后该成员将无法访问此空间内的任何数据。
           </>
         }

@@ -10,7 +10,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { IconButton } from '@/components/ui/IconButton'
 import { Notice } from '@/components/ui/Notice'
-import { PageHeader } from '@/components/ui/SectionHeader'
+import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { CenteredSpinner } from '@/components/ui/Spinner'
 import { TablePagination } from '@/components/ui/TablePagination'
 import { cn } from '@/components/ui/cn'
@@ -95,13 +95,8 @@ export function PlaybooksPage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-full min-h-0 w-full flex-col gap-4 px-6 py-8 lg:px-10">
-        <PageHeader
-          title="复测脚本库"
-          description="将已确认漏洞沉淀为自动化验证脚本，支持一键 0 消耗复测与 CI/CD 集成。"
-        />
-
+    <div className="h-full overflow-y-auto">
+      <div className="flex w-full flex-col gap-4 p-6">
         {!workspaceId ? (
           <Notice tone="warn">
             尚未选择工作空间，请先前往{' '}
@@ -116,46 +111,41 @@ export function PlaybooksPage() {
           <Notice tone="danger">复测脚本加载失败：{errorMessage(playbooksQuery.error)}</Notice>
         ) : null}
 
-        {workspaceId && playbooksQuery.isPending ? (
-          <CenteredSpinner label="正在加载复测脚本…" />
-        ) : null}
-
-        {playbooksQuery.isSuccess && playbooks.length === 0 ? (
-          <EmptyState
-            icon={<BookOpen className="size-4" aria-hidden="true" />}
-            title="还没有复测脚本"
-            description="当漏洞被确认后，系统会自动生成 PoC 验证脚本；也可以在漏洞详情中手动触发复测来生成。"
-          />
-        ) : null}
-
-        {playbooks.length > 0 ? (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-            <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-panel">
-              <div className="flex shrink-0 items-center justify-between border-b border-line bg-panel-raised/70 px-3 py-2.5 text-[13px] tracking-wide text-ink-muted">
-                <span className="font-medium">复测脚本列表</span>
-                <span className="font-mono">{total}</span>
+        {workspaceId ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-3">
+              <div className="flex items-baseline gap-2">
+                <h1 className="text-[15px] font-semibold text-slate-900">复测脚本库</h1>
+                <span className="text-[12px] text-slate-600 tabular-nums">共 {total} 条</span>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <ul className="divide-y divide-line">
+            </div>
+
+            {playbooksQuery.isPending ? (
+              <div className="flex min-h-56 items-center justify-center p-6">
+                <CenteredSpinner label="正在加载复测脚本…" />
+              </div>
+            ) : playbooksQuery.isSuccess && playbooks.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={<BookOpen className="size-4" aria-hidden="true" />}
+                  title="还没有复测脚本"
+                  description="当漏洞被确认后，系统会自动生成 PoC 验证脚本；也可以在漏洞详情中手动触发复测来生成。"
+                />
+              </div>
+            ) : (
+              <>
+                <ul className="divide-y divide-slate-200/70">
                   {pageItems.map((playbook) => {
-                    const active = playbook.id === selectedId
                     const findingLabel = shortId(playbook.finding_id, 8)
                     return (
                       <li
                         key={playbook.id}
-                        className={cn(
-                          'flex items-center gap-2 px-3 py-2.5 transition-colors duration-150',
-                          active ? 'bg-accent-soft' : 'hover:bg-panel-raised',
-                        )}
+                        onClick={() => setSelectedId(playbook.id)}
+                        className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3 transition-colors duration-150 hover:bg-slate-50"
                       >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedId(playbook.id)}
-                          aria-pressed={active}
-                          className="flex min-w-0 flex-1 flex-col gap-1 text-left"
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="min-w-0 truncate text-[13px] font-medium text-slate-900">
                               漏洞 {findingLabel}
                             </span>
                             <Badge tone="neutral" mono>
@@ -164,21 +154,24 @@ export function PlaybooksPage() {
                             <Badge tone={playbook.is_verified ? 'ok' : 'warn'}>
                               {playbook.is_verified ? '已验证' : '未验证'}
                             </Badge>
-                          </span>
-                          <span className="flex items-center gap-1.5 font-mono text-[12px] text-ink-subtle">
-                            <span>{playbookFormatLabel(playbook.format)}</span>
-                            <span>·</span>
-                            <span>
+                            <span className="text-[12px] text-slate-600">
+                              {playbookFormatLabel(playbook.format)}
+                            </span>
+                            <span className="text-[12px] text-slate-600">·</span>
+                            <span className="text-[12px] text-slate-600">
                               {playbook.last_run_status
                                 ? retestResultLabel(playbook.last_run_status)
                                 : '尚未复测'}
                             </span>
-                            <span className="ml-auto">
-                              {formatRelativeTime(playbook.updated_at)}
-                            </span>
-                          </span>
-                        </button>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                          </div>
+                          <p className="mt-1 text-[12px] text-slate-600">
+                            更新于 {formatRelativeTime(playbook.updated_at)} · 点开可查看或编辑 YAML 验证脚本
+                          </p>
+                        </div>
+                        <div
+                          className="flex shrink-0 items-center gap-0.5"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <IconButton
                             icon={Pencil}
                             label={`编辑脚本 ${findingLabel}`}
@@ -202,40 +195,44 @@ export function PlaybooksPage() {
                     )
                   })}
                 </ul>
-              </div>
-              <TablePagination
-                page={safePage}
-                pageSize={PAGE_SIZE}
-                total={total}
-                onPageChange={setPage}
-                className="shrink-0 px-3"
-              />
-            </div>
-
-            <div className="min-h-[480px] overflow-hidden rounded-lg border border-line bg-panel">
-              {selected ? (
-                detailQuery.isPending && selectedId ? (
-                  <CenteredSpinner label="正在加载脚本内容…" />
-                ) : (
-                  <PlaybookEditor
-                    playbook={selected}
-                    canEdit={canEdit}
-                    onSaved={onSaved}
-                    onDeleted={onDeleted}
-                  />
-                )
-              ) : (
-                <div className="flex h-full items-center justify-center p-6">
-                  <EmptyState
-                    title="从左侧选择一个复测脚本"
-                    description="选中后即可在右侧查看与编辑 YAML 验证步骤；保存时版本号递增，验证状态会重置。"
-                  />
-                </div>
-              )}
-            </div>
+                <TablePagination
+                  page={safePage}
+                  pageSize={PAGE_SIZE}
+                  total={total}
+                  onPageChange={setPage}
+                  className="shrink-0 px-3"
+                />
+              </>
+            )}
           </div>
         ) : null}
       </div>
+
+      <SlideDrawer
+        open={Boolean(selectedId)}
+        title="复测脚本"
+        description={
+          selected
+            ? `漏洞 ${shortId(selected.finding_id, 8)} · ${playbookFormatLabel(selected.format)} · v${selected.version}`
+            : '查看与编辑 YAML 验证脚本'
+        }
+        onClose={() => setSelectedId(null)}
+      >
+        {selected ? (
+          <div className={cn('flex min-h-[65vh] flex-col')}>
+            {detailQuery.isPending && selectedId ? (
+              <CenteredSpinner label="正在加载脚本内容…" />
+            ) : (
+              <PlaybookEditor
+                playbook={selected}
+                canEdit={canEdit}
+                onSaved={onSaved}
+                onDeleted={onDeleted}
+              />
+            )}
+          </div>
+        ) : null}
+      </SlideDrawer>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

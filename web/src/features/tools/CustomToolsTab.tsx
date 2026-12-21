@@ -141,26 +141,26 @@ export function CustomToolsTab({ workspaceId }: CustomToolsTabProps) {
       ) : null}
 
       {tools.length > 0 ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+        <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
           {tools.map((tool) => {
             const params = parameterNames(tool.parameters_schema ?? {})
             return (
               <li key={tool.id} className="flex flex-wrap items-start gap-3 px-4 py-3.5">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-ink">{tool.name}</span>
-                    <Badge tone={tool.requires_active_mode ? 'warn' : 'ok'}>
+                    <span className="font-mono text-sm font-semibold text-slate-900">{tool.name}</span>
+                    <Badge tone="neutral">
                       {tool.requires_active_mode ? '仅主动验证模式' : '只读可用'}
                     </Badge>
                     {!tool.is_enabled ? <Badge tone="neutral">已停用</Badge> : null}
                   </div>
-                  <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">
+                  <p className="mt-1 text-[13px] leading-relaxed text-slate-700">
                     {tool.description || '未填写描述'}
                   </p>
-                  <p className="mt-2 overflow-hidden rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-[13px] break-all text-ink-muted">
+                  <p className="mt-2 overflow-hidden rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[13px] break-all text-slate-700">
                     {tool.command_template}
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-subtle">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-600">
                     <span>参数：{params.length > 0 ? params.join(', ') : '无'}</span>
                     <span>·</span>
                     <span className="font-mono">
@@ -224,7 +224,7 @@ export function CustomToolsTab({ workspaceId }: CustomToolsTabProps) {
         description={
           <>
             确定删除自定义工具「
-            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」吗？新任务将无法再挂载该工具。
           </>
         }

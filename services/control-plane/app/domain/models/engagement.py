@@ -61,6 +61,8 @@ class Engagement(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     )
     safety_policy: Mapped[dict[str, Any]] = _jsonb_object()
     terminal_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Previous status preserved while the engagement is ARCHIVED (for unarchive).
+    archived_from_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     token_usage: Mapped[dict[str, Any]] = _jsonb_object()
     # Bound external extensions (resolved at creation; explicit lists).
     skill_ids: Mapped[list[str]] = mapped_column(

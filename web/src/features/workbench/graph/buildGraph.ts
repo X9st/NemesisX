@@ -1,13 +1,32 @@
 import type { Edge, Node } from '@xyflow/react'
 
-import type { CheckpointOut } from '@/api/types'
-import type { CheckpointNodeType, Severity } from '@/lib/enums'
-import { SEVERITY_LABEL } from '@/lib/findingStatus'
-import { vulnClassLabel } from '@/lib/labels'
+import type { CheckpointOut, ExplorationBranchOut } from '@/api/types'
+import {
+  describeCheckpoint,
+  type NodeKind,
+  type NodeTone,
+} from '@/features/workbench/graph/describe'
+import {
+  checkpointRole,
+  type CheckpointRole,
+} from '@/features/workbench/roleStyles'
+import type { CheckpointNodeType } from '@/lib/enums'
 
-export type NodeKind = 'plan' | 'tool' | 'finding' | 'compaction'
+export {
+  describeCheckpoint,
+  nodeKindFor,
+  nodeTypeLabel,
+  type GraphNodePresentation,
+  type NodeKind,
+  type NodeTone,
+} from '@/features/workbench/graph/describe'
 
-export type NodeTone = 'neutral' | 'accent' | 'ok' | 'warn' | 'danger'
+export const TOPOLOGY_COLUMN_SPACING = 300
+export const TOPOLOGY_ROW_SPACING = 140
+export const TOPOLOGY_ROOT_Y = 0
+export const TOPOLOGY_BRANCH_Y = 180
+export const TOPOLOGY_CONTENT_Y = 360
+export const TOOL_GROUP_MIN_RUN = 3
 
 export interface GraphNodeData extends Record<string, unknown> {
   checkpointId: string
@@ -23,301 +42,383 @@ export interface GraphNodeData extends Record<string, unknown> {
   statusCode: number | null
   blocked: boolean
   severity: string | null
+  role: CheckpointRole
+  groupId?: string
+  groupCount?: number
+  groupChildren?: string[]
+  expanded?: boolean
+  branchSource?: string
+  onToggleGroup?: (groupId: string) => void
 }
 
 export type FlowNode = Node<GraphNodeData, NodeKind>
 
-export interface GraphNodePresentation {
-  kind: NodeKind
-  label: string
-  subtitle: string
-  badge: string | null
-  tone: NodeTone
-  toolName: string | null
-  statusCode: number | null
-  blocked: boolean
-  severity: string | null
+export interface BuildGraphOptions {
+  branches?: readonly ExplorationBranchOut[]
+  expandedGroups?: ReadonlySet<string>
 }
 
-export function nodeKindFor(nodeType: CheckpointNodeType): NodeKind {
-  switch (nodeType) {
-    case 'TOOL_CALL':
-      return 'tool'
-    case 'FINDING_DISCOVERY':
-      return 'finding'
-    case 'COMPACTION':
-      return 'compaction'
-    default:
-      return 'plan'
-  }
-}
-
-export function nodeTypeLabel(nodeType: CheckpointNodeType): string {
-  switch (nodeType) {
-    case 'PLAN':
-      return '任务规划'
-    case 'TOOL_CALL':
-      return '工具调用'
-    case 'SAST_HYPOTHESIS':
-      return '源码风险线索'
-    case 'COMPACTION':
-      return '上下文整理'
-    case 'HUMAN_INTERVENTION':
-      return '人工干预'
-    case 'FINDING_DISCOVERY':
-      return '漏洞发现'
-    default:
-      return nodeType
+function actionNode(checkpoint: CheckpointOut, position: { x: number; y: number }): FlowNode {
+  const presentation = describeCheckpoint(checkpoint)
+  return {
+    id: checkpoint.id,
+    type: presentation.kind,
+    position,
+    data: {
+      checkpointId: checkpoint.id,
+      kind: presentation.kind,
+      nodeType: checkpoint.node_type,
+      branchName: checkpoint.branch_name,
+      label: presentation.label,
+      subtitle: presentation.subtitle,
+      badge: presentation.badge,
+      tone: presentation.tone,
+      createdAt: checkpoint.created_at,
+      toolName: presentation.toolName,
+      statusCode: presentation.statusCode,
+      blocked: presentation.blocked,
+      severity: presentation.severity,
+      role: checkpointRole(checkpoint),
+    },
   }
 }
 
-function readRecord(source: Record<string, unknown> | null, key: string): Record<string, unknown> | null {
-  if (!source) {
-    return null
-  }
-  const value = source[key]
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
+interface BranchGroup {
+  id: string
+  checkpoints: CheckpointOut[]
 }
 
-function readString(source: Record<string, unknown> | null, keys: readonly string[]): string | null {
-  if (!source) {
-    return null
-  }
-  for (const key of keys) {
-    const value = source[key]
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim()
-    }
-  }
-  return null
-}
+type BranchItem =
+  | { kind: 'node'; checkpoint: CheckpointOut }
+  | { kind: 'group'; group: BranchGroup }
 
-function readNumber(source: Record<string, unknown> | null, keys: readonly string[]): number | null {
-  if (!source) {
-    return null
-  }
-  for (const key of keys) {
-    const value = source[key]
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value
-    }
-  }
-  return null
-}
-
-function readGoals(snapshot: Record<string, unknown>): string {
-  const goals = snapshot.active_goals
-  if (Array.isArray(goals)) {
-    const parts = goals.filter((item): item is string => typeof item === 'string' && item.trim() !== '')
-    return parts.join(' · ')
-  }
-  if (typeof goals === 'string') {
-    return goals
-  }
-  return ''
-}
-
-function severityTone(severity: string | null): NodeTone {
-  switch ((severity ?? '').toUpperCase()) {
-    case 'CRITICAL':
-    case 'HIGH':
-      return 'danger'
-    case 'MEDIUM':
-      return 'warn'
-    default:
-      return 'accent'
-  }
-}
-
-/** Derive display fields for a checkpoint node (pure, used by nodes and timeline). */
-export function describeCheckpoint(checkpoint: CheckpointOut): GraphNodePresentation {
-  const payload = checkpoint.payload
-  const snapshot = checkpoint.state_snapshot
-  const kind = nodeKindFor(checkpoint.node_type)
-
-  switch (checkpoint.node_type) {
-    case 'TOOL_CALL': {
-      const args = readRecord(payload, 'arguments') ?? readRecord(payload, 'args')
-      const response = readRecord(payload, 'response')
-      const toolName = readString(payload, ['tool', 'tool_name', 'name'])
-      const method = readString(args, ['method']) ?? readString(payload, ['method'])
-      const url = readString(args, ['url', 'path']) ?? readString(payload, ['url', 'path'])
-      const requestLabel = method && url ? `${method} ${url}` : (url ?? null)
-      const statusCode =
-        readNumber(payload, ['status_code']) ?? readNumber(response, ['status_code'])
-      const blockReason = readString(payload, ['block_reason'])
-      const blocked = payload.blocked === true || Boolean(blockReason)
-      const tone: NodeTone = blocked
-        ? 'danger'
-        : statusCode === null
-          ? 'neutral'
-          : statusCode >= 500
-            ? 'danger'
-            : statusCode >= 400
-              ? 'warn'
-              : statusCode >= 200 && statusCode < 300
-                ? 'ok'
-                : 'neutral'
-      return {
-        kind,
-        label: toolName ?? requestLabel ?? '工具调用',
-        subtitle: toolName && requestLabel ? requestLabel : (blockReason ?? ''),
-        badge: blocked ? '已拦截' : statusCode !== null ? String(statusCode) : '工具',
-        tone,
-        toolName,
-        statusCode,
-        blocked,
-        severity: null,
+function buildBranchItems(
+  content: readonly CheckpointOut[],
+  branchName: string,
+): BranchItem[] {
+  const items: BranchItem[] = []
+  let index = 0
+  while (index < content.length) {
+    const current = content[index]
+    if (current && current.node_type === 'TOOL_CALL') {
+      let end = index
+      while (end < content.length && content[end]?.node_type === 'TOOL_CALL') {
+        end += 1
+      }
+      const run = content.slice(index, end)
+      if (run.length >= TOOL_GROUP_MIN_RUN && run[0]) {
+        items.push({
+          kind: 'group',
+          group: { id: `group:${branchName}:${run[0].id}`, checkpoints: run },
+        })
+        index = end
+        continue
       }
     }
-    case 'FINDING_DISCOVERY': {
-      const severity = readString(payload, ['severity'])
-      const vulnClass = readString(payload, ['vuln_class'])
-      const label = readString(payload, ['title', 'summary']) ?? vulnClass ?? '发现漏洞'
-      const classLabel = vulnClassLabel(vulnClass)
-      return {
-        kind,
-        label,
-        subtitle:
-          (classLabel && classLabel !== label
-            ? classLabel
-            : readString(snapshot, ['working_memory_summary'])) ?? '',
-        badge: severity ? (SEVERITY_LABEL[severity.toUpperCase() as Severity] ?? severity) : '漏洞',
-        tone: severityTone(severity),
-        toolName: null,
-        statusCode: null,
-        blocked: false,
-        severity,
-      }
+    if (current) {
+      items.push({ kind: 'node', checkpoint: current })
     }
-    case 'COMPACTION': {
-      return {
-        kind,
-        label: readString(payload, ['summary', 'title']) ?? '上下文整理',
-        subtitle: readString(snapshot, ['working_memory_summary']) ?? '',
-        badge: '压缩',
-        tone: 'neutral',
-        toolName: null,
-        statusCode: null,
-        blocked: false,
-        severity: null,
-      }
+    index += 1
+  }
+  return items
+}
+
+function branchSourceLabel(
+  branchName: string,
+  meta: ExplorationBranchOut | undefined,
+  items: readonly CheckpointOut[],
+): string {
+  if (meta?.source === 'AUTO') {
+    return '自动规划'
+  }
+  if (meta?.source === 'HUMAN') {
+    return '人工指令'
+  }
+  if (branchName === 'main') {
+    return '主路径'
+  }
+  if (
+    items.some(
+      (item) =>
+        item.payload.auto_branch === true ||
+        typeof item.payload.branch_source === 'string',
+    )
+  ) {
+    return '自动规划'
+  }
+  if (
+    items.some(
+      (item) =>
+        item.node_type === 'HUMAN_INTERVENTION' ||
+        typeof item.payload.instruction_override === 'string',
+    ) ||
+    branchName.startsWith('cmd-')
+  ) {
+    return '人工指令'
+  }
+  return '历史分支'
+}
+
+function branchTitleFor(
+  branchName: string,
+  meta: ExplorationBranchOut | undefined,
+  items: readonly CheckpointOut[],
+): string {
+  if (meta?.title?.trim()) {
+    return meta.title.trim()
+  }
+  for (const item of items) {
+    const title = item.payload.branch_title
+    if (typeof title === 'string' && title.trim()) {
+      return title.trim()
     }
-    case 'SAST_HYPOTHESIS': {
-      const file = readString(payload, ['file_path', 'file', 'path'])
-      const sink = readString(payload, ['sink', 'hypothesis'])
-      return {
-        kind,
-        label: file ?? sink ?? '源码风险线索',
-        subtitle: sink ?? readString(snapshot, ['working_memory_summary']) ?? '',
-        badge: '源码线索',
-        tone: 'accent',
-        toolName: null,
-        statusCode: null,
-        blocked: false,
-        severity: null,
-      }
-    }
-    case 'HUMAN_INTERVENTION': {
-      return {
-        kind,
-        label:
-          readString(payload, ['instruction_override', 'instruction', 'summary']) ?? '人工干预',
-        subtitle: checkpoint.branch_name,
-        badge: '人工',
-        tone: 'warn',
-        toolName: null,
-        statusCode: null,
-        blocked: false,
-        severity: null,
-      }
-    }
-    default: {
-      const summary = readString(snapshot, ['working_memory_summary'])
-      return {
-        kind,
-        label: readString(payload, ['summary', 'plan', 'title', 'objective']) ?? '任务规划',
-        subtitle: readGoals(snapshot) || (summary ?? ''),
-        badge: '规划',
-        tone: 'neutral',
-        toolName: null,
-        statusCode: null,
-        blocked: false,
-        severity: null,
+    const instruction = item.payload.instruction_override
+    if (typeof instruction === 'string' && instruction.trim()) {
+      const firstLine = instruction.trim().split('\n')[0]?.trim() ?? ''
+      if (firstLine) {
+        return firstLine.length > 44 ? `${firstLine.slice(0, 43)}…` : firstLine
       }
     }
   }
+  return branchName === 'main' ? '主探索路径' : branchName
 }
 
 /**
- * Pure graph builder: converts checkpoints into XYFlow nodes (layered by
- * parent depth) and edges (parent → child). Non-`main` branches are accented.
+ * Build a top-to-bottom tree:
+ *   root goal → exploration branch anchors → branch-local node chains.
+ * Consecutive tool calls (>= 3) collapse into a tool-group node per branch.
  */
-export function buildGraph(checkpoints: readonly CheckpointOut[]): {
+export function buildGraph(
+  checkpoints: readonly CheckpointOut[],
+  options: BuildGraphOptions = {},
+): {
   nodes: FlowNode[]
   edges: Edge[]
 } {
-  const sorted = [...checkpoints].sort((a, b) => a.created_at.localeCompare(b.created_at))
-  const byId = new Map(sorted.map((item) => [item.id, item]))
-  const depthCache = new Map<string, number>()
-
-  const depthOf = (checkpoint: CheckpointOut, guard = 0): number => {
-    const cached = depthCache.get(checkpoint.id)
-    if (cached !== undefined) {
-      return cached
-    }
-    const parent = checkpoint.parent_id ? byId.get(checkpoint.parent_id) : undefined
-    const depth = parent && guard < 64 ? depthOf(parent, guard + 1) + 1 : 0
-    depthCache.set(checkpoint.id, depth)
-    return depth
+  if (checkpoints.length === 0) {
+    return { nodes: [], edges: [] }
+  }
+  const branchesMeta = options.branches ?? []
+  const expandedGroups = options.expandedGroups ?? new Set<string>()
+  const sorted = [...checkpoints].sort((a, b) => {
+    const byTime = a.created_at.localeCompare(b.created_at)
+    return byTime !== 0 ? byTime : a.id.localeCompare(b.id)
+  })
+  const rootCheckpoint =
+    sorted.find((item) => item.parent_id === null && item.branch_name === 'main') ??
+    sorted.find((item) => item.parent_id === null) ??
+    sorted[0]
+  if (!rootCheckpoint) {
+    return { nodes: [], edges: [] }
   }
 
-  const rows = new Map<number, number>()
-  const nodes: FlowNode[] = sorted.map((checkpoint) => {
-    const depth = depthOf(checkpoint)
-    const row = rows.get(depth) ?? 0
-    rows.set(depth, row + 1)
-    const presentation = describeCheckpoint(checkpoint)
-    return {
-      id: checkpoint.id,
-      type: presentation.kind,
-      position: { x: depth * 280, y: row * 124 },
-      data: {
-        checkpointId: checkpoint.id,
-        kind: presentation.kind,
-        nodeType: checkpoint.node_type,
-        branchName: checkpoint.branch_name,
-        label: presentation.label,
-        subtitle: presentation.subtitle,
-        badge: presentation.badge,
-        tone: presentation.tone,
-        createdAt: checkpoint.created_at,
-        toolName: presentation.toolName,
-        statusCode: presentation.statusCode,
-        blocked: presentation.blocked,
-        severity: presentation.severity,
-      },
-    }
-  })
-
-  const edges: Edge[] = []
+  const metaMap = new Map(branchesMeta.map((item) => [item.branch_name, item]))
+  const grouped = new Map<string, CheckpointOut[]>()
   for (const checkpoint of sorted) {
-    if (!checkpoint.parent_id || !byId.has(checkpoint.parent_id)) {
-      continue
+    const list = grouped.get(checkpoint.branch_name) ?? []
+    list.push(checkpoint)
+    grouped.set(checkpoint.branch_name, list)
+  }
+  const orderedNames: string[] = ['main']
+  const sortedMeta = [...branchesMeta].sort((a, b) => {
+    const byPriority = (a.priority ?? 100) - (b.priority ?? 100)
+    if (byPriority !== 0) {
+      return byPriority
     }
-    const isBranch = checkpoint.branch_name !== 'main'
+    return a.created_at.localeCompare(b.created_at)
+  })
+  for (const meta of sortedMeta) {
+    if (!orderedNames.includes(meta.branch_name)) {
+      orderedNames.push(meta.branch_name)
+    }
+  }
+  for (const name of grouped.keys()) {
+    if (!orderedNames.includes(name)) {
+      orderedNames.push(name)
+    }
+  }
+  const branchCount = orderedNames.length
+  const nodes: FlowNode[] = []
+  const edges: Edge[] = []
+  const rootData = describeCheckpoint(rootCheckpoint)
+  nodes.push({
+    id: rootCheckpoint.id,
+    type: rootData.kind,
+    position: { x: 0, y: TOPOLOGY_ROOT_Y },
+    data: {
+      checkpointId: rootCheckpoint.id,
+      kind: rootData.kind,
+      nodeType: rootCheckpoint.node_type,
+      branchName: rootCheckpoint.branch_name,
+      label: rootData.label,
+      subtitle: rootData.subtitle,
+      badge: rootData.badge,
+      tone: rootData.tone,
+      createdAt: rootCheckpoint.created_at,
+      toolName: rootData.toolName,
+      statusCode: rootData.statusCode,
+      blocked: rootData.blocked,
+      severity: rootData.severity,
+      role: checkpointRole(rootCheckpoint),
+    },
+  })
+  const rootNodeId = rootCheckpoint.id
+
+  orderedNames.forEach((branchName, columnIndex) => {
+    const branchCheckpoints = grouped.get(branchName) ?? []
+    const meta = metaMap.get(branchName)
+    const columnX = (columnIndex - (branchCount - 1) / 2) * TOPOLOGY_COLUMN_SPACING
+    const branchTitle = branchTitleFor(branchName, meta, branchCheckpoints)
+    const sourceLabel = branchSourceLabel(branchName, meta, branchCheckpoints)
+
+    const anchorCandidate = branchCheckpoints[0]
+    const consumesAnchor =
+      branchName !== 'main' &&
+      anchorCandidate !== undefined &&
+      (anchorCandidate.payload.auto_branch === true ||
+        anchorCandidate.payload.root === true ||
+        anchorCandidate.node_type === 'HUMAN_INTERVENTION')
+    const anchorCheckpointId =
+      branchName === 'main'
+        ? rootNodeId
+        : consumesAnchor && anchorCandidate
+          ? anchorCandidate.id
+          : (anchorCandidate?.id ?? rootNodeId)
+    const anchorCreatedAt =
+      branchName === 'main'
+        ? rootCheckpoint.created_at
+        : (anchorCandidate?.created_at ?? rootCheckpoint.created_at)
+    const branchNodeId = `branch:${branchName}`
+    const content = branchCheckpoints.filter((checkpoint) => {
+      if (branchName === 'main' && checkpoint.id === rootNodeId) {
+        return false
+      }
+      if (consumesAnchor && anchorCandidate && checkpoint.id === anchorCandidate.id) {
+        return false
+      }
+      return true
+    })
+
+    nodes.push({
+      id: branchNodeId,
+      type: 'branch',
+      position: { x: columnX, y: TOPOLOGY_BRANCH_Y },
+      data: {
+        checkpointId: anchorCheckpointId,
+        kind: 'branch',
+        nodeType: 'PLAN',
+        branchName,
+        label: branchTitle,
+        subtitle:
+          meta?.objective?.trim() ||
+          `${sourceLabel} · ${content.length} 个执行节点`,
+        badge: sourceLabel,
+        tone: 'accent',
+        createdAt: anchorCreatedAt,
+        toolName: null,
+        statusCode: null,
+        blocked: false,
+        severity: null,
+        role: 'planner',
+        branchSource: sourceLabel,
+      },
+    })
     edges.push({
-      id: `${checkpoint.parent_id}->${checkpoint.id}`,
-      source: checkpoint.parent_id,
-      target: checkpoint.id,
-      animated: isBranch,
+      id: `${rootNodeId}->${branchNodeId}`,
+      source: rootNodeId,
+      target: branchNodeId,
+      animated: branchName !== 'main',
       style: {
-        stroke: isBranch ? 'var(--accent)' : 'var(--line-strong)',
+        stroke: branchName !== 'main' ? 'var(--accent)' : 'var(--line-strong)',
         strokeWidth: 1.5,
       },
     })
-  }
+
+    const items = buildBranchItems(content, branchName)
+    const sequence: string[] = []
+    let slot = 0
+    for (const item of items) {
+      const y = TOPOLOGY_CONTENT_Y + slot * TOPOLOGY_ROW_SPACING
+      if (item.kind === 'node') {
+        const node = actionNode(item.checkpoint, { x: columnX, y })
+        nodes.push(node)
+        sequence.push(node.id)
+        slot += 1
+        continue
+      }
+      const group = item.group
+      const expanded = expandedGroups.has(group.id)
+      const first = group.checkpoints[0]
+      const last = group.checkpoints[group.checkpoints.length - 1]
+      const toolNames = Array.from(
+        new Set(
+          group.checkpoints
+            .map((checkpoint) =>
+              typeof checkpoint.payload.tool === 'string'
+                ? checkpoint.payload.tool
+                : '工具调用',
+            )
+            .filter(Boolean),
+        ),
+      )
+      const groupRole = first ? checkpointRole(first) : 'executor'
+      const groupNodeId = group.id
+      const groupPresentation = first ? describeCheckpoint(first) : null
+      nodes.push({
+        id: groupNodeId,
+        type: 'toolGroup',
+        position: { x: columnX, y },
+        data: {
+          checkpointId: (last ?? first)?.id ?? rootNodeId,
+          kind: 'toolGroup',
+          nodeType: 'TOOL_CALL',
+          branchName,
+          label: `工具调用 × ${group.checkpoints.length}`,
+          subtitle: `${toolNames.slice(0, 3).join(' / ')}${toolNames.length > 3 ? ' …' : ''}`,
+          badge: expanded ? '收起' : `${group.checkpoints.length} 个`,
+          tone: groupRole === 'verifier' ? 'warn' : (groupPresentation?.tone ?? 'ok'),
+          createdAt: (first ?? rootCheckpoint).created_at,
+          toolName: toolNames.join(', '),
+          statusCode: null,
+          blocked: false,
+          severity: null,
+          role: groupRole,
+          groupId: group.id,
+          groupCount: group.checkpoints.length,
+          groupChildren: group.checkpoints.map((checkpoint) => checkpoint.id),
+          expanded,
+        },
+      })
+      sequence.push(groupNodeId)
+      slot += 1
+      if (expanded) {
+        for (const checkpoint of group.checkpoints) {
+          const childY = TOPOLOGY_CONTENT_Y + slot * TOPOLOGY_ROW_SPACING
+          const child = actionNode(checkpoint, { x: columnX, y: childY })
+          nodes.push(child)
+          sequence.push(child.id)
+          slot += 1
+        }
+      }
+    }
+
+    sequence.forEach((nodeId, index) => {
+      const sourceId = index === 0 ? branchNodeId : sequence[index - 1]
+      if (!sourceId) {
+        return
+      }
+      edges.push({
+        id: `${sourceId}->${nodeId}`,
+        source: sourceId,
+        target: nodeId,
+        animated: branchName !== 'main',
+        style: {
+          stroke: branchName !== 'main' ? 'var(--accent)' : 'var(--line-strong)',
+          strokeWidth: 1.5,
+        },
+      })
+    })
+  })
+
   return { nodes, edges }
 }

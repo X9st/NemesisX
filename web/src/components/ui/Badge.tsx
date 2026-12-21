@@ -5,12 +5,12 @@ import { cn } from '@/components/ui/cn'
 export type Tone = 'neutral' | 'accent' | 'ok' | 'warn' | 'danger' | 'info'
 
 const TONES: Record<Tone, string> = {
-  neutral: 'border-line bg-panel-raised text-ink-muted',
-  accent: 'border-accent/40 bg-accent-soft text-accent',
-  ok: 'border-ok/30 bg-ok/10 text-ok',
-  warn: 'border-warn/30 bg-warn/10 text-warn',
-  danger: 'border-danger/30 bg-danger/10 text-danger',
-  info: 'border-line-strong bg-panel text-ink',
+  neutral: 'border-slate-200/80 bg-slate-100 text-slate-700',
+  accent: 'border-slate-200/80 bg-slate-100 text-slate-700',
+  ok: 'border-emerald-200/80 bg-emerald-50 text-emerald-700',
+  warn: 'border-amber-200/80 bg-amber-50 text-amber-700',
+  danger: 'border-red-200/80 bg-red-50 text-red-600',
+  info: 'border-slate-200/80 bg-slate-100 text-slate-700',
 }
 
 interface BadgeProps {
@@ -26,7 +26,7 @@ export function Badge({ tone = 'neutral', children, className, mono = false, tit
     <span
       title={title}
       className={cn(
-        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[13px] leading-none whitespace-nowrap',
+        'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] leading-none font-medium whitespace-nowrap',
         mono && 'font-mono',
         TONES[tone],
         className,

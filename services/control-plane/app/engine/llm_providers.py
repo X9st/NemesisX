@@ -63,6 +63,25 @@ def _as_int(value: Any, default: int = 0) -> int:
     return default
 
 
+def _cached_tokens(usage: dict[str, Any]) -> int:
+    """Extract prompt-cache hits across OpenAI-compatible provider shapes.
+
+    Covers OpenAI/Responses ``prompt_tokens_details.cached_tokens`` /
+    ``input_tokens_details.cached_tokens`` and DeepSeek's
+    ``prompt_cache_hit_tokens``; missing fields default to ``0``.
+    """
+    for nested_key in ("prompt_tokens_details", "input_tokens_details"):
+        nested = usage.get(nested_key)
+        if isinstance(nested, dict):
+            for nested_value_key in ("cached_tokens", "cache_read"):
+                if nested_value_key in nested:
+                    return max(0, _as_int(nested.get(nested_value_key), default=0))
+    for key in ("prompt_cache_hit_tokens", "cached_tokens"):
+        if key in usage:
+            return max(0, _as_int(usage.get(key), default=0))
+    return 0
+
+
 async def _openai_compat(
     endpoint: EndpointConfig, request: LLMRequest, client: httpx.AsyncClient
 ) -> ProviderOutput:
@@ -89,6 +108,7 @@ async def _openai_compat(
         content=content,
         prompt_tokens=_as_int(usage.get("prompt_tokens")),
         completion_tokens=_as_int(usage.get("completion_tokens")),
+        cached_tokens=_cached_tokens(usage),
         model=str(data.get("model") or endpoint.model_name),
     )
 
@@ -132,6 +152,9 @@ async def _anthropic(
         content=text,
         prompt_tokens=_as_int(usage.get("input_tokens")),
         completion_tokens=_as_int(usage.get("output_tokens")),
+        cached_tokens=max(
+            0, _as_int(usage.get("cache_read_input_tokens"), default=0)
+        ),
         model=str(data.get("model") or endpoint.model_name),
     )
 
@@ -172,6 +195,9 @@ async def _gemini(
         content=text,
         prompt_tokens=_as_int(usage.get("promptTokenCount")),
         completion_tokens=_as_int(usage.get("candidatesTokenCount")),
+        cached_tokens=max(
+            0, _as_int(usage.get("cachedContentTokenCount"), default=0)
+        ),
         model=endpoint.model_name,
     )
 
@@ -196,6 +222,7 @@ async def _ollama(
         content=str(message.get("content", "")),
         prompt_tokens=_as_int(data.get("prompt_eval_count")),
         completion_tokens=_as_int(data.get("eval_count")),
+        cached_tokens=0,
         model=str(data.get("model") or endpoint.model_name),
     )
 

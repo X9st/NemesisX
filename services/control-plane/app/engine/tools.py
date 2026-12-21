@@ -126,14 +126,33 @@ def build_default_tool_registry() -> ToolRegistry:
     registry.register(
         ToolSpec(
             name="execute_tool",
-            description="Run a security tool inside an isolated runner sandbox",
+            description=(
+                "Run a security tool inside an isolated runner sandbox. "
+                "arguments_json must be a JSON string array, e.g. "
+                '["-sS", "https://example.com"] or {"args": [...]}; '
+                'never pass {"command": "..."} shell strings.'
+            ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "tool_name": {"type": "string"},
-                    "arguments_json": {"type": "string"},
+                    "tool_name": {
+                        "type": "string",
+                        "description": "Security tool binary name, e.g. curl / ffuf / sqlmap.",
+                    },
+                    "arguments_json": {
+                        "type": "string",
+                        "description": (
+                            'JSON string array of argv items, e.g. '
+                            '["-sS", "https://target.example/"] or {"args": [...]}; '
+                            "no shell command strings, pipes or redirection."
+                        ),
+                        "examples": [
+                            '["-sS", "https://target.example/"]',
+                            '{"args": ["-sS", "https://target.example/"]}',
+                        ],
+                    },
                 },
-                "required": ["tool_name"],
+                "required": ["tool_name", "arguments_json"],
             },
             permission=PERMISSION_ACTIVE_VERIFY,
             executor="runner_tool",

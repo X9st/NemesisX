@@ -35,7 +35,7 @@ export function ToolsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-6 px-6 py-8 lg:px-10">
+      <div className="flex w-full flex-col gap-6 p-6">
         <PageHeader
           title="工具与 MCP"
           description="查看平台开箱即用的系统内置工具，并统一管理外部 MCP 工具服务与自定义沙箱工具。"

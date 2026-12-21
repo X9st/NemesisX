@@ -11,7 +11,10 @@ interface SlideDrawerProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  headerActions?: ReactNode
   widthClassName?: string
+  /** Optional theme scope class, e.g. "workbench-light" for the light workbench. */
+  surfaceClassName?: string
 }
 
 /**
@@ -25,7 +28,9 @@ export function SlideDrawer({
   onClose,
   children,
   footer,
+  headerActions,
   widthClassName,
+  surfaceClassName,
 }: SlideDrawerProps) {
   useEffect(() => {
     if (!open) {
@@ -65,9 +70,10 @@ export function SlideDrawer({
         aria-modal="true"
         aria-label={title}
         className={cn(
-          'relative flex h-full w-full max-w-[92vw] flex-col border-l border-line bg-panel shadow-2xl motion-safe:animate-[drawer-slide-in_200ms_ease-out]',
-          'sm:w-[520px] sm:max-w-[38vw] sm:min-w-[420px]',
+          'workbench-light relative flex h-full w-full max-w-[92vw] flex-col border-l border-slate-200/80 bg-white shadow-2xl motion-safe:animate-[drawer-slide-in_200ms_ease-out]',
+          'sm:w-[70vw] sm:max-w-[75vw] sm:min-w-[640px]',
           widthClassName,
+          surfaceClassName,
         )}
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
@@ -77,14 +83,17 @@ export function SlideDrawer({
               <p className="mt-1 text-sm leading-relaxed text-ink-muted">{description}</p>
             ) : null}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭抽屉"
-            className="flex size-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
-          >
-            <X className="size-[18px]" aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {headerActions}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭抽屉"
+              className="flex size-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-panel-raised hover:text-ink"
+            >
+              <X className="size-[18px]" aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">{children}</div>
         {footer ? (

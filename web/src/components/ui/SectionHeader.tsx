@@ -15,7 +15,7 @@ export function SectionHeader({ title, description, actions, className }: Sectio
       <div className="min-w-0">
         <h2 className="text-base font-semibold tracking-tight text-ink">{title}</h2>
         {description ? (
-          <p className="mt-1 text-sm leading-relaxed text-ink-muted">{description}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">{description}</p>
         ) : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
@@ -30,13 +30,13 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, description, actions }: PageHeaderProps) {
+  void description
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl leading-tight font-semibold tracking-tight text-ink">{title}</h1>
-        {description ? (
-          <p className="mt-2 text-sm leading-relaxed text-ink-muted">{description}</p>
-        ) : null}
+        <h1 className="text-[22px] leading-tight font-semibold tracking-tight text-slate-900">
+          {title}
+        </h1>
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>

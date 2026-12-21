@@ -41,6 +41,8 @@ export function NodeShell({
 }: NodeShellProps) {
   return (
     <div
+      data-role={data.role}
+      data-node-kind={data.kind}
       className={cn(
         'w-56 rounded-lg border bg-panel px-3 py-2 text-left shadow-sm transition-colors duration-150',
         selected ? 'border-accent ring-1 ring-accent/40' : TONE_BORDER[data.tone],

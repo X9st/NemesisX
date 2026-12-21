@@ -172,7 +172,7 @@ export function SkillImportDrawer({ open, workspaceId, onClose }: SkillImportDra
         </div>
 
         {file ? (
-          <div className="flex items-center gap-3 rounded-lg border border-line bg-panel-raised px-3 py-2.5">
+          <div className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white-raised px-3 py-2.5">
             {isZip ? (
               <FileArchive className="size-4 shrink-0 text-accent" aria-hidden="true" />
             ) : (
@@ -190,7 +190,7 @@ export function SkillImportDrawer({ open, workspaceId, onClose }: SkillImportDra
           </div>
         ) : null}
 
-        <div className="rounded-lg border border-line bg-canvas/60 px-3 py-3 text-[13px] leading-relaxed text-ink-muted">
+        <div className="rounded-lg bg-slate-50 px-3 py-3 text-[13px] leading-relaxed text-ink-muted">
           <p className="font-medium text-ink">格式说明</p>
           <ul className="mt-1.5 list-disc space-y-1 pl-4">
             <li>

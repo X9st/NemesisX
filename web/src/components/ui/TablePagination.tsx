@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/Button'
+import { Select } from '@/components/ui/Field'
 import { cn } from '@/components/ui/cn'
 
 interface TablePaginationProps {
@@ -8,6 +9,8 @@ interface TablePaginationProps {
   pageSize: number
   total: number
   onPageChange: (page: number) => void
+  pageSizeOptions?: readonly number[]
+  onPageSizeChange?: (pageSize: number) => void
   className?: string
 }
 
@@ -17,6 +20,8 @@ export function TablePagination({
   pageSize,
   total,
   onPageChange,
+  pageSizeOptions,
+  onPageSizeChange,
   className,
 }: TablePaginationProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -26,13 +31,31 @@ export function TablePagination({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2 border-t border-line bg-panel px-4 py-2.5 text-[13px] text-ink-subtle',
+        'flex flex-wrap items-center justify-between gap-2 border-t border-line bg-panel px-4 py-2.5 text-[13px] font-normal text-ink-subtle',
         className,
       )}
     >
-      <span className="font-mono tabular-nums">
-        {pageSize} 条/页 · 第 {start}-{end} 条 / 共 {total} 条
-      </span>
+      <div className="flex flex-wrap items-center gap-2.5">
+        {pageSizeOptions && onPageSizeChange ? (
+          <Select
+            aria-label="每页条数"
+            value={pageSize}
+            onChange={(event) => onPageSizeChange(Number(event.target.value))}
+            className="h-8! w-auto! py-0! text-[13px]"
+          >
+            {pageSizeOptions.map((size) => (
+              <option key={size} value={size}>
+                {size} 条/页
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        <span className="tabular-nums">
+          {pageSizeOptions && onPageSizeChange
+            ? `第 ${start}-${end} 条 / 共 ${total} 条`
+            : `${pageSize} 条/页 · 第 ${start}-${end} 条 / 共 ${total} 条`}
+        </span>
+      </div>
       <div className="flex items-center gap-1.5">
         <Button
           size="sm"

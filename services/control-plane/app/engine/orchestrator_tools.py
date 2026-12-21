@@ -22,12 +22,18 @@ from app.domain.enums import (
 from app.domain.models.asset import Asset
 from app.domain.models.engagement import CheckpointNode, Engagement
 from app.domain.models.finding import EvidenceCapsule, Finding
+from app.domain.services.finding_report import (
+    build_report_bundle_from_verifier,
+    extract_request_payload,
+)
 from app.domain.services.finding_service import upsert_asset, upsert_finding
 from app.engine.custom_tools import render_command_template
+from app.engine.http_evidence import extract_http_evidence
 from app.engine.memory import Embedder, MemoryService, format_experiences
 from app.engine.orchestrator_types import OrchestratorConfig
 from app.engine.runner_bridge import RunnerGateway, body_digest
-from app.engine.state import CheckpointStateSnapshot
+from app.engine.state import MAX_WORKING_MEMORY_CHARS, CheckpointStateSnapshot
+from app.engine.tool_args import validate_tool_arguments_json
 from app.engine.tools import ToolRegistry, ToolSpec
 from app.events import (
     EVENT_FINDING_CONFIRMED,
@@ -105,19 +111,56 @@ class OrchestratorToolsMixin:
                 "url": "",
             }
         if spec.executor == "runner_tool":
+            tool_name = str(arguments.get("tool_name") or "").strip()
+            if not tool_name:
+                return {
+                    "error": "execute_tool 需要 tool_name（如 curl / ffuf）。",
+                    "status_code": 0,
+                    "blocked": False,
+                    "body": "",
+                    "url": "",
+                }
+            normalized_args, arg_error = validate_tool_arguments_json(
+                tool_name, arguments.get("arguments_json")
+            )
+            if arg_error is not None or normalized_args is None:
+                return {
+                    "error": arg_error or "arguments_json 校验失败",
+                    "hint": arg_error or "",
+                    "status_code": 0,
+                    "blocked": False,
+                    "body": arg_error or "",
+                    "url": "",
+                }
             outcome = await self._gateway.execute_tool(
                 engagement_id=str(engagement.id),
                 checkpoint_node_id=str(checkpoint_id) if checkpoint_id else None,
-                tool_name=str(arguments.get("tool_name") or ""),
-                arguments_json=str(arguments.get("arguments_json") or ""),
+                tool_name=tool_name,
+                arguments_json=normalized_args,
                 timeout_seconds=timeout,
             )
+            output_text = outcome.result_json or outcome.error_message
+            if outcome.result_json:
+                try:
+                    parsed = json.loads(outcome.result_json)
+                except json.JSONDecodeError:
+                    parsed = None
+                if isinstance(parsed, dict):
+                    parts = [
+                        str(parsed.get(key) or "").strip()
+                        for key in ("stdout", "stderr")
+                        if str(parsed.get(key) or "").strip()
+                    ]
+                    if parts:
+                        output_text = "\n".join(parts)
             return {
                 "status": outcome.status,
                 "exit_code": outcome.exit_code,
                 "status_code": 200 if outcome.status.endswith("SUCCEEDED") else 0,
                 "blocked": False,
-                "body": outcome.result_json or outcome.error_message,
+                "body": output_text,
+                "result_json": outcome.result_json,
+                "error": "" if outcome.status.endswith("SUCCEEDED") else outcome.error_message,
                 "url": "",
             }
         if spec.executor == "custom_tool":
@@ -236,6 +279,68 @@ class OrchestratorToolsMixin:
         return False
 
     @staticmethod
+    def _record_observation(
+        snapshot: CheckpointStateSnapshot,
+        tool_name: str,
+        arguments: dict[str, Any],
+        result: dict[str, Any],
+    ) -> None:
+        """Append structured HTTP evidence so the next planning step can see clues."""
+        raw_url = str(result.get("url") or arguments.get("url") or arguments.get("tool_name") or "")
+        method = str(result.get("method") or arguments.get("method") or "").upper()
+        status = result.get("status_code", 0)
+        blocked = bool(result.get("blocked", False))
+        reason = str(result.get("block_reason") or "")
+        error = str(result.get("error") or "")
+        line = f"- {tool_name} {method} {raw_url} => status={status}".replace("  ", " ")
+        if blocked:
+            line += f" blocked={reason or 'true'}"
+        if error:
+            line += f" error={error[:200]}"
+        parts = [line]
+        body = str(result.get("body") or "")
+        headers_raw = result.get("headers")
+        headers = headers_raw if isinstance(headers_raw, dict) else None
+        if body or headers:
+            evidence = extract_http_evidence(body, headers)
+            if evidence.clue_lines:
+                parts.append("  [高价值线索]")
+                parts.extend(f"  - {clue}" for clue in evidence.clue_lines)
+            if evidence.body_excerpt:
+                parts.append(
+                    f"  [响应正文摘要 {min(len(body), len(evidence.body_excerpt))} 字符] "
+                    f"{evidence.body_excerpt}"
+                )
+            existing_clues = snapshot.discovered_clues or []
+            seen = {(str(c.get("kind")), str(c.get("value"))) for c in existing_clues}
+            for clue in evidence.clues:
+                key = (clue.get("kind", ""), clue.get("value", ""))
+                if key in seen:
+                    continue
+                seen.add(key)
+                existing_clues.append(clue)
+            snapshot.discovered_clues = existing_clues[-80:]
+        block = "\n".join(parts)[:5200]
+        marker = "\n\nRecent tool observations:\n"
+        base = snapshot.working_memory_summary or ""
+        if marker in base:
+            head, tail = base.split(marker, 1)
+            blocks = [part for part in tail.split("\n\n") if part.strip()]
+        else:
+            head, blocks = base, []
+        blocks.append(block)
+        blocks = blocks[-2:]
+        tail_text = "\n\n".join(blocks)
+        head_text = head.rstrip()
+        budget = MAX_WORKING_MEMORY_CHARS - len(marker) - len(tail_text)
+        if budget < 0:
+            tail_text = tail_text[-MAX_WORKING_MEMORY_CHARS:]
+            head_text = ""
+        elif len(head_text) > budget:
+            head_text = head_text[: max(0, budget - 1)].rstrip()
+        snapshot.working_memory_summary = f"{head_text}{marker}{tail_text}"
+
+    @staticmethod
     def _summarize_result(result: dict[str, Any]) -> dict[str, Any]:
         body = str(result.get("body") or "")
         return {
@@ -243,6 +348,7 @@ class OrchestratorToolsMixin:
             "blocked": bool(result.get("blocked", False)),
             "block_reason": result.get("block_reason", ""),
             "error": result.get("error", ""),
+            "duplicate": bool(result.get("duplicate", False)),
             "evidence_sha256": result.get("evidence_sha256"),
             "body_excerpt": body[:400],
             "body_length": len(body),
@@ -271,8 +377,6 @@ class OrchestratorToolsMixin:
         if not confirmed or confidence < self._config.confidence_threshold:
             return False, None
 
-        url = str(result.get("url") or "")
-        title = str(verifier.get("title") or f"Finding on {url or 'target'}")[:300]
         vuln_class = str(verifier.get("vuln_class") or "UNCLASSIFIED")[:80]
         try:
             severity = Severity(str(verifier.get("severity") or "MEDIUM").upper())
@@ -283,8 +387,17 @@ class OrchestratorToolsMixin:
             cvss = float(raw_cvss) if raw_cvss is not None else None
         except (TypeError, ValueError):
             cvss = None
-        description = verifier.get("description_md")
-        remediation = verifier.get("remediation_md")
+        request_payload = extract_request_payload(result, arguments)
+        url, bundle = build_report_bundle_from_verifier(
+            verifier,
+            vuln_class=vuln_class,
+            severity=severity.value,
+            result=result,
+            arguments=arguments,
+        )
+        title = bundle.title
+        description_md = bundle.report_md
+        remediation_md = bundle.remediation_md
         fingerprint = hashlib.sha256(f"{vuln_class}|{url}|{title}".encode()).hexdigest()
 
         target_asset_id = asset_id
@@ -320,8 +433,8 @@ class OrchestratorToolsMixin:
             severity=severity,
             cvss_score=cvss,
             status=new_status,
-            description_md=str(description) if description else None,
-            remediation_md=str(remediation) if remediation else None,
+            description_md=description_md,
+            remediation_md=remediation_md,
             checkpoint_node_id=tool_checkpoint_id,
         )
         finding = await session.get(Finding, finding_id)
@@ -345,9 +458,16 @@ class OrchestratorToolsMixin:
             verifier_assertions = verifier.get("assertions")
             if isinstance(verifier_assertions, dict):
                 assertions.update(verifier_assertions)
-            header_map = (
-                arguments.get("headers") if isinstance(arguments.get("headers"), dict) else {}
+            raw_headers = arguments.get("headers")
+            header_map: dict[str, Any] = (
+                raw_headers if isinstance(raw_headers, dict) else {}
             )
+            stored_request = request_payload or {
+                "method": str(arguments.get("method") or "GET").upper(),
+                "url": url,
+                "headers": {str(k): str(v) for k, v in header_map.items()},
+                "body": arguments.get("body") or "",
+            }
             capsule = EvidenceCapsule(
                 finding_id=finding.id,
                 capsule_type=EvidenceCapsuleType.HTTP_TRAFFIC,
@@ -355,11 +475,13 @@ class OrchestratorToolsMixin:
                 sha256_checksum=evidence_sha,
                 summary_meta={
                     "request": {
-                        "method": str(arguments.get("method") or "GET").upper(),
-                        "url": url,
-                        "headers": header_map,
-                        "body": arguments.get("body") or "",
+                        "method": stored_request["method"],
+                        "url": stored_request["url"],
+                        "headers": stored_request["headers"],
+                        "body": stored_request["body"],
                     },
+                    "status_code": int(result.get("status_code") or 0),
+                    "evidence_sha256": evidence_sha,
                     "assertions": assertions,
                     "target_base_url": f"{urlsplit(url).scheme}://{urlsplit(url).netloc}"
                     if url

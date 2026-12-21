@@ -27,23 +27,19 @@ from app.domain.schemas import (
     Envelope,
 )
 from app.domain.services.audit_service import record_audit
+from app.engine.checkpoint_events import checkpoint_event_data
+from app.engine.exploration import cancel_pending_branches, register_human_branch
 from app.engine.fork_service import (
     create_fork_checkpoint,
     create_inline_intervention_checkpoint,
 )
-from app.engine.orchestrator_lifecycle import checkpoint_event_data
 from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS
 
 engagement_router = APIRouter(prefix="/engagements", tags=["engagements"])
 
-_TERMINAL_STATUSES = frozenset(
-    {
-        EngagementStatus.COMPLETED,
-        EngagementStatus.FAILED,
-        EngagementStatus.CANCELLED,
-        EngagementStatus.ARCHIVED,
-    }
-)
+# COMPLETED engagements can be woken up by a new human instruction; only
+# archived engagements are permanently closed.
+_TERMINAL_STATUSES = frozenset({EngagementStatus.ARCHIVED})
 
 
 async def _latest_checkpoint_on_branch(
@@ -78,9 +74,10 @@ async def submit_intervention(
     if not instruction:
         raise UnprocessableError("指令内容不能为空")
     if engagement.status in _TERMINAL_STATUSES:
-        raise ConflictError("任务已结束，无法发送指挥指令")
+        raise ConflictError("任务已归档，无法发送指挥指令")
 
     engine = get_engine(request)
+    previous_status = engagement.status
     starting = engagement.status is EngagementStatus.DRAFT
     requested_branch = (payload.branch_name or "").strip() or None
     status_changed = False
@@ -113,6 +110,26 @@ async def submit_intervention(
                 instruction_override=instruction,
             )
 
+    stopped_statuses = {
+        EngagementStatus.COMPLETED,
+        EngagementStatus.CANCELLED,
+        EngagementStatus.FAILED,
+        EngagementStatus.PAUSED,
+    }
+    if previous_status in stopped_statuses:
+        # Waking a stopped engagement must never resurrect stale queued branches.
+        await cancel_pending_branches(
+            ctx.session,
+            engagement.id,
+            reason="任务被人工指令唤醒，历史待执行分支已清理",
+        )
+    if not starting and node.branch_name != "main":
+        await register_human_branch(
+            ctx.session,
+            engagement_id=engagement.id,
+            branch_name=node.branch_name,
+            instruction=instruction,
+        )
     if engagement.status is not EngagementStatus.RUNNING:
         engagement.status = EngagementStatus.RUNNING
         engagement.terminal_reason = None
@@ -156,6 +173,7 @@ async def submit_intervention(
             "checkpoint_id": str(node.id),
             "branch_name": node.branch_name,
             "started_from_draft": starting,
+            "previous_status": previous_status.value,
             "instruction_chars": len(instruction),
         },
     )

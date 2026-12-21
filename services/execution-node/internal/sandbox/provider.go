@@ -18,13 +18,14 @@ const (
 
 // Default resource limits (docs/04 §4.3).
 const (
-	DefaultCPU       = 1.0
-	DefaultMemoryMB  = 512
-	DefaultPIDsLimit = 128
-	DefaultTTL       = 120 * time.Second
-	DefaultImage     = "alpine:3.20"
-	ContainerCAPath  = "/etc/nemesisx/ca.pem"
-	ContainerWorkDir = "/workspace"
+	DefaultCPU         = 1.0
+	DefaultMemoryMB    = 512
+	DefaultPIDsLimit   = 128
+	DefaultTTL         = 120 * time.Second
+	DefaultImage       = "alpine:3.20"
+	ContainerCAPath    = "/etc/nemesisx/ca.pem"
+	ContainerCAPEMPath = "/tmp/nemesisx-ca.pem"
+	ContainerWorkDir   = "/workspace"
 )
 
 // RunResult is the terminal outcome of a sandboxed execution.
@@ -44,6 +45,7 @@ type SandboxSpec struct {
 	Command         []string
 	GatewayProxyURL string
 	CACertHostPath  string
+	CACertPEM       string
 	WorkspaceDir    string
 	CPU             float64
 	MemoryMB        int

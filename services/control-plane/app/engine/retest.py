@@ -239,6 +239,9 @@ async def _ai_attempt(
             observations={
                 "tool": _AI_TOOL,
                 "url": replay.url or url,
+                "method": method,
+                "headers": headers,
+                "request_body": body,
                 "status_code": replay.status_code,
                 "blocked": replay.blocked,
                 "evidence_sha256": replay.evidence_sha256,

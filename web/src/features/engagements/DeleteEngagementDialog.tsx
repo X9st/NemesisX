@@ -64,7 +64,8 @@ function allOptions(): EngagementDeleteOptions {
 
 interface DeleteEngagementDialogProps {
   open: boolean
-  engagement: EngagementOut | null
+  engagement?: EngagementOut | null
+  engagements?: readonly EngagementOut[]
   loading?: boolean
   error?: string | null
   onClose: () => void
@@ -74,7 +75,8 @@ interface DeleteEngagementDialogProps {
 /** Dedicated engagement deletion dialog with selective related-data cleanup. */
 export function DeleteEngagementDialog({
   open,
-  engagement,
+  engagement = null,
+  engagements,
   loading = false,
   error = null,
   onClose,
@@ -83,12 +85,14 @@ export function DeleteEngagementDialog({
   const titleId = useId()
   const masterRef = useRef<HTMLInputElement>(null)
   const [options, setOptions] = useState<EngagementDeleteOptions>(emptyOptions)
+  const targets = engagements && engagements.length > 0 ? [...engagements] : engagement ? [engagement] : []
+  const targetKey = targets.map((item) => item.id).join('|')
 
   useEffect(() => {
     if (open) {
       setOptions(emptyOptions())
     }
-  }, [open, engagement?.id])
+  }, [open, targetKey])
 
   useEffect(() => {
     if (!open) {
@@ -113,9 +117,12 @@ export function DeleteEngagementDialog({
     }
   }, [someSelected, open])
 
-  if (!open || !engagement) {
+  if (!open || targets.length === 0) {
     return null
   }
+
+  const singleTarget = targets.length === 1
+  const firstTarget = targets[0]
 
   const toggleAll = (): void => {
     setOptions(allSelected ? emptyOptions() : allOptions())
@@ -138,7 +145,7 @@ export function DeleteEngagementDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative w-full max-w-[540px] overflow-hidden rounded-2xl bg-panel/95 p-5 shadow-[0_28px_90px_-32px_rgba(0,0,0,0.72)] backdrop-blur-xl"
+        className="workbench-light relative w-full max-w-[540px] overflow-hidden rounded-2xl bg-panel/95 p-5 shadow-[0_28px_90px_-32px_rgba(0,0,0,0.72)] backdrop-blur-xl"
       >
         <button
           type="button"
@@ -152,11 +159,24 @@ export function DeleteEngagementDialog({
 
         <div className="pr-9">
           <h2 id={titleId} className="text-lg leading-snug font-semibold tracking-tight text-ink">
-            确认删除任务「{engagement.name}」？
+            {singleTarget
+              ? `确认删除任务「${firstTarget?.name ?? ''}」？`
+              : `确认删除 ${targets.length} 个任务？`}
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-subtle">
-            删除后任务会从列表隐藏；下方勾选的关联数据将一并清理且不可恢复。
+            {singleTarget
+              ? '删除后任务会从列表隐藏；下方勾选的关联数据将一并清理且不可恢复。'
+              : '删除后所选任务会从列表隐藏；下方勾选的关联数据将一并清理且不可恢复。'}
           </p>
+          {!singleTarget ? (
+            <div className="mt-2 max-h-28 overflow-y-auto rounded-md border border-line/70 bg-canvas px-2.5 py-2 text-[13px] leading-relaxed text-ink-muted">
+              {targets.map((target) => (
+                <p key={target.id} className="truncate" title={target.name}>
+                  {target.name}
+                </p>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <section
@@ -200,7 +220,7 @@ export function DeleteEngagementDialog({
                 一键勾选或取消下方全部清理项；共享资产只解除关联，不会被误删。
               </span>
             </span>
-            <span className="shrink-0 font-mono text-[12px] text-ink-subtle tabular-nums">
+            <span className="shrink-0 text-[12px] text-ink-subtle tabular-nums">
               {selectedCount}/5
             </span>
           </label>
@@ -260,7 +280,7 @@ export function DeleteEngagementDialog({
             type="button"
             disabled={loading}
             onClick={() => onConfirm(options)}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-danger/25 bg-danger/10 px-4 text-sm font-medium text-danger transition-colors duration-150 hover:border-danger/35 hover:bg-danger/15 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {loading ? (
               <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />

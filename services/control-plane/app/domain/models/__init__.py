@@ -6,6 +6,7 @@ from app.domain.models.asset import Asset, ScopeRule
 from app.domain.models.audit import AuditLog
 from app.domain.models.base import Base
 from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
+from app.domain.models.exploration import ExplorationBranch
 from app.domain.models.extensions import (
     BuiltinToolOverride,
     CustomTool,
@@ -34,6 +35,7 @@ from app.domain.models.infra import (
     RunnerNode,
 )
 from app.domain.models.memory import ExperienceMemory
+from app.domain.models.request_fingerprint import EngagementRequestFingerprint
 
 __all__ = [
     "Asset",
@@ -43,8 +45,10 @@ __all__ = [
     "CheckpointNode",
     "CustomTool",
     "Engagement",
+    "EngagementRequestFingerprint",
     "EvidenceCapsule",
     "ExperienceMemory",
+    "ExplorationBranch",
     "Finding",
     "LlmEndpoint",
     "LlmInvocationLog",

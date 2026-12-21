@@ -91,6 +91,8 @@ export function makeFinding(overrides: Partial<FindingOut> = {}): FindingOut {
     status: 'TRIAGING',
     description_md: '## 概述\n\n参数 `id` 未使用预编译语句。',
     remediation_md: '- 使用参数化查询',
+    report_md: null,
+    evidence_request: null,
     created_at: '2025-01-01T00:00:00Z',
     updated_at: '2025-01-01T00:00:00Z',
     ...overrides,

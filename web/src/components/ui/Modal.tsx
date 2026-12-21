@@ -11,6 +11,7 @@ interface ModalProps {
   children: ReactNode
   footer?: ReactNode
   width?: 'sm' | 'md' | 'lg'
+  surfaceClassName?: string
 }
 
 const WIDTHS = {
@@ -19,7 +20,15 @@ const WIDTHS = {
   lg: 'max-w-3xl',
 }
 
-export function Modal({ open, title, onClose, children, footer, width = 'md' }: ModalProps) {
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  width = 'md',
+  surfaceClassName,
+}: ModalProps) {
   useEffect(() => {
     if (!open) {
       return
@@ -51,7 +60,8 @@ export function Modal({ open, title, onClose, children, footer, width = 'md' }: 
         aria-modal="true"
         aria-label={title}
         className={cn(
-          'w-full rounded-xl border border-line bg-panel shadow-2xl',
+          'workbench-light w-full rounded-xl border border-slate-200/80 bg-white shadow-2xl',
+          surfaceClassName,
           WIDTHS[width],
         )}
       >

@@ -10,10 +10,10 @@ export function FindingNode({ data, selected, showHandles }: WorkbenchNodeProps)
       selected={selected}
       showHandles={showHandles}
       icon={<Bug className="size-3" aria-hidden="true" />}
-      iconClass="bg-danger/10 text-danger"
+      iconClass="bg-warn/10 text-warn"
     >
       {data.severity ? (
-        <p className="mt-1 text-[12px] text-danger">严重级别：{severityLabel(data.severity ?? '')}</p>
+        <p className="mt-1 text-[12px] text-warn">严重级别：{severityLabel(data.severity ?? '')}</p>
       ) : null}
     </NodeShell>
   )

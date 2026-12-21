@@ -136,7 +136,9 @@ func TestParseToolArguments(t *testing.T) {
 		{`{"args":["a","b"]}`, []string{"a", "b"}, false},
 		{`{"args":[]}`, []string{}, false},
 		{`"just-a-string"`, nil, true},
-		{`{"not_args":1}`, []string(nil), false},
+		{`{"not_args":1}`, nil, true},
+		{`{"command":"curl https://example.com"}`, nil, true},
+		{`{"args":"not-an-array"}`, nil, true},
 		{`[1,2]`, nil, true},
 	}
 	for _, tc := range cases {
@@ -145,7 +147,7 @@ func TestParseToolArguments(t *testing.T) {
 			t.Errorf("parseToolArguments(%q) error=%v, wantErr=%v", tc.raw, err, tc.wantErr)
 			continue
 		}
-		if tc.wantErr || tc.raw == `{"not_args":1}` {
+		if tc.wantErr {
 			continue
 		}
 		if strings.Join(got, "|") != strings.Join(tc.want, "|") {
@@ -213,6 +215,12 @@ func TestExecuteToolDispatchStreamsOutputAndCompletes(t *testing.T) {
 	}
 	if resultJSON["exit_code"].(float64) != 0 {
 		t.Errorf("result_json exit_code = %v", resultJSON["exit_code"])
+	}
+	if resultJSON["stdout"] != "hello from sandbox\n" {
+		t.Errorf("result_json stdout = %v", resultJSON["stdout"])
+	}
+	if resultJSON["stderr"] != "warn\n" {
+		t.Errorf("result_json stderr = %v", resultJSON["stderr"])
 	}
 
 	provider.mu.Lock()
@@ -285,5 +293,38 @@ func TestTaskRegistryCancel(t *testing.T) {
 	}
 	if handler.cancelTask("missing") {
 		t.Error("cancelTask on unknown id should return false")
+	}
+}
+
+func TestExecuteToolRejectsShellCommandObject(t *testing.T) {
+	handler := &LocalHandler{
+		sandbox:         &fakeSandbox{},
+		sandboxImage:    "alpine:3.20",
+		sandboxProxyURL: "http://host.docker.internal:8080",
+		logger:          slog.Default(),
+		tasks:           map[string]context.CancelFunc{},
+	}
+	session := newTestSession()
+	handler.OnSessionChanged(session)
+	handler.runTool(context.Background(), &runnerv1.ExecuteToolCommand{
+		TaskId:        "task-bad-args",
+		ToolName:      "bash",
+		ArgumentsJson: `{"command":"curl -sS https://example.com"}`,
+	})
+	events := drainEvents(session)
+	var completed *runnerv1.TaskCompletedEvent
+	for _, event := range events {
+		if payload, ok := event.Payload.(*runnerv1.RunnerEvent_TaskCompleted); ok {
+			completed = payload.TaskCompleted
+		}
+	}
+	if completed == nil {
+		t.Fatal("missing TaskCompletedEvent")
+	}
+	if completed.Status != runnerv1.TaskStatus_TASK_STATUS_FAILED {
+		t.Fatalf("status = %v, want FAILED", completed.Status)
+	}
+	if !strings.Contains(completed.ErrorMessage, `{"args": [...]}`) {
+		t.Fatalf("error message missing schema hint: %q", completed.ErrorMessage)
 	}
 }

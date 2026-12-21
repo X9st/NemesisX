@@ -359,7 +359,7 @@ export function ChannelDrawer({
           </Field>
         )}
 
-        <div className="flex flex-col gap-2 rounded-lg border border-line bg-canvas/60 p-3">
+        <div className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-medium text-ink">通知规则</p>
@@ -385,7 +385,7 @@ export function ChannelDrawer({
             rules.map((rule, index) => (
               <div
                 key={rule.id}
-                className="flex flex-col gap-2.5 rounded-md border border-line bg-panel p-3"
+                className="flex flex-col gap-2.5 rounded-lg bg-slate-50 p-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-ink">规则 {index + 1}</span>

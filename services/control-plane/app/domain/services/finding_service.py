@@ -11,9 +11,22 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
-from app.domain.enums import AssetSource, AssetType, FindingStatus, Severity
+from app.domain.enums import (
+    AssetSource,
+    AssetType,
+    EvidenceCapsuleType,
+    FindingStatus,
+    Severity,
+)
 from app.domain.models.asset import Asset
-from app.domain.models.finding import Finding
+from app.domain.models.finding import EvidenceCapsule, Finding
+from app.domain.services.finding_report import (
+    build_standard_finding_report,
+    ensure_chinese_title,
+    extract_url_from_text,
+    request_from_capsule_meta,
+    validate_finding_report,
+)
 
 ALLOWED_FINDING_TRANSITIONS: dict[FindingStatus, frozenset[FindingStatus]] = {
     FindingStatus.TRIAGING: frozenset(
@@ -95,6 +108,25 @@ async def upsert_finding(
     checkpoint_node_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     """Atomic dedupe by (workspace_id, fingerprint) for parallel branches."""
+    normalized_title = ensure_chinese_title(
+        title, vuln_class, extract_url_from_text(description_md)
+    )
+    issues = validate_finding_report(normalized_title, description_md)
+    if issues:
+        url = extract_url_from_text(description_md, remediation_md)
+        bundle = build_standard_finding_report(
+            title=normalized_title,
+            vuln_class=vuln_class,
+            severity=severity.value,
+            url=url,
+            description_md=description_md,
+            remediation_md=remediation_md,
+        )
+        title = bundle.title
+        description_md = bundle.report_md
+        remediation_md = bundle.remediation_md
+    else:
+        title = normalized_title
     insert_stmt = pg_insert(Finding).values(
         workspace_id=workspace_id,
         engagement_id=engagement_id,
@@ -131,6 +163,41 @@ async def upsert_finding(
             .values(status=FindingStatus.CONFIRMED)
         )
     return finding_id
+
+
+async def load_finding_evidence_requests(
+    session: AsyncSession, finding_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """Return the latest replayable HTTP request per finding from evidence capsules."""
+    if not finding_ids:
+        return {}
+    rows = (
+        (
+            await session.execute(
+                select(EvidenceCapsule)
+                .where(
+                    EvidenceCapsule.finding_id.in_(finding_ids),
+                    EvidenceCapsule.capsule_type == EvidenceCapsuleType.HTTP_TRAFFIC,
+                )
+                .order_by(
+                    EvidenceCapsule.finding_id.asc(),
+                    EvidenceCapsule.created_at.desc(),
+                    EvidenceCapsule.id.desc(),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    requests: dict[uuid.UUID, dict[str, Any]] = {}
+    for capsule in rows:
+        if capsule.finding_id in requests:
+            continue
+        meta = capsule.summary_meta if isinstance(capsule.summary_meta, dict) else {}
+        request = request_from_capsule_meta(meta)
+        if request is not None:
+            requests[capsule.finding_id] = request
+    return requests
 
 
 async def get_finding(session: AsyncSession, finding_id: uuid.UUID) -> Finding:

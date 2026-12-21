@@ -22,7 +22,8 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
 FROM ${CERTS_IMAGE} AS certs
 
 FROM ${ALPINE_IMAGE} AS runtime
-RUN addgroup -g 10001 -S nemesisx \
+RUN apk add --no-cache docker-cli \
+    && addgroup -g 10001 -S nemesisx \
     && adduser -u 10001 -S -G nemesisx -h /var/lib/nemesis-node nemesisx \
     && mkdir -p /var/lib/nemesis-node \
     && chown -R nemesisx:nemesisx /var/lib/nemesis-node

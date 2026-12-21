@@ -13,8 +13,10 @@ const api = vi.hoisted(() => ({
 const toastMock = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }))
+const findingsApi = vi.hoisted(() => ({ listFindings: vi.fn() }))
 
 vi.mock('@/api/assets', () => api)
+vi.mock('@/api/findings', () => findingsApi)
 vi.mock('@/stores/toastStore', () => toastMock)
 vi.mock('@tanstack/react-router', async () => {
   const { createElement } = await import('react')
@@ -86,6 +88,27 @@ beforeEach(() => {
   api.updateAsset.mockResolvedValue({ ...assetA, risk_score: 9.9 })
   api.deleteAsset.mockResolvedValue(undefined)
   api.bulkDeleteAssets.mockResolvedValue({ deleted: 1, ids: ['asset-1'] })
+  findingsApi.listFindings.mockResolvedValue([
+    {
+      id: 'finding-9',
+      workspace_id: 'ws-1',
+      engagement_id: 'eng-1',
+      asset_id: 'asset-1',
+      checkpoint_node_id: null,
+      fingerprint: 'fp-9',
+      title: '资产关联的越权漏洞',
+      vuln_class: 'IDOR',
+      severity: 'HIGH',
+      cvss_score: 8.0,
+      status: 'CONFIRMED',
+      description_md: null,
+      remediation_md: null,
+      report_md: null,
+      evidence_request: null,
+      created_at: '2025-01-01T00:00:00Z',
+      updated_at: '2025-01-01T00:00:00Z',
+    },
+  ])
 })
 
 describe('AssetsPage CRUD', () => {
@@ -146,4 +169,16 @@ describe('AssetsPage CRUD', () => {
     expect(screen.queryByRole('button', { name: '编辑 https://a.example' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '删除 https://a.example' })).not.toBeInTheDocument()
   })
+
+  it('点击资产行打开宽右侧详情抽屉并展示关联漏洞', async () => {
+    renderPage()
+    await screen.findByText('https://a.example')
+    fireEvent.click(screen.getByText('https://a.example'))
+    const drawer = await screen.findByRole('dialog', { name: 'https://a.example' })
+    expect(drawer).toHaveTextContent('资产信息')
+    expect(await within(drawer).findByText('资产关联的越权漏洞')).toBeInTheDocument()
+    expect(within(drawer).getByText('关联漏洞')).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: '编辑资产' })).toBeInTheDocument()
+  })
+
 })

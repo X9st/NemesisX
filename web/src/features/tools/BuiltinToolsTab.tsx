@@ -78,18 +78,18 @@ export function BuiltinToolsTab({ workspaceId }: BuiltinToolsTabProps) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2">
-          <h3 className="text-sm font-semibold text-ink">系统内置工具</h3>
-          <span className="text-[13px] text-ink-subtle">
+          <h3 className="text-sm font-semibold text-slate-900">系统内置工具</h3>
+          <span className="text-[13px] text-slate-600">
             共 {tools.length} 个内置工具
           </span>
           {query.trim() || modeFilter !== 'all' ? (
-            <span className="text-[13px] text-ink-subtle">· 已筛选 {filtered.length} 个</span>
+            <span className="text-[13px] text-slate-600">· 已筛选 {filtered.length} 个</span>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-64">
             <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-subtle"
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-600"
               aria-hidden="true"
             />
             <input
@@ -98,14 +98,14 @@ export function BuiltinToolsTab({ workspaceId }: BuiltinToolsTabProps) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="搜索工具名、中文描述或绑定角色"
-              className="h-9 w-full rounded-md border border-line bg-canvas pr-3 pl-8 text-[13px] text-ink transition-colors duration-150 placeholder:text-ink-subtle hover:border-line-strong focus:border-accent focus:outline-none"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-8 text-[13px] text-slate-900 transition-colors duration-150 placeholder:text-slate-500 hover:border-slate-300 focus:border-slate-400 focus:outline-none"
             />
           </div>
           <select
             aria-label="按安全模式筛选"
             value={modeFilter}
             onChange={(event) => setModeFilter(event.target.value as ModeFilter)}
-            className="h-9 rounded-md border border-line bg-canvas px-2.5 text-[13px] text-ink transition-colors duration-150 hover:border-line-strong focus:border-accent focus:outline-none"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] text-slate-900 transition-colors duration-150 hover:border-slate-300 focus:border-slate-400 focus:outline-none"
           >
             {MODE_FILTERS.map((item) => (
               <option key={item.value} value={item.value}>
@@ -136,12 +136,12 @@ export function BuiltinToolsTab({ workspaceId }: BuiltinToolsTabProps) {
                 type="button"
                 aria-label={`查看内置工具 ${tool.display_name}`}
                 onClick={() => openTool(tool)}
-                className="group flex h-full w-full flex-col gap-3 rounded-lg border border-line bg-panel p-3.5 text-left transition-colors duration-150 hover:border-accent/60 hover:bg-panel-raised"
+                className="group flex h-full w-full flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-3.5 text-left transition-colors duration-150 hover:border-slate-300 hover:bg-slate-50"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold text-ink">
+                      <span className="truncate text-sm font-semibold text-slate-900">
                         {tool.display_name}
                       </span>
                       <Badge tone="neutral" className="px-1.5 text-[12px]">
@@ -153,16 +153,16 @@ export function BuiltinToolsTab({ workspaceId }: BuiltinToolsTabProps) {
                         </Badge>
                       ) : null}
                     </div>
-                    <p className="mt-1 truncate font-mono text-[12px] text-ink-subtle">
+                    <p className="mt-1 truncate text-[12px] text-slate-600">
                       {tool.name} · {tool.category}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-md border border-line bg-canvas px-1.5 py-0.5 font-mono text-[12px] whitespace-nowrap text-ink-muted">
+                  <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[12px] whitespace-nowrap text-slate-600 tabular-nums">
                     调用 {tool.call_count} 次
                   </span>
                 </div>
 
-                <p className="line-clamp-2 min-h-[2.75rem] text-[13px] leading-relaxed text-ink-muted">
+                <p className="line-clamp-2 min-h-[2.75rem] text-[13px] leading-relaxed text-slate-700">
                   {tool.description}
                 </p>
 
@@ -173,12 +173,12 @@ export function BuiltinToolsTab({ workspaceId }: BuiltinToolsTabProps) {
                     </Badge>
                   ))}
                   {tool.requires_active_mode ? (
-                    <Badge tone="warn" className="px-1.5 text-[12px]">
+                    <Badge tone="neutral" className="px-1.5 text-[12px]">
                       <Zap className="size-3" aria-hidden="true" />
                       需漏洞验证
                     </Badge>
                   ) : (
-                    <Badge tone="ok" className="px-1.5 text-[12px]">
+                    <Badge tone="neutral" className="px-1.5 text-[12px]">
                       <ShieldCheck className="size-3" aria-hidden="true" />
                       只读可用
                     </Badge>

@@ -166,6 +166,7 @@ class ModelRouter:
                 usage=LLMUsage(
                     prompt_tokens=output.prompt_tokens,
                     completion_tokens=output.completion_tokens,
+                    cached_tokens=output.cached_tokens,
                 ),
                 latency_ms=latency_ms,
                 invocation_log_ids=[log_id] if log_id else [],
@@ -411,6 +412,7 @@ class ModelRouter:
                 role=request.role,
                 prompt_tokens=output.prompt_tokens,
                 completion_tokens=output.completion_tokens,
+                cached_tokens=output.cached_tokens,
                 estimated_cost_usd=Decimal("0"),
                 latency_ms=latency_ms,
                 status=LlmInvocationStatus.SUCCESS.value,

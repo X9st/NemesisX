@@ -155,6 +155,20 @@ services:
     networks:
       - nemesisx
 
+  sandbox-tools:
+    profiles: ["full"]
+    image: nemesisx/sandbox-tools:local
+    container_name: nemesisx-sandbox-tools
+    restart: "no"
+    command: ["true"]
+    build:
+      context: ../services/execution-node
+      dockerfile: sandbox.Dockerfile
+      args:
+        ALPINE_IMAGE: ${ALPINE_IMAGE:-alpine:3.22}
+    networks:
+      - nemesisx
+
   runner:
     profiles: ["full"]
     image: nemesisx/execution-node:local
@@ -171,6 +185,8 @@ services:
     depends_on:
       control-plane:
         condition: service_healthy
+      sandbox-tools:
+        condition: service_completed_successfully
     command:
       - "--mode"
       - "all"
@@ -190,10 +206,21 @@ services:
       - "0.0.0.0:8081"
       - "--gateway-addr"
       - "0.0.0.0:8080"
+    environment:
+      # Sandbox containers spawned by execute_tool reach the runner gateway via
+      # the host-mapped gateway port (host.docker.internal from sibling containers).
+      NEMESIS_SANDBOX_PROXY_URL: ${NEMESIS_SANDBOX_PROXY_URL:-http://host.docker.internal:18090}
+      NEMESIS_SANDBOX_IMAGE: ${NEMESIS_SANDBOX_IMAGE:-nemesisx/sandbox-tools:local}
+    ports:
+      - "${RUNNER_GATEWAY_HOST_PORT:-18090}:8080"
     volumes:
       - node-state:/var/lib/nemesis-node
       # Control-plane CA certificate (public) created on startup; read-only.
       - control-plane-data:/cp-ca:ro
+      # Host container runtime socket so sandboxed execute_tool containers can run.
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "0"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     expose:

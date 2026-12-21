@@ -72,7 +72,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh w-full bg-canvas text-ink">
+    <div className="workbench-light flex min-h-dvh w-full bg-[#F8F9FA] text-slate-900">
       <div className="hidden w-1/2 flex-col justify-between border-r border-line bg-panel p-10 lg:flex">
         <div>
           <div className="flex items-center gap-3">

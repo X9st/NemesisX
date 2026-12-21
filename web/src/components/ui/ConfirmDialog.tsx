@@ -51,7 +51,7 @@ export function ConfirmDialog({
             {cancelLabel}
           </Button>
           <Button
-            variant="danger"
+            variant="primary"
             loading={loading}
             disabled={confirmDisabled}
             onClick={onConfirm}

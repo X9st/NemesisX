@@ -93,7 +93,7 @@ class StrategistRole(_BaseRole):
         snapshot: CheckpointStateSnapshot,
         tools: list[ToolSpec],
         operation_mode: str,
-        remaining_steps: int,
+        remaining_steps: int | None,
         experiences_text: str,
         workspace_id: uuid.UUID | None,
         engagement_id: uuid.UUID | None,
@@ -110,7 +110,8 @@ class StrategistRole(_BaseRole):
                 snapshot.discovered_endpoint_ids, ensure_ascii=False
             ),
             "operation_mode": operation_mode,
-            "remaining_steps": remaining_steps,
+            "remaining_steps": "unlimited" if remaining_steps is None else remaining_steps,
+            "instruction": extra_note or "none",
             "experiences": experiences_text or "none",
             "skills": skills_text or "none",
             "tools": _tools_json(tools),
@@ -119,7 +120,7 @@ class StrategistRole(_BaseRole):
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
-            max_tokens=600,
+            max_tokens=4096,
         )
         payload = parse_json_reply(response.content)
         if extra_note:
@@ -149,6 +150,9 @@ class OperatorRole(_BaseRole):
             "task": task,
             "goal": goal,
             "working_memory_summary": snapshot.working_memory_summary or "none",
+            "attempted_actions": json.dumps(
+                snapshot.attempted_action_hashes[-20:], ensure_ascii=False
+            ),
             "auth_context_keys": ", ".join(sorted(snapshot.auth_context)) or "none",
             "skills": skills_text or "none",
             "tools": _tools_json(tools),
@@ -157,7 +161,7 @@ class OperatorRole(_BaseRole):
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
-            max_tokens=600,
+            max_tokens=2048,
         )
         return RoleCallResult(payload=parse_json_reply(response.content), response=response)
 
@@ -178,17 +182,22 @@ class VerifierRole(_BaseRole):
             "engagement_id": str(engagement_id or ""),
             "tool": str(observations.get("tool") or ""),
             "target_url": str(observations.get("url") or ""),
+            "request_method": str(observations.get("method") or "GET"),
+            "request_headers": json.dumps(
+                observations.get("headers") or {}, ensure_ascii=False
+            ),
+            "request_body": str(observations.get("request_body") or ""),
             "status_code": str(observations.get("status_code") or 0),
             "blocked": str(observations.get("blocked", False)),
             "evidence_sha256": str(observations.get("evidence_sha256") or "none"),
-            "response_excerpt": str(observations.get("body_excerpt") or "")[:600],
+            "response_excerpt": str(observations.get("body_excerpt") or "")[:1200],
             "notes": str(observations.get("notes") or "none"),
         }
         response = await self._call(
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
-            max_tokens=800,
+            max_tokens=4096,
         )
         return RoleCallResult(payload=parse_json_reply(response.content), response=response)
 
@@ -226,7 +235,7 @@ class CompactorRole(_BaseRole):
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
-            max_tokens=500,
+            max_tokens=2048,
         )
         return RoleCallResult(payload=parse_json_reply(response.content), response=response)
 
@@ -268,7 +277,7 @@ class SideQuestionRole:
             role=LlmInvocationRole.SIDE_QUESTION.value,
             messages=[ChatMessage(role="system", content=prompt)],
             temperature=0.0,
-            max_tokens=800,
+            max_tokens=2048,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
             metadata={"prompt_role": "side_question", "prompt_version": template.version},

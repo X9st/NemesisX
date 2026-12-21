@@ -16,6 +16,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { EngagementsPage } from '@/features/engagements/EngagementsPage'
 import { FindingsPage } from '@/features/findings/FindingsPage'
+import { FindingDetailPage } from '@/features/findings/FindingDetailPage'
 import { RunnersPage } from '@/features/runners/RunnersPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { ToolsPage } from '@/features/tools/ToolsPage'
@@ -134,6 +135,12 @@ const findingsRoute = createRoute({
   component: FindingsPage,
 })
 
+const findingDetailRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/findings/$findingId',
+  component: FindingDetailPage,
+})
+
 const playbooksRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/playbooks',
@@ -180,6 +187,7 @@ const routeTree = rootRoute.addChildren([
     workbenchRoute,
     assetsRoute,
     findingsRoute,
+    findingDetailRoute,
     playbooksRoute,
     runnersRoute,
     skillsRoute,

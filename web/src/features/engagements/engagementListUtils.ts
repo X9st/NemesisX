@@ -5,6 +5,7 @@ import type { EngagementOut } from '@/api/types'
 import { ENGAGEMENT_STATUSES, type EngagementStatus } from '@/lib/enums'
 
 export const PAGE_SIZE = 20
+export const PAGE_SIZE_OPTIONS = [10, 20, 50] as const
 
 export const EDIT_LOCKED_TOOLTIP =
   '任务已启动，执行配置不可修改（可在名称旁快捷改名，或在工作台内新建分支调整方向）'

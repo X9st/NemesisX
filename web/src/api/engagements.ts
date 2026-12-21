@@ -7,6 +7,7 @@ import type {
   EngagementInterventionRequest,
   EngagementOut,
   EngagementUpdate,
+  ExplorationBranchOut,
   ForkRequest,
   ForkResponse,
   ReplayRequest,
@@ -55,11 +56,32 @@ export function deleteEngagement(
 export function controlEngagement(
   engagementId: string,
   action: EngagementControlRequest['action'],
+  options?: { tokenBudget?: number },
 ): Promise<EngagementOut> {
+  const body: EngagementControlRequest = { action }
+  if (options?.tokenBudget !== undefined) {
+    body.token_budget = options.tokenBudget
+  }
   return apiFetch<EngagementOut>(`/engagements/${engagementId}/control`, {
     method: 'POST',
-    body: { action },
+    body,
   })
+}
+
+export function listExplorationBranches(
+  engagementId: string,
+): Promise<ExplorationBranchOut[]> {
+  return apiFetch<ExplorationBranchOut[]>(`/engagements/${engagementId}/branches`)
+}
+
+export function skipExplorationBranch(
+  engagementId: string,
+  branchName: string,
+): Promise<ExplorationBranchOut> {
+  return apiFetch<ExplorationBranchOut>(
+    `/engagements/${engagementId}/branches/${encodeURIComponent(branchName)}/skip`,
+    { method: 'POST' },
+  )
 }
 
 export function submitIntervention(

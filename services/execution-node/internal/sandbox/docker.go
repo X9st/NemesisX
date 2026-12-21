@@ -3,6 +3,7 @@ package sandbox
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -71,18 +72,34 @@ func BuildRunArgs(spec SandboxSpec, binary string, runtimeClass string) []string
 	if runtimeClass != "" {
 		args = append(args, "--runtime", runtimeClass)
 	}
-	env := ProxyEnvironment(spec.GatewayProxyURL, ContainerCAPath)
+	caContainerPath := ContainerCAPath
+	if spec.CACertPEM != "" {
+		caContainerPath = ContainerCAPEMPath
+	}
+	env := ProxyEnvironment(spec.GatewayProxyURL, caContainerPath)
 	for key, value := range env {
 		args = append(args, "-e", key+"="+value)
 	}
 	for key, value := range spec.ExtraEnv {
 		args = append(args, "-e", key+"="+value)
 	}
-	if spec.CACertHostPath != "" {
+	if spec.CACertPEM != "" {
+		encoded := base64.StdEncoding.EncodeToString([]byte(spec.CACertPEM))
+		args = append(args, "-e", "NEMESIS_GATEWAY_CA_B64="+encoded)
+	} else if spec.CACertHostPath != "" {
 		args = append(args, "-v", spec.CACertHostPath+":"+ContainerCAPath+":ro")
 	}
 	if spec.WorkspaceDir != "" {
 		args = append(args, "-v", spec.WorkspaceDir+":"+ContainerWorkDir+":rw", "-w", ContainerWorkDir)
+	}
+	if spec.CACertPEM != "" {
+		// Root filesystem is read-only; decode the gateway CA into the /tmp tmpfs
+		// before exec'ing the tool so HTTPS clients trust the SafetyGateway proxy.
+		script := `printf %s "$NEMESIS_GATEWAY_CA_B64" | base64 -d > ` +
+			ContainerCAPEMPath + ` && exec "$@"`
+		args = append(args, "--entrypoint", "/bin/sh", spec.Image, "-c", script, "sh")
+		args = append(args, spec.Command...)
+		return args
 	}
 	args = append(args, spec.Image)
 	args = append(args, spec.Command...)
@@ -99,10 +116,10 @@ func (p *CLIProvider) Run(ctx context.Context, spec SandboxSpec, onOutput Output
 	runCtx, cancel := context.WithTimeout(ctx, spec.TTL)
 	defer cancel()
 	args := BuildRunArgs(spec, p.binary, p.runtimeClass)
-	containerName := args[2] // "run --rm --name <name> ..."
-	if len(args) < 4 || args[3] != "--name" {
+	if len(args) < 4 || args[2] != "--name" {
 		return nil, errors.New("internal error: container name not found in run args")
 	}
+	containerName := args[3] // "run --rm --name <name> ..."
 
 	cmd := exec.CommandContext(runCtx, p.binary, args...)
 	stdoutPipe, err := cmd.StdoutPipe()

@@ -144,7 +144,7 @@ export function BuiltinToolDrawer({
     >
       <div className="flex flex-col gap-5">
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
             <p className="text-[12px] text-ink-subtle">安全模式</p>
             <div className="mt-1">
               {tool.requires_active_mode ? (
@@ -160,13 +160,13 @@ export function BuiltinToolDrawer({
               )}
             </div>
           </div>
-          <div className="rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+          <div className="rounded-lg bg-slate-50 px-3 py-2.5">
             <p className="text-[12px] text-ink-subtle">累计调用次数</p>
             <p className="mt-1 font-mono text-sm font-semibold text-ink">
               {tool.call_count} 次
             </p>
           </div>
-          <div className="col-span-2 rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+          <div className="col-span-2 rounded-lg bg-slate-50 px-3 py-2.5">
             <p className="text-[12px] text-ink-subtle">绑定角色</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {tool.bound_roles.map((role) => (
@@ -205,7 +205,7 @@ export function BuiltinToolDrawer({
               该工具无需输入参数。
             </p>
           ) : (
-            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-canvas">
+            <ul className="divide-y divide-line overflow-hidden rounded-lg bg-slate-50">
               {schema.fields.map((field) => (
                 <li key={field.name} className="flex flex-col gap-1 px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -257,7 +257,7 @@ export function BuiltinToolDrawer({
           <form id="builtin-tool-form" onSubmit={onSubmit} className="flex flex-col gap-4">
             <section className="flex flex-col gap-3 border-t border-line pt-4">
               <h3 className="text-xs font-semibold text-ink">工作空间配置</h3>
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-ink">启用工具</p>
                   <p className="mt-0.5 text-[13px] leading-relaxed text-ink-subtle">

@@ -53,16 +53,50 @@ export function formatCompactNumber(value: number): string {
   return String(Math.round(value))
 }
 
-/** Format `token_usage` as `入 12.4K · 出 3.2K`; `0` when there is no usage. */
-export function formatTokenUsage(usage: Record<string, unknown> | null | undefined): string {
-  const prompt = typeof usage?.prompt_tokens === 'number' ? usage.prompt_tokens : 0
-  const completion =
-    typeof usage?.completion_tokens === 'number' ? usage.completion_tokens : 0
-  const total = typeof usage?.total_tokens === 'number' ? usage.total_tokens : prompt + completion
-  if (prompt <= 0 && completion <= 0 && total <= 0) {
-    return '0'
+function readTokenCount(
+  usage: Record<string, unknown> | null | undefined,
+  keys: readonly string[],
+): number {
+  if (!usage) {
+    return 0
   }
-  return `入 ${formatCompactNumber(prompt)} · 出 ${formatCompactNumber(completion)}`
+  for (const key of keys) {
+    const value = usage[key]
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return Math.max(0, value)
+    }
+  }
+  return 0
+}
+
+export interface TokenUsageBreakdown {
+  input: string
+  cached: string
+  output: string
+  text: string
+}
+
+/**
+ * Normalize a free-form `token_usage` blob into the three-part breakdown
+ * `入 {input} · 缓 {cached} · 出 {output}`. Missing fields default to `0`.
+ */
+export function tokenUsageParts(
+  usage: Record<string, unknown> | null | undefined,
+): TokenUsageBreakdown {
+  const input = formatCompactNumber(readTokenCount(usage, ['prompt_tokens', 'input_tokens']))
+  const cached = formatCompactNumber(readTokenCount(usage, ['cached_tokens']))
+  const output = formatCompactNumber(readTokenCount(usage, ['completion_tokens', 'output_tokens']))
+  return {
+    input,
+    cached,
+    output,
+    text: `入 ${input} · 缓 ${cached} · 出 ${output}`,
+  }
+}
+
+/** Format `token_usage` as `入 12.4K · 缓 1.2K · 出 3.2K`. */
+export function formatTokenUsage(usage: Record<string, unknown> | null | undefined): string {
+  return tokenUsageParts(usage).text
 }
 
 /** Compact elapsed duration, e.g. `3h 4m` / `12m` / `45s`. */

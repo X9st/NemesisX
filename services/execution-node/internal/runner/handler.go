@@ -54,6 +54,7 @@ type LocalHandler struct {
 	sandboxImage    string
 	sandboxProxyURL string
 	sandboxCAPath   string
+	gatewayCAPEM    string
 	replayClient    *http.Client
 	logger          *slog.Logger
 
@@ -106,6 +107,7 @@ func NewLocalHandler(cfg LocalHandlerConfig) (*LocalHandler, error) {
 		sandboxImage:    image,
 		sandboxProxyURL: cfg.SandboxProxyURL,
 		sandboxCAPath:   cfg.SandboxCAPath,
+		gatewayCAPEM:    string(cfg.GatewayCAPEM),
 		replayClient:    client,
 		logger:          logger,
 		tasks:           make(map[string]context.CancelFunc),
@@ -371,6 +373,7 @@ func (h *LocalHandler) runTool(ctx context.Context, cmd *runnerv1.ExecuteToolCom
 		Command:         command,
 		GatewayProxyURL: h.sandboxProxyURL,
 		CACertHostPath:  h.sandboxCAPath,
+		CACertPEM:       h.gatewayCAPEM,
 		TTL:             secondsOrDefault(cmd.GetTimeoutSeconds(), defaultToolTimeout),
 	}
 	result, runErr := h.sandbox.Run(taskCtx, spec, func(stream string, text string) {
@@ -401,10 +404,21 @@ func (h *LocalHandler) runTool(ctx context.Context, cmd *runnerv1.ExecuteToolCom
 	case result.ExitCode != 0:
 		status = runnerv1.TaskStatus_TASK_STATUS_FAILED
 	}
+	stdout := result.Stdout
+	stderr := result.Stderr
+	const maxToolOutputChars = 6000
+	if len(stdout) > maxToolOutputChars {
+		stdout = stdout[:maxToolOutputChars] + "\n...(truncated)"
+	}
+	if len(stderr) > maxToolOutputChars {
+		stderr = stderr[:maxToolOutputChars] + "\n...(truncated)"
+	}
 	encoded, _ := json.Marshal(map[string]any{
 		"exit_code": exitCode,
 		"timed_out": result.TimedOut,
 		"canceled":  result.Canceled,
+		"stdout":    stdout,
+		"stderr":    stderr,
 	})
 	h.sendTaskCompleted(taskID, status, exitCode, string(encoded), "", time.Since(start))
 }
@@ -471,7 +485,7 @@ func (h *LocalHandler) runReplayHTTP(ctx context.Context, engagementID string, c
 	resp, err := h.replayClient.Do(req.WithContext(taskCtx))
 	if err != nil {
 		h.logger.Warn("replay http request failed", "error", err)
-		emitResult(0, nil, nil, "")
+		emitResult(0, nil, []byte("SafetyGateway request failed: "+err.Error()), "")
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -497,12 +511,18 @@ func parseToolArguments(raw string) ([]string, error) {
 	}
 	if strings.HasPrefix(trimmed, "{") {
 		var envelope struct {
-			Args []string `json:"args"`
+			Args *[]string `json:"args"`
 		}
 		if err := json.Unmarshal([]byte(trimmed), &envelope); err != nil {
 			return nil, fmt.Errorf("arguments_json must be a string array or {\"args\": [...]}: %w", err)
 		}
-		return envelope.Args, nil
+		if envelope.Args == nil {
+			return nil, errors.New(
+				`arguments_json object must contain {"args": [...]} (e.g. {"args": ["-sS", "https://example.com"]}); ` +
+					`{"command": "..."} shell strings are not accepted`,
+			)
+		}
+		return *envelope.Args, nil
 	}
 	return nil, errors.New("arguments_json must be a JSON array or object")
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { renderMarkdown, sanitizeHtml } from '@/lib/markdown'
+import { renderMarkdown, sanitizeHtml, splitMarkdownSegments } from '@/lib/markdown'
 
 describe('Markdown 渲染与 DOMPurify 净化', () => {
   it('移除 script 标签并保留标题', () => {
@@ -37,5 +37,17 @@ describe('Markdown 渲染与 DOMPurify 净化', () => {
   it('空内容返回空字符串', () => {
     expect(renderMarkdown('')).toBe('')
     expect(renderMarkdown(null)).toBe('')
+  })
+
+  it('拆分围栏代码块与正文，便于渲染一键复制按钮', () => {
+    const segments = splitMarkdownSegments(
+      '## 复现步骤\n\n```http\nGET /api HTTP/1.1\nHost: a\n```\n\n后续说明',
+    )
+    expect(segments.map((item) => item.type)).toEqual(['markdown', 'code', 'markdown'])
+    expect(segments[1]).toMatchObject({
+      language: 'http',
+      content: 'GET /api HTTP/1.1\nHost: a',
+    })
+    expect(segments[2]?.content).toContain('后续说明')
   })
 })

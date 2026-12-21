@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -138,5 +140,52 @@ func TestCLIProviderValidatesBeforeExec(t *testing.T) {
 	}
 	if provider.Name() != "definitely-not-a-binary" {
 		t.Errorf("name = %q", provider.Name())
+	}
+}
+
+func TestCLIProviderRunResolvesContainerNameAndCompletes(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fake-runtime.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatalf("write fake runtime: %v", err)
+	}
+	provider := NewCLIProvider(CLIConfig{Binary: script})
+	spec := SandboxSpec{
+		TaskID:          "task-cli-1",
+		Command:         []string{"echo", "hello"},
+		GatewayProxyURL: "http://host.docker.internal:8080",
+	}
+	result, err := provider.Run(context.Background(), spec, nil)
+	if err != nil {
+		t.Fatalf("Run() returned error: %v", err)
+	}
+	if result == nil || result.ExitCode != 0 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if provider.ActiveCount() != 0 {
+		t.Errorf("active sandboxes = %d, want 0", provider.ActiveCount())
+	}
+}
+
+func TestBuildRunArgsEmbedsGatewayCAWhenPEMProvided(t *testing.T) {
+	spec := SandboxSpec{
+		TaskID:          "task-pem",
+		Command:         []string{"curl", "-sS", "https://example.com/"},
+		GatewayProxyURL: "http://host.docker.internal:18090",
+		CACertPEM:       "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+	}
+	args := BuildRunArgs(spec, RuntimeDocker, "")
+	joined := strings.Join(args, " ")
+	if strings.Contains(joined, "/etc/nemesisx/ca.pem:ro") {
+		t.Fatalf("PEM mode must not bind-mount CA file: %s", joined)
+	}
+	if !strings.Contains(joined, "NEMESIS_GATEWAY_CA_B64=") {
+		t.Fatalf("PEM mode missing base64 CA env: %s", joined)
+	}
+	if !strings.Contains(joined, "SSL_CERT_FILE="+ContainerCAPEMPath) {
+		t.Fatalf("PEM mode SSL_CERT_FILE not pointed to tmpfs: %s", joined)
+	}
+	if !strings.Contains(joined, "--entrypoint /bin/sh") {
+		t.Fatalf("PEM mode should wrap command entrypoint: %s", joined)
 	}
 }

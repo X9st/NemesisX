@@ -180,18 +180,18 @@ export function ChannelsSection() {
       ) : null}
 
       {channels.length > 0 ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+        <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
           {channels.map((channel) => {
             const result = results[channel.id]
             return (
               <li key={channel.id} className="flex flex-col gap-1.5 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-ink">{channel.name}</span>
+                  <span className="text-xs font-medium text-slate-900">{channel.name}</span>
                   <Badge tone="accent">{channelTypeLabel(channel.channel_type)}</Badge>
                   <Badge tone={channel.is_enabled ? 'ok' : 'neutral'}>
                     {channel.is_enabled ? '已启用' : '已停用'}
                   </Badge>
-                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink-subtle">
+                  <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-slate-600">
                     {describeConfig(channel)}
                   </span>
                   {canUpdate ? (
@@ -238,9 +238,9 @@ export function ChannelsSection() {
                   ) : null}
                 </div>
 
-                <p className="text-[13px] text-ink-muted">通知规则：{describeRules(channel)}</p>
+                <p className="text-[13px] text-slate-700">通知规则：{describeRules(channel)}</p>
 
-                <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] text-ink-subtle">
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-600">
                   <ShortId id={channel.id} label="渠道 ID" />
                   <span>· 创建于 {formatDateTime(channel.created_at)}</span>
                 </p>
@@ -248,13 +248,13 @@ export function ChannelsSection() {
                 {result ? (
                   <div
                     data-testid="channel-test-result"
-                    className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-canvas px-2.5 py-1.5"
+                    className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5"
                   >
                     <Badge tone={result.ok ? 'ok' : 'danger'}>
                       {result.ok ? '测试成功' : '测试失败'}
                     </Badge>
                     {(result.results ?? []).map((item, index) => (
-                      <span key={index} className="font-mono text-[13px] text-ink-muted">
+                      <span key={index} className="text-[13px] text-slate-700">
                         {deliveryProviderLabel(item.provider)} · {item.ok ? '成功' : '失败'}
                         {typeof item.status_code === 'number' ? ` · HTTP ${item.status_code}` : ''}
                         {item.error ? ` · ${item.error}` : ''}
@@ -283,7 +283,7 @@ export function ChannelsSection() {
         description={
           <>
             确定删除通知渠道「
-            <span className="font-medium text-ink">{deleteTarget?.name}</span>
+            <span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」吗？删除后关联的通知规则将不再向该渠道推送事件，渠道密钥不会被删除。
           </>
         }

@@ -11,7 +11,6 @@ import { Notice } from '@/components/ui/Notice'
 import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { Switch } from '@/components/ui/Switch'
 import { errorMessage } from '@/lib/errors'
-import { useLayoutStore } from '@/stores/layoutStore'
 import { toast } from '@/stores/toastStore'
 
 export type SkillDrawerMode = 'create' | 'edit' | 'copy' | 'view'
@@ -47,7 +46,6 @@ export function SkillDrawer({
   onCopy,
 }: SkillDrawerProps) {
   const queryClient = useQueryClient()
-  const theme = useLayoutStore((state) => state.theme)
   const resolvedMode: SkillDrawerMode = mode ?? (skill ? 'edit' : 'create')
   const editing = resolvedMode === 'edit'
   const copying = resolvedMode === 'copy'
@@ -231,7 +229,7 @@ export function SkillDrawer({
             disabled={viewing}
           />
         </Field>
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-canvas/60 px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
           <div className="min-w-0">
             <p className="text-xs font-medium text-ink">启用技能</p>
             <p className="mt-0.5 text-[13px] text-ink-subtle">
@@ -254,11 +252,11 @@ export function SkillDrawer({
               : '支持离线 Monaco 编辑器；内容将按结构化片段注入 Agent 上下文'
           }
         >
-          <div className="h-[340px] overflow-hidden rounded-md border border-line bg-canvas">
+          <div className="h-[340px] overflow-hidden rounded-lg bg-slate-50">
             <MonacoEditor
               height="100%"
               language="markdown"
-              theme={theme === 'dark' ? 'vs-dark' : 'light'}
+              theme="light"
               value={content}
               onChange={(next) => {
                 if (!viewing) {

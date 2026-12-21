@@ -21,7 +21,10 @@ export function Tabs({ tabs, active, onChange, className, size = 'sm' }: TabsPro
   return (
     <div
       role="tablist"
-      className={cn('flex items-center gap-1 border-b border-line px-1', className)}
+      className={cn(
+        'inline-flex flex-wrap items-center gap-0.5 rounded-lg bg-slate-200/60 p-0.5',
+        className,
+      )}
     >
       {tabs.map((tab) => {
         const selected = tab.id === active
@@ -33,17 +36,17 @@ export function Tabs({ tabs, active, onChange, className, size = 'sm' }: TabsPro
             aria-selected={selected}
             onClick={() => onChange(tab.id)}
             className={cn(
-              'inline-flex items-center gap-1.5 border-b-2 px-3 transition-colors duration-150',
-              size === 'sm' ? 'h-9 text-[13px]' : 'h-11 text-sm',
+              'inline-flex items-center gap-1.5 rounded-md px-3 font-medium transition-colors duration-150',
+              size === 'sm' ? 'h-8 text-[13px]' : 'h-8 text-[13px]',
               selected
-                ? 'border-accent text-ink'
-                : 'border-transparent text-ink-muted hover:text-ink',
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900',
             )}
           >
             {tab.icon}
             {tab.label}
             {typeof tab.count === 'number' ? (
-              <span className="rounded bg-panel-raised px-1.5 font-mono text-[12px] text-ink-subtle">
+              <span className="rounded bg-slate-100 px-1.5 text-[12px] text-slate-600 tabular-nums">
                 {tab.count}
               </span>
             ) : null}

@@ -54,6 +54,8 @@ class LLMRequest:
 class LLMUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    # Prompt-cache hits reported by the provider (subset of prompt_tokens).
+    cached_tokens: int = 0
 
     @property
     def total_tokens(self) -> int:
@@ -97,6 +99,7 @@ class LLMInvocationRecord:
     status: str
     error_code: str | None = None
     redacted_summary: dict[str, Any] = field(default_factory=dict)
+    cached_tokens: int = 0
 
 
 @dataclass(slots=True)
@@ -104,6 +107,7 @@ class ProviderOutput:
     content: str
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_tokens: int = 0
     model: str = ""
 
 

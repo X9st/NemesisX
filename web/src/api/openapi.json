@@ -3273,6 +3273,117 @@
         }
       }
     },
+    "/api/v1/engagements/{engagement_id}/branches": {
+      "get": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "List Exploration Branches",
+        "operationId": "list_exploration_branches_api_v1_engagements__engagement_id__branches_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Exploration Branches Api V1 Engagements  Engagement Id  Branches Get",
+                  "$ref": "#/components/schemas/Envelope_list_ExplorationBranchOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engagements/{engagement_id}/branches/{branch_name}/skip": {
+      "post": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Skip Exploration Branch",
+        "operationId": "skip_exploration_branch_api_v1_engagements__engagement_id__branches__branch_name__skip_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "branch_name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Branch Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Skip Exploration Branch Api V1 Engagements  Engagement Id  Branches  Branch Name  Skip Post",
+                  "$ref": "#/components/schemas/Envelope_ExplorationBranchOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engagements/{engagement_id}/interventions": {
       "post": {
         "tags": [
@@ -6097,9 +6208,24 @@
               "start",
               "pause",
               "resume",
-              "cancel"
+              "cancel",
+              "archive",
+              "unarchive"
             ],
             "title": "Action"
+          },
+          "token_budget": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Budget"
           }
         },
         "type": "object",
@@ -6634,6 +6760,22 @@
         ],
         "title": "Envelope[EngagementOut]"
       },
+      "Envelope_ExplorationBranchOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExplorationBranchOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[ExplorationBranchOut]"
+      },
       "Envelope_FindingOut_": {
         "properties": {
           "data": {
@@ -7106,6 +7248,26 @@
         ],
         "title": "Envelope[list[EngagementOut]]"
       },
+      "Envelope_list_ExplorationBranchOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationBranchOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[list[ExplorationBranchOut]]"
+      },
       "Envelope_list_FindingOut__": {
         "properties": {
           "data": {
@@ -7346,6 +7508,102 @@
         ],
         "title": "Envelope[list[WorkspaceOut]]"
       },
+      "ExplorationBranchOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "engagement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Engagement Id"
+          },
+          "branch_name": {
+            "type": "string",
+            "title": "Branch Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "objective": {
+            "type": "string",
+            "title": "Objective"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ExplorationBranchSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExplorationBranchStatus"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "steps": {
+            "type": "integer",
+            "title": "Steps",
+            "default": 0
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engagement_id",
+          "branch_name",
+          "title",
+          "objective",
+          "source",
+          "status",
+          "priority",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ExplorationBranchOut"
+      },
+      "ExplorationBranchSource": {
+        "type": "string",
+        "enum": [
+          "AUTO",
+          "HUMAN"
+        ],
+        "title": "ExplorationBranchSource"
+      },
+      "ExplorationBranchStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "COMPLETED",
+          "FAILED",
+          "PAUSED",
+          "CANCELLED"
+        ],
+        "title": "ExplorationBranchStatus"
+      },
       "FindingCounts": {
         "properties": {
           "critical": {
@@ -7371,6 +7629,59 @@
         },
         "type": "object",
         "title": "FindingCounts"
+      },
+      "FindingEvidenceRequest": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": "GET"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Headers"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body",
+            "default": ""
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Code"
+          },
+          "evidence_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "FindingEvidenceRequest",
+        "description": "Replayable HTTP request captured when a finding was triggered."
       },
       "FindingOut": {
         "properties": {
@@ -7456,6 +7767,27 @@
               }
             ],
             "title": "Remediation Md"
+          },
+          "report_md": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Md"
+          },
+          "evidence_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindingEvidenceRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "created_at": {
             "type": "string",

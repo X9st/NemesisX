@@ -3,7 +3,12 @@ import { MonacoEditor } from '@/components/MonacoEditor'
 import { Send } from 'lucide-react'
 
 import { replayRequest } from '@/api/engagements'
-import type { CheckpointOut, ReplayRequest, ReplayResult } from '@/api/types'
+import type {
+  CheckpointOut,
+  FindingEvidenceRequest,
+  ReplayRequest,
+  ReplayResult,
+} from '@/api/types'
 import { Badge, type Tone } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { JsonBlock } from '@/components/ui/JsonBlock'
@@ -12,20 +17,60 @@ import { ShortId } from '@/components/ui/ShortId'
 import { errorMessage } from '@/lib/errors'
 import { formatDuration } from '@/lib/format'
 import { blockReasonLabel } from '@/lib/labels'
-import { useLayoutStore } from '@/stores/layoutStore'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function buildInitialRequest(checkpoint: CheckpointOut | null): string {
+function stringHeaders(value: unknown): Record<string, string> {
+  if (!isRecord(value)) {
+    return {}
+  }
+  const headers: Record<string, string> = {}
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === 'string') {
+      headers[key] = item
+    }
+  }
+  return headers
+}
+
+function buildInitialRequest(
+  evidenceRequest: FindingEvidenceRequest | null | undefined,
+  checkpoint: CheckpointOut | null,
+): string | null {
+  const evidenceUrl = evidenceRequest?.url?.trim() ?? ''
+  if (evidenceUrl) {
+    return JSON.stringify(
+      {
+        method: (evidenceRequest?.method ?? 'GET').toUpperCase() || 'GET',
+        url: evidenceUrl,
+        headers: evidenceRequest?.headers ?? {},
+        body: evidenceRequest?.body ?? '',
+        timeout_seconds: 15,
+      },
+      null,
+      2,
+    )
+  }
   const payload = checkpoint?.payload ?? {}
   const args = isRecord(payload.arguments) ? payload.arguments : {}
-  const method = typeof args.method === 'string' ? args.method : 'GET'
-  const url = typeof args.url === 'string' ? args.url : ''
-  const headers = isRecord(args.headers) ? args.headers : {}
-  const body = typeof args.body === 'string' ? args.body : ''
-  return JSON.stringify({ method, url, headers, body, timeout_seconds: 15 }, null, 2)
+  const url = typeof args.url === 'string' ? args.url.trim() : ''
+  if (!url) {
+    return null
+  }
+  const method = typeof args.method === 'string' ? args.method.toUpperCase() : 'GET'
+  return JSON.stringify(
+    {
+      method,
+      url,
+      headers: stringHeaders(args.headers),
+      body: typeof args.body === 'string' ? args.body : '',
+      timeout_seconds: 15,
+    },
+    null,
+    2,
+  )
 }
 
 function statusTone(statusCode: number): Tone {
@@ -44,26 +89,37 @@ function statusTone(statusCode: number): Tone {
 interface TrafficReplayTabProps {
   engagementId: string
   checkpoint: CheckpointOut | null
+  evidenceRequest?: FindingEvidenceRequest | null
   canReplay: boolean
 }
 
-export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: TrafficReplayTabProps) {
-  const theme = useLayoutStore((state) => state.theme)
-  const [requestText, setRequestText] = useState(() => buildInitialRequest(checkpoint))
+export function TrafficReplayTab({
+  engagementId,
+  checkpoint,
+  evidenceRequest = null,
+  canReplay,
+}: TrafficReplayTabProps) {
+  const [requestText, setRequestText] = useState<string | null>(() =>
+    buildInitialRequest(evidenceRequest, checkpoint),
+  )
   const [result, setResult] = useState<ReplayResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
-    setRequestText(buildInitialRequest(checkpoint))
+    setRequestText(buildInitialRequest(evidenceRequest, checkpoint))
     setResult(null)
     setError(null)
-  }, [checkpoint?.id])
+  }, [checkpoint?.id, evidenceRequest])
 
   const onSend = async (): Promise<void> => {
     setError(null)
     if (!canReplay) {
       setError('需要任务执行权限才能重放请求')
+      return
+    }
+    if (requestText === null) {
+      setError('当前未记录可重放的 HTTP 请求')
       return
     }
     let parsed: unknown
@@ -112,16 +168,14 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
     }
   }
 
-  const editorTheme = theme === 'dark' ? 'vs-dark' : 'light'
-
   return (
     <div className="flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-[13px] font-semibold tracking-wide text-ink-subtle uppercase">
+          <h3 className="text-[13px] font-semibold tracking-wide text-slate-900">
             请求重放（经由安全护栏）
           </h3>
-          <p className="mt-0.5 flex items-center gap-1 font-mono text-[12px] text-ink-subtle">
+          <p className="mt-0.5 flex items-center gap-1 text-[12px] text-slate-600">
             {checkpoint ? (
               <>
                 <span>上下文检查点</span>
@@ -133,10 +187,10 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
           </p>
         </div>
         <Button
-          variant="primary"
+          variant="dark"
           size="sm"
           loading={pending}
-          disabled={!canReplay}
+          disabled={!canReplay || requestText === null}
           title={canReplay ? undefined : '需要任务执行权限'}
           icon={<Send className="size-3" aria-hidden="true" />}
           onClick={() => void onSend()}
@@ -145,25 +199,34 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-md border border-line">
-        <MonacoEditor
-          height="200px"
-          language="json"
-          theme={editorTheme}
-          value={requestText}
-          onChange={(value) => setRequestText(value ?? '')}
-          options={{
-            minimap: { enabled: false },
-            fontSize: 14,
-            lineNumbers: 'on',
-            scrollBeyondLastLine: false,
-            wordWrap: 'on',
-            automaticLayout: true,
-            tabSize: 2,
-            padding: { top: 8, bottom: 8 },
-          }}
-        />
-      </div>
+      {requestText === null ? (
+        <Notice tone="info">
+          当前未记录可重放的 HTTP 请求。请在对话流中打开触发该漏洞的工具调用节点，或从已确认漏洞进入重放。
+        </Notice>
+      ) : (
+        <div
+          className="overflow-hidden rounded-md border border-line"
+          data-testid="traffic-request-editor"
+        >
+          <MonacoEditor
+            height="200px"
+            language="json"
+            theme="light"
+            value={requestText}
+            onChange={(value) => setRequestText(value ?? '')}
+            options={{
+              minimap: { enabled: false },
+              fontSize: 14,
+              lineNumbers: 'on',
+              scrollBeyondLastLine: false,
+              wordWrap: 'on',
+              automaticLayout: true,
+              tabSize: 2,
+              padding: { top: 8, bottom: 8 },
+            }}
+          />
+        </div>
+      )}
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
 
@@ -173,10 +236,10 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
             <Badge tone={statusTone(result.status_code)} mono>
               HTTP {result.status_code}
             </Badge>
-            <span className="font-mono text-[13px] text-ink-muted">
+            <span className="text-[13px] font-medium text-slate-800">
               {result.method} {result.url}
             </span>
-            <span className="font-mono text-[13px] text-ink-subtle">
+            <span className="text-[13px] text-slate-600">
               {formatDuration(result.duration_ms ?? 0)}
             </span>
             {result.blocked ? (
@@ -188,17 +251,17 @@ export function TrafficReplayTab({ engagementId, checkpoint, canReplay }: Traffi
             )}
           </div>
           {result.evidence_sha256 ? (
-            <p className="font-mono text-[12px] break-all text-ink-subtle">
+            <p className="text-[12px] break-all text-slate-600">
               证据校验值（SHA-256）：{result.evidence_sha256}
             </p>
           ) : null}
           <div>
-            <p className="mb-1 text-[13px] text-ink-subtle">响应头</p>
+            <p className="mb-1 text-[13px] text-slate-700">响应头</p>
             <JsonBlock value={result.headers} maxHeightClass="max-h-32" copyable />
           </div>
           <div>
-            <p className="mb-1 text-[13px] text-ink-subtle">响应体</p>
-            <pre className="max-h-56 overflow-auto rounded-md border border-line bg-panel p-2.5 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-ink-muted">
+            <p className="mb-1 text-[13px] text-slate-700">响应体</p>
+            <pre className="max-h-56 overflow-auto rounded-md border border-line bg-panel p-2.5 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-slate-800">
               {result.body || '（空响应体）'}
             </pre>
           </div>

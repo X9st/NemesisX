@@ -13,6 +13,8 @@ from app.domain.enums import (
     AssetType,
     CheckpointNodeType,
     EngagementStatus,
+    ExplorationBranchSource,
+    ExplorationBranchStatus,
     FindingStatus,
     OperationMode,
     SecretType,
@@ -269,6 +271,40 @@ class EngagementCreate(BaseModel):
     mcp_server_ids: list[uuid.UUID] | None = None
     custom_tool_ids: list[uuid.UUID] | None = None
 
+    @field_validator("safety_policy")
+    @classmethod
+    def _validate_safety_policy(cls, value: dict[str, Any]) -> dict[str, Any]:
+        raw_steps = value.get("max_steps")
+        if raw_steps is not None and (
+            isinstance(raw_steps, bool) or not isinstance(raw_steps, int) or raw_steps < 0
+        ):
+            raise ValueError(
+                "safety_policy.max_steps must be a non-negative integer (0 = unlimited)"
+            )
+        for key in ("max_tokens", "token_budget"):
+            raw = value.get(key)
+            if raw is not None and (
+                isinstance(raw, bool) or not isinstance(raw, int) or raw < 0
+            ):
+                raise ValueError(
+                    f"safety_policy.{key} must be a non-negative integer (0 = unlimited)"
+                )
+        raw_concurrency = value.get("max_concurrency")
+        if raw_concurrency is not None and (
+            isinstance(raw_concurrency, bool)
+            or not isinstance(raw_concurrency, int)
+            or not 1 <= raw_concurrency <= 5
+        ):
+            raise ValueError("safety_policy.max_concurrency must be an integer between 1 and 5")
+        raw_branches = value.get("max_branches")
+        if raw_branches is not None and (
+            isinstance(raw_branches, bool)
+            or not isinstance(raw_branches, int)
+            or not 1 <= raw_branches <= 12
+        ):
+            raise ValueError("safety_policy.max_branches must be an integer between 1 and 12")
+        return value
+
 
 class FindingCounts(BaseModel):
     critical: int = 0
@@ -298,7 +334,10 @@ class EngagementOut(_ORMModel):
 
 
 class EngagementControlRequest(BaseModel):
-    action: Literal["start", "pause", "resume", "cancel"]
+    action: Literal["start", "pause", "resume", "cancel", "archive", "unarchive"]
+    # Optional hot token-budget update applied atomically before (re)starting.
+    # 0 means unlimited.
+    token_budget: int | None = Field(default=None, ge=0, le=1_000_000_000)
 
 
 class CheckpointOut(_ORMModel):
@@ -310,6 +349,21 @@ class CheckpointOut(_ORMModel):
     state_snapshot: dict[str, Any]
     payload: dict[str, Any]
     created_at: datetime
+
+
+class ExplorationBranchOut(_ORMModel):
+    id: uuid.UUID
+    engagement_id: uuid.UUID
+    branch_name: str
+    title: str
+    objective: str
+    source: ExplorationBranchSource
+    status: ExplorationBranchStatus
+    priority: int
+    steps: int = 0
+    summary: str | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ForkRequest(BaseModel):
@@ -345,6 +399,17 @@ class FindingStatusUpdate(BaseModel):
     status: FindingStatus
 
 
+class FindingEvidenceRequest(BaseModel):
+    """Replayable HTTP request captured when a finding was triggered."""
+
+    method: str = "GET"
+    url: str
+    headers: dict[str, str] = Field(default_factory=dict)
+    body: str = ""
+    status_code: int | None = None
+    evidence_sha256: str | None = None
+
+
 class FindingOut(_ORMModel):
     id: uuid.UUID
     workspace_id: uuid.UUID
@@ -359,6 +424,8 @@ class FindingOut(_ORMModel):
     status: FindingStatus
     description_md: str | None
     remediation_md: str | None
+    report_md: str | None = None
+    evidence_request: FindingEvidenceRequest | None = None
     created_at: datetime
     updated_at: datetime
 

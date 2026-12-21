@@ -60,6 +60,19 @@ const blockedTool = makeCheckpoint({
   },
 })
 
+const verifyTool = makeCheckpoint({
+  id: 'cp-tool-verify',
+  parent_id: 'cp-tool-blocked',
+  node_type: 'TOOL_CALL',
+  created_at: '2025-01-01T00:00:04.5Z',
+  payload: {
+    tool: 'replay_playbook',
+    arguments: { playbook_id: 'pb-1' },
+    result: { status_code: 200, verdict: 'STILL_VULNERABLE' },
+    duration_ms: 25,
+  },
+})
+
 const human = makeCheckpoint({
   id: 'cp-human',
   parent_id: 'cp-tool-blocked',
@@ -84,7 +97,7 @@ function renderStream(overrides: Partial<Parameters<typeof ConversationStream>[0
 }
 
 describe('ConversationStream 对话流', () => {
-  it('按时间顺序渲染推理、工具调用与人工指令气泡', () => {
+  it('按时间顺序渲染推理、工具调用与人工指令卡片', () => {
     renderStream()
     const items = screen.getAllByTestId('conversation-item')
     expect(items.map((item) => item.getAttribute('data-node-type'))).toEqual([
@@ -95,38 +108,111 @@ describe('ConversationStream 对话流', () => {
       'HUMAN_INTERVENTION',
     ])
     expect(screen.getByText('尝试大小写绕过 WAF 后重试')).toBeInTheDocument()
-    expect(screen.getByText('cmd-abc123')).toBeInTheDocument()
-    expect(screen.getByText('规划引擎 · 推理')).toBeInTheDocument()
+    expect(screen.getAllByText('cmd-abc123').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('规划引擎')).toBeInTheDocument()
+    // 过程记录不再渲染头像，默认折叠为紧凑单行
+    expect(screen.queryByText('工具调用')).not.toBeInTheDocument()
+    const thoughtRow = screen.getByTestId('thought-process-row')
+    expect(thoughtRow).toHaveTextContent('规划引擎')
+    expect(thoughtRow).toHaveTextContent('先检查订单接口')
   })
 
-  it('AI 推理摘要经过 Markdown 净化且不含可执行脚本节点', () => {
+  it('顶部元信息栏展示分支/会话名、模型标签、Token 与总耗时', () => {
+    renderStream({
+      checkpoints: [plan, successTool],
+      sessionName: '订单评估',
+      branchName: 'main',
+      modelLabel: 'deepseek-flash',
+      tokenUsage: { prompt_tokens: 1200, cached_tokens: 600, completion_tokens: 300 },
+    })
+    const bar = screen.getByTestId('conversation-meta-bar')
+    expect(bar).toHaveTextContent('主路径')
+    expect(bar).toHaveTextContent('订单评估')
+    expect(bar).toHaveTextContent('deepseek-flash')
+    expect(bar).toHaveTextContent('入 1.2K · 缓 600 · 出 300')
+    expect(bar).toHaveTextContent('耗时 1.00 s')
+  })
+
+  it('思考过程单行折叠可原地展开，Markdown 经过净化且无脚本', () => {
     const { container } = renderStream({ checkpoints: [plan] })
-    expect(screen.getByText('鉴权').tagName).toBe('STRONG')
+    expect(screen.queryByText('鉴权')).not.toBeInTheDocument()
+    const row = screen.getByTestId('thought-process-row')
+    fireEvent.click(within(row).getByRole('button', { name: /展开思考过程/ }))
+    const detail = screen.getByTestId('thought-detail')
+    expect(detail).toHaveClass('conversation-summary-card', 'bg-slate-50/80', 'text-sm', 'leading-relaxed')
+    expect(within(detail).getByText('鉴权').tagName).toBe('STRONG')
     expect(container.querySelector('script')).toBeNull()
     expect(container.querySelector('[onerror]')).toBeNull()
   })
 
-  it('工具调用默认折叠为紧凑单行卡片，可展开入参结果并跳转流量/源码', () => {
+  it('工具调用默认折叠为无边框单行，点击行原地展开精简结果，详情图标呼出节点详情', () => {
     const { onSelectCheckpoint, onInspect } = renderStream()
     const cards = screen.getAllByTestId('tool-call-card')
     const okCard = cards[0]
 
     expect(okCard).toHaveTextContent('http_request')
+    expect(within(okCard).getByText('http_request')).toHaveClass('text-slate-900')
+    expect(within(okCard).getByText('POST https://target.example/api/orders')).toHaveClass(
+      'text-slate-700',
+    )
+    expect(within(okCard).getByText('120 ms')).toHaveClass('text-slate-600')
     expect(okCard).toHaveTextContent('POST https://target.example/api/orders')
     expect(okCard).toHaveTextContent('120 ms')
     expect(within(okCard).getByLabelText('调用成功')).toBeInTheDocument()
-    expect(within(okCard).queryByText('入参')).not.toBeInTheDocument()
-    expect(within(okCard).queryByText('结果')).not.toBeInTheDocument()
+    expect(okCard).not.toHaveClass('border')
+    expect(okCard).not.toHaveTextContent('工具调用')
+    expect(within(okCard).queryByTestId('tool-call-result')).not.toBeInTheDocument()
 
     fireEvent.click(within(okCard).getByRole('button', { name: '展开工具调用 http_request' }))
-    expect(within(okCard).getByText('入参')).toBeInTheDocument()
-    expect(within(okCard).getByText('结果')).toBeInTheDocument()
-    expect(okCard).toHaveTextContent('body_excerpt')
-    expect(okCard).toHaveTextContent('/api/orders')
+    const result = within(okCard).getByTestId('tool-call-result')
+    expect(result).toHaveTextContent('请求：')
+    expect(result).toHaveTextContent('结果：')
+    expect(result).toHaveTextContent('{"ok":true}')
+    expect(result).toHaveTextContent('/api/orders')
+    expect(result).toHaveClass('conversation-summary-card')
+    expect(onSelectCheckpoint).not.toHaveBeenCalled()
+
+    const detailButton = within(okCard).getByRole('button', {
+      name: '查看节点详情 http_request',
+    })
+    expect(detailButton).toHaveClass('opacity-0', 'group-hover:opacity-100')
+    fireEvent.click(detailButton)
     expect(onSelectCheckpoint).toHaveBeenCalledWith('cp-tool-ok')
 
     fireEvent.click(within(okCard).getByRole('button', { name: '查看 HTTP 流量 http_request' }))
     expect(onInspect).toHaveBeenCalledWith(successTool, 'traffic')
+  })
+
+  it('最终结论与阶段性总结使用浅灰底色高可读性卡片', () => {
+    const finalPlan = makeCheckpoint({
+      id: 'cp-final',
+      parent_id: 'cp-plan',
+      node_type: 'PLAN',
+      created_at: '2025-01-01T00:00:06Z',
+      payload: { finalized: true, summary: '## 结论\n- 发现一处未授权访问' },
+      state_snapshot: { working_memory_summary: '## 结论\n- 发现一处未授权访问' },
+    })
+    const compaction = makeCheckpoint({
+      id: 'cp-compact',
+      parent_id: 'cp-final',
+      node_type: 'COMPACTION',
+      created_at: '2025-01-01T00:00:07Z',
+      payload: { summary: '### 阶段摘要\n- 已确认 2 个入口' },
+      state_snapshot: { working_memory_summary: '### 阶段摘要\n- 已确认 2 个入口' },
+    })
+    renderStream({ checkpoints: [finalPlan, compaction] })
+    const finalCard = screen.getByText('最终结论').closest('[data-testid="conversation-item"]')
+    expect(finalCard).toHaveClass(
+      'conversation-summary-card',
+      'bg-slate-50/80',
+      'text-sm',
+      'leading-relaxed',
+    )
+    expect(finalCard).not.toHaveClass('border')
+    expect(screen.getByText('发现一处未授权访问')).toBeInTheDocument()
+    const compactionCard = screen.getByText('阶段性总结').closest('[data-testid="conversation-item"]')
+    expect(compactionCard).toHaveClass('conversation-summary-card')
+    expect(screen.getByText('已确认 2 个入口')).toBeInTheDocument()
   })
 
   it('源码类工具卡片可跳转源码，拦截失败显示失败状态与提示', () => {
@@ -145,6 +231,48 @@ describe('ConversationStream 对话流', () => {
     expect(
       within(blockedCard).getByText('安全护栏已拦截该请求，未产生真实出站流量。'),
     ).toBeInTheDocument()
+  })
+
+  it('工具调用行不渲染角色与分支胶囊，归属信息收进悬停提示与展开详情', () => {
+    const branchTool = makeCheckpoint({
+      id: 'cp-tool-branch',
+      parent_id: 'cp-tool-verify',
+      node_type: 'TOOL_CALL',
+      branch_name: 'auto-8abecd7',
+      created_at: '2025-01-01T00:00:04.8Z',
+      payload: {
+        tool: 'http_request',
+        arguments: { method: 'GET', url: 'https://target.example/api/users' },
+        result: { status_code: 200 },
+        duration_ms: 10,
+      },
+    })
+    renderStream({ checkpoints: [successTool, verifyTool, branchTool] })
+    const cards = screen.getAllByTestId('tool-call-card')
+    const execCard = cards[0]
+    const verifyCard = cards[1]
+    const branchCard = cards[2]
+
+    expect(within(execCard).queryByText('执行引擎')).not.toBeInTheDocument()
+    expect(within(verifyCard).queryByText('验证引擎')).not.toBeInTheDocument()
+    const execToggle = within(execCard).getByRole('button', {
+      name: '展开工具调用 http_request',
+    })
+    expect(execToggle).toHaveAttribute('title', expect.stringContaining('发起角色：执行引擎'))
+    const verifyToggle = within(verifyCard).getByRole('button', {
+      name: '展开工具调用 replay_playbook',
+    })
+    expect(verifyToggle).toHaveAttribute('title', expect.stringContaining('发起角色：验证引擎'))
+
+    expect(within(branchCard).queryByText('auto-8abecd7')).not.toBeInTheDocument()
+    const branchToggle = within(branchCard).getByRole('button', {
+      name: '展开工具调用 http_request',
+    })
+    expect(branchToggle).toHaveAttribute('title', expect.stringContaining('探索路径：auto-8abecd7'))
+    fireEvent.click(branchToggle)
+    const branchDetail = within(branchCard).getByTestId('tool-call-result')
+    expect(branchDetail).toHaveTextContent('执行引擎')
+    expect(branchDetail).toHaveTextContent('auto-8abecd7')
   })
 
   it('点击人工指令气泡选中对应节点，并渲染发送中的指令占位', () => {

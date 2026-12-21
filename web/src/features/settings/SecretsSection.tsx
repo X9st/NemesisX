@@ -302,12 +302,12 @@ export function SecretsSection() {
       ) : null}
 
       {secrets.length > 0 ? (
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
+        <ul className="divide-y divide-slate-200/70 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
           {secrets.map((secret) => (
             <li key={secret.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-ink">{secret.name}</p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[13px] text-ink-subtle">
+                <p className="truncate text-xs font-medium text-slate-900">{secret.name}</p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-slate-600">
                   <ShortId id={secret.id} label="凭证 ID" />
                   <span>· 更新于 {formatDateTime(secret.updated_at)}</span>
                 </p>
@@ -496,10 +496,10 @@ export function SecretsSection() {
 
           {secretType === 'TARGET_AUTH' ? (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-ink-muted">
+              <span className="text-xs font-medium text-slate-700">
                 {editingSecret ? '新的认证信息键值（可选）' : '认证信息键值'}
               </span>
-              <p className="text-[13px] text-ink-subtle">
+              <p className="text-[13px] text-slate-600">
                 {editingSecret
                   ? '留空保持现有认证信息不变；填写后将整体替换为新值。例如键 Authorization 对应值 Bearer token。'
                   : '例如键 Authorization 对应值 Bearer token，或键 Cookie 对应会话 Cookie。'}
@@ -524,7 +524,7 @@ export function SecretsSection() {
         title="删除凭证"
         description={
           <>
-            确定删除凭证「<span className="font-medium text-ink">{deleteTarget?.name}</span>
+            确定删除凭证「<span className="font-medium text-slate-900">{deleteTarget?.name}</span>
             」吗？若该凭证仍被模型路由或通知渠道引用，系统会阻止删除并提示引用位置。
           </>
         }

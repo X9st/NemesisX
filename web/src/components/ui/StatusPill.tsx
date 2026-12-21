@@ -1,16 +1,15 @@
-import { Badge, type Tone } from '@/components/ui/Badge'
 import type { EngagementStatus } from '@/lib/enums'
 
-const STATUS_TONE: Record<EngagementStatus, Tone> = {
-  DRAFT: 'neutral',
-  QUEUED: 'info',
-  RUNNING: 'accent',
-  PAUSED: 'warn',
-  DEGRADED: 'warn',
-  COMPLETED: 'ok',
-  FAILED: 'danger',
-  CANCELLED: 'neutral',
-  ARCHIVED: 'neutral',
+const STATUS_DOT: Record<EngagementStatus, string> = {
+  DRAFT: 'bg-slate-400',
+  QUEUED: 'bg-sky-500',
+  RUNNING: 'bg-emerald-500',
+  PAUSED: 'bg-amber-500',
+  DEGRADED: 'bg-amber-500',
+  COMPLETED: 'bg-emerald-500',
+  FAILED: 'bg-red-500',
+  CANCELLED: 'bg-slate-400',
+  ARCHIVED: 'bg-slate-400',
 }
 
 const STATUS_LABEL: Record<EngagementStatus, string> = {
@@ -29,15 +28,12 @@ export function engagementStatusLabel(status: string): string {
   return STATUS_LABEL[status as EngagementStatus] ?? status
 }
 
-export function engagementStatusTone(status: string): Tone {
-  return STATUS_TONE[status as EngagementStatus] ?? 'neutral'
-}
-
 export function StatusPill({ status }: { status: string }) {
+  const dot = STATUS_DOT[status as EngagementStatus] ?? 'bg-slate-400'
   return (
-    <Badge tone={engagementStatusTone(status)}>
-      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-100 px-2 py-0.5 text-[12px] leading-none font-medium whitespace-nowrap text-slate-700">
+      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
       {engagementStatusLabel(status)}
-    </Badge>
+    </span>
   )
 }

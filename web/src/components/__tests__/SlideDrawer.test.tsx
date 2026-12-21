@@ -18,7 +18,9 @@ describe('SlideDrawer', () => {
       </SlideDrawer>,
     )
 
-    expect(screen.getByRole('dialog', { name: '新建渗透任务' })).toBeInTheDocument()
+    const dialog = screen.getByRole('dialog', { name: '新建渗透任务' })
+    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveClass('sm:w-[70vw]', 'workbench-light')
     expect(screen.getByText('填写任务基础信息')).toBeInTheDocument()
     expect(screen.getByText('抽屉内容')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '确认创建' })).toBeInTheDocument()
