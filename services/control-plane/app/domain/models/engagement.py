@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import ForeignKey, Index, String, Text, Uuid, text
+from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -137,4 +137,26 @@ class SideQuestion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     answer_md: Mapped[str | None] = mapped_column(Text, nullable=True)
     llm_call_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("llm_invocation_logs.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class EngagementAttachment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Operator-uploaded context file bound to an engagement command input."""
+
+    __tablename__ = "engagement_attachments"
+    __table_args__ = (
+        Index("ix_engagement_attachments_engagement_id", "engagement_id"),
+    )
+
+    engagement_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("engagements.id", ondelete="CASCADE"), nullable=False
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    text_excerpt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   listExplorationBranches: vi.fn(),
   skipExplorationBranch: vi.fn(),
   submitIntervention: vi.fn(),
+  uploadEngagementAttachment: vi.fn(),
   controlEngagement: vi.fn(),
   downloadEngagementArchive: vi.fn(),
   updateEngagement: vi.fn(),

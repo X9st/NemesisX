@@ -6,6 +6,7 @@ import {
   Cpu,
   GitBranch,
   PanelRightOpen,
+  Paperclip,
   ShieldAlert,
   Sparkles,
   UserRound,
@@ -19,6 +20,7 @@ import { TokenUsage } from '@/components/ui/TokenUsage'
 import { cn } from '@/components/ui/cn'
 import { ToolCallCard } from '@/features/workbench/components/ToolCallCard'
 import {
+  attachmentsFor,
   humanInstructionFor,
   readRecord,
   readString,
@@ -28,7 +30,7 @@ import { roleMetaForCheckpoint } from '@/features/workbench/roleStyles'
 import { summaryCardClass } from '@/features/workbench/summaryStyles'
 import { sortCheckpoints, severityText } from '@/features/workbench/workbenchUtils'
 import { severityTone } from '@/lib/findingStatus'
-import { formatDuration, formatTime } from '@/lib/format'
+import { formatBytes, formatDuration, formatTime } from '@/lib/format'
 import { branchLabel } from '@/lib/labels'
 import type { TrafficEntry } from '@/stores/eventStore'
 
@@ -312,6 +314,7 @@ export function ConversationStream({
               }
 
               if (checkpoint.node_type === 'HUMAN_INTERVENTION') {
+                const attachments = attachmentsFor(checkpoint)
                 return (
                   <div
                     key={checkpoint.id}
@@ -344,6 +347,48 @@ export function ConversationStream({
                     >
                       {humanInstructionFor(checkpoint)}
                     </button>
+                    {attachments.length > 0 ? (
+                      <ul aria-label="人工指令附件" className="mt-2 flex flex-col gap-1">
+                        {attachments.map((attachment) => (
+                          <li
+                            key={attachment.id}
+                            data-testid="intervention-attachment"
+                            className="flex items-start gap-1.5 rounded-md border border-slate-200/80 bg-white/70 px-2 py-1.5 text-[12px] text-slate-700"
+                          >
+                            <Paperclip
+                              className="mt-0.5 size-3 shrink-0 text-slate-500"
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className="min-w-0 truncate font-medium text-slate-800"
+                                  title={attachment.filename}
+                                >
+                                  {attachment.filename}
+                                </span>
+                                {attachment.sizeBytes !== null ? (
+                                  <span className="shrink-0 text-slate-500 tabular-nums">
+                                    {formatBytes(attachment.sizeBytes)}
+                                  </span>
+                                ) : null}
+                                <span className="shrink-0 rounded bg-slate-200/60 px-1 py-0 text-[12px] text-slate-600">
+                                  已注入上下文
+                                </span>
+                              </span>
+                              {attachment.textExcerpt ? (
+                                <span
+                                  className="mt-0.5 block truncate text-[12px] text-slate-500"
+                                  title={attachment.textExcerpt}
+                                >
+                                  {attachment.textExcerpt}
+                                </span>
+                              ) : null}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </div>
                 )
               }

@@ -20,7 +20,7 @@ from app.core.errors import ConflictError, UnprocessableError
 from app.core.rbac import Permission
 from app.core.request_context import get_request_id
 from app.domain.enums import EngagementStatus
-from app.domain.models.engagement import CheckpointNode
+from app.domain.models.engagement import CheckpointNode, EngagementAttachment
 from app.domain.schemas import (
     CheckpointOut,
     EngagementInterventionRequest,
@@ -54,6 +54,34 @@ async def _latest_checkpoint_on_branch(
     return row
 
 
+async def _resolve_attachments(
+    session: AsyncSession, engagement_id: uuid.UUID, attachment_ids: list[uuid.UUID]
+) -> list[EngagementAttachment]:
+    """Load only attachments owned by this engagement (deduped, order kept)."""
+    ordered = list(dict.fromkeys(attachment_ids))
+    if not ordered:
+        return []
+    rows = (
+        (
+            await session.execute(
+                select(EngagementAttachment).where(
+                    EngagementAttachment.id.in_(ordered),
+                    EngagementAttachment.engagement_id == engagement_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    by_id = {row.id: row for row in rows}
+    missing = [str(attachment_id) for attachment_id in ordered if attachment_id not in by_id]
+    if missing:
+        raise UnprocessableError(
+            "附件无效或不属于当前任务: " + ", ".join(missing)
+        )
+    return [by_id[attachment_id] for attachment_id in ordered]
+
+
 @engagement_router.post(
     "/{engagement_id}/interventions",
     status_code=status.HTTP_201_CREATED,
@@ -75,6 +103,9 @@ async def submit_intervention(
         raise UnprocessableError("指令内容不能为空")
     if engagement.status in _TERMINAL_STATUSES:
         raise ConflictError("任务已归档，无法发送指挥指令")
+    attachments = await _resolve_attachments(
+        ctx.session, engagement.id, payload.attachment_ids
+    )
 
     engine = get_engine(request)
     previous_status = engagement.status
@@ -87,6 +118,7 @@ async def submit_intervention(
             engagement=engagement,
             instruction=instruction,
             branch_name="main",
+            attachments=attachments,
         )
     else:
         parent = await _latest_checkpoint_on_branch(
@@ -100,6 +132,7 @@ async def submit_intervention(
                 engagement=engagement,
                 instruction=instruction,
                 branch_name=requested_branch or "main",
+                attachments=attachments,
             )
         else:
             node = await create_fork_checkpoint(
@@ -108,6 +141,7 @@ async def submit_intervention(
                 checkpoint_id=parent.id,
                 branch_name=f"cmd-{uuid.uuid4().hex[:8]}",
                 instruction_override=instruction,
+                attachments=attachments,
             )
 
     stopped_statuses = {
@@ -175,6 +209,8 @@ async def submit_intervention(
             "started_from_draft": starting,
             "previous_status": previous_status.value,
             "instruction_chars": len(instruction),
+            "attachment_ids": [str(item.id) for item in attachments],
+            "attachment_count": len(attachments),
         },
     )
     await ctx.session.flush()

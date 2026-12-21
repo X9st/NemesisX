@@ -123,11 +123,25 @@ class EngagementDeleteOptions(BaseModel):
     delete_llm_logs: bool = False
 
 
+class EngagementAttachmentOut(_ORMModel):
+    """Metadata of a file uploaded to the workbench command input."""
+
+    id: uuid.UUID
+    engagement_id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    text_excerpt: str | None
+    created_at: datetime
+
+
 class EngagementInterventionRequest(BaseModel):
     """Operator instruction injected into the active branch / draft start."""
 
     instruction: str = Field(min_length=1, max_length=4000)
     branch_name: str | None = Field(default=None, max_length=120)
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
 
 class AssetUpdate(BaseModel):

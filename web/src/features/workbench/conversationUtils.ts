@@ -164,3 +164,40 @@ export function humanInstructionFor(checkpoint: CheckpointOut): string {
     readString(payload, ['instruction_override', 'instruction', 'summary']) ?? '人工干预'
   )
 }
+
+export interface CheckpointAttachment {
+  id: string
+  filename: string
+  contentType: string | null
+  sizeBytes: number | null
+  sha256: string | null
+  objectKey: string | null
+  textExcerpt: string | null
+}
+
+/** Read `payload.attachments` on a HUMAN_INTERVENTION checkpoint, ignoring malformed entries. */
+export function attachmentsFor(checkpoint: CheckpointOut): CheckpointAttachment[] {
+  const payload = readRecord(checkpoint.payload)
+  const raw = payload?.attachments
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const items: CheckpointAttachment[] = []
+  for (const entry of raw) {
+    const record = readRecord(entry)
+    const filename = readString(record, ['filename', 'name'])
+    if (!record || !filename) {
+      continue
+    }
+    items.push({
+      id: readString(record, ['id']) ?? filename,
+      filename,
+      contentType: readString(record, ['content_type']),
+      sizeBytes: readNumber(record, ['size_bytes']),
+      sha256: readString(record, ['sha256']),
+      objectKey: readString(record, ['object_key']),
+      textExcerpt: readString(record, ['text_excerpt']),
+    })
+  }
+  return items
+}

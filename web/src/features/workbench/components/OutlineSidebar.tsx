@@ -6,10 +6,13 @@ import {
   CirclePause,
   CircleX,
   LoaderCircle,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Pause,
+  Plus,
+  SkipForward,
   Sparkles,
-  X,
 } from 'lucide-react'
 
 import type { CheckpointOut, ExplorationBranchOut, FindingOut } from '@/api/types'
@@ -33,12 +36,13 @@ interface OutlineSidebarProps {
   branchFilter: string
   onBranchSelect: (branch: string) => void
   findings: readonly FindingOut[]
-  findingsLoading?: boolean
   onFindingSelect: (finding: FindingOut) => void
   scrollToFindingsToken?: number
   branchMeta?: readonly ExplorationBranchOut[]
   plannerSelected?: boolean
   onPlannerSelect?: () => void
+  onAgentSelect?: () => void
+  onNewAgentSession?: () => void
   onBranchSkip?: (branchName: string) => void
   promptTokens?: number
   cachedTokens?: number
@@ -79,12 +83,13 @@ export function OutlineSidebar({
   branchFilter,
   onBranchSelect,
   findings,
-  findingsLoading = false,
   onFindingSelect,
   scrollToFindingsToken = 0,
   branchMeta = [],
   plannerSelected = false,
   onPlannerSelect,
+  onAgentSelect,
+  onNewAgentSession,
   onBranchSkip,
   promptTokens = 0,
   cachedTokens = 0,
@@ -93,8 +98,9 @@ export function OutlineSidebar({
   const findingsSectionRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (scrollToFindingsToken > 0) {
-      findingsSectionRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    const target = findingsSectionRef.current
+    if (scrollToFindingsToken > 0 && target) {
+      target.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
     }
   }, [scrollToFindingsToken])
 
@@ -108,11 +114,17 @@ export function OutlineSidebar({
     () => plannerDecisionCountFor(checkpoints),
     [checkpoints],
   )
+  const skipTarget = useMemo(() => {
+    const pending = branches.filter((branch) => branch.state === 'pending')
+    return pending.find((branch) => branch.name === branchFilter) ?? pending[0] ?? null
+  }, [branches, branchFilter])
   const tokenUsage = {
     prompt_tokens: promptTokens,
     cached_tokens: cachedTokens,
     completion_tokens: completionTokens,
   }
+  const agentSelected = branchFilter === 'all'
+  const plannerRunning = activeRole === 'planner' && status === 'RUNNING'
 
   if (collapsed) {
     return (
@@ -131,6 +143,14 @@ export function OutlineSidebar({
         </button>
       </aside>
     )
+  }
+
+  const selectAgent = (): void => {
+    if (onAgentSelect) {
+      onAgentSelect()
+    } else {
+      onBranchSelect('all')
+    }
   }
 
   return (
@@ -158,14 +178,55 @@ export function OutlineSidebar({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <section aria-label="规划引擎">
+        <section aria-label="主 Agent">
+          <div className="flex h-6 items-center justify-between gap-2 px-2 pt-1">
+            <p className="text-[12px] font-medium text-slate-600">主 Agent</p>
+            <button
+              type="button"
+              data-testid="new-agent-button"
+              aria-label="新建主 Agent 会话"
+              title="新建主 Agent 会话（回到主 Agent 并聚焦输入框）"
+              onClick={() => (onNewAgentSession ? onNewAgentSession() : selectAgent())}
+              className="inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[12px] text-slate-600 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <Plus className="size-3" aria-hidden="true" />
+              新建
+            </button>
+          </div>
+          <button
+            type="button"
+            data-testid="main-agent-button"
+            aria-pressed={agentSelected}
+            onClick={selectAgent}
+            title="主 Agent · 会话 #1（与主 Agent 对话并下发指令）"
+            className={cn(
+              'mt-0.5 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors duration-150',
+              agentSelected
+                ? 'bg-slate-100 text-slate-900'
+                : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900',
+            )}
+          >
+            <MessageSquare
+              className={cn(
+                'size-3.5 shrink-0',
+                agentSelected ? 'text-slate-700' : 'text-slate-600',
+              )}
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+              主 Agent · 会话 #1
+            </span>
+          </button>
+        </section>
+
+        <section aria-label="规划引擎" className="mt-3">
           <p className="px-2 pt-1 pb-1 text-[12px] font-medium text-slate-600">规划引擎</p>
           <button
             type="button"
             data-testid="planner-view-button"
             aria-pressed={plannerSelected}
             onClick={() => onPlannerSelect?.()}
-            title={`规划引擎 · 全局研判（决策 ${plannerDecisionCount} 次）`}
+            title={`规划引擎 · 态势研判（决策 ${plannerDecisionCount} 次）`}
             className={cn(
               'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors duration-150',
               plannerSelected
@@ -173,7 +234,7 @@ export function OutlineSidebar({
                 : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900',
             )}
           >
-            {activeRole === 'planner' && status === 'RUNNING' ? (
+            {plannerRunning ? (
               <LoaderCircle
                 className="size-3.5 shrink-0 animate-spin text-slate-500"
                 aria-label="规划运行中"
@@ -188,7 +249,7 @@ export function OutlineSidebar({
               />
             )}
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
-              规划引擎 · 全局研判
+              规划引擎 · 态势研判
             </span>
             <span
               className="shrink-0 text-[12px] text-slate-600 tabular-nums"
@@ -199,14 +260,40 @@ export function OutlineSidebar({
           </button>
         </section>
 
-        <section aria-label="探索路径" className="mt-3">
-          <p className="px-2 pb-1 text-[12px] font-medium text-slate-600">探索路径</p>
-          <ul className="flex flex-col gap-1">
-            {branches.map((branch) => {
+        <section aria-label="执行节点" className="mt-3">
+          <div className="flex h-6 items-center justify-between gap-2 px-2">
+            <p className="min-w-0 truncate text-[12px] font-medium text-slate-600">
+              执行节点 (Workers)
+            </p>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {skipTarget && onBranchSkip ? (
+                <button
+                  type="button"
+                  data-testid={`branch-skip-${skipTarget.name}`}
+                  aria-label={`跳过待探索方向 ${skipTarget.title}`}
+                  title={`跳过该探索方向：${skipTarget.title}`}
+                  onClick={() => onBranchSkip(skipTarget.name)}
+                  className="flex size-5 items-center justify-center rounded-md text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-red-500"
+                >
+                  <SkipForward className="size-3" aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled
+                aria-label="暂停执行节点（只读视图）"
+                title="暂停执行节点（只读视图，后续里程碑开放）"
+                className="flex size-5 cursor-not-allowed items-center justify-center rounded-md text-slate-400 opacity-60"
+              >
+                <Pause className="size-3" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <ul className="mt-0.5 flex flex-col gap-0.5">
+            {branches.map((branch, index) => {
               const active = branchFilter === branch.name
-              const skippable = branch.state === 'pending' && Boolean(onBranchSkip)
               return (
-                <li key={branch.name} className="group relative">
+                <li key={branch.name}>
                   <button
                     type="button"
                     data-branch-name={branch.name}
@@ -214,56 +301,35 @@ export function OutlineSidebar({
                     onClick={() => onBranchSelect(branch.name)}
                     aria-pressed={active}
                     title={[
-                      `${branch.title} · ${branch.sourceLabel} · ${branch.statusLabel}`,
+                      `${branch.title} · ${branch.statusLabel}`,
                       `底层分支 ID：${branch.name}`,
-                      ...(active ? ['再次点击恢复全部路径'] : []),
+                      ...(active ? ['当前已选中'] : []),
                     ].join('\n')}
                     className={cn(
                       'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors duration-150',
-                      skippable && 'pr-6',
                       active
                         ? 'bg-slate-100 text-slate-900'
                         : 'text-slate-800 hover:bg-slate-50 hover:text-slate-900',
                     )}
                   >
                     <BranchStatusIcon state={branch.state} label={branch.statusLabel} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] leading-snug font-medium text-slate-900">
-                        {branch.title}
-                      </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-slate-600">
-                        <span>{branch.sourceLabel}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{branch.steps} 步</span>
-                      </span>
+                    <span className="shrink-0 text-[12px] text-slate-500 tabular-nums">
+                      #{index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] leading-snug font-medium">
+                      {branch.title}
                     </span>
                   </button>
-                  {skippable ? (
-                    <button
-                      type="button"
-                      data-testid={`branch-skip-${branch.name}`}
-                      aria-label="跳过该待探索方向"
-                      title={`跳过该探索方向：${branch.title}`}
-                      onClick={() => onBranchSkip?.(branch.name)}
-                      className="absolute top-1/2 right-1 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 opacity-0 transition-colors duration-150 group-hover:opacity-100 hover:bg-slate-100 hover:text-red-500 focus-visible:opacity-100"
-                    >
-                      <X className="size-3" aria-hidden="true" />
-                    </button>
-                  ) : null}
                 </li>
               )
             })}
           </ul>
         </section>
 
-        <div ref={findingsSectionRef} data-testid="outline-findings" className="mt-3">
-          <section aria-label="已发现漏洞">
-            <p className="px-2 pb-1 text-[12px] font-medium text-slate-600">已发现漏洞</p>
-            {sortedFindings.length === 0 ? (
-              <p className="px-2 py-1 text-[12px] text-slate-600">
-                {findingsLoading ? '正在加载漏洞…' : '尚未发现漏洞'}
-              </p>
-            ) : (
+        {sortedFindings.length > 0 ? (
+          <div ref={findingsSectionRef} data-testid="outline-findings" className="mt-3">
+            <section aria-label="已发现漏洞">
+              <p className="px-2 pb-1 text-[12px] font-medium text-slate-600">已发现漏洞</p>
               <ul className="flex flex-col gap-0.5">
                 {sortedFindings.map((finding) => (
                   <li key={finding.id}>
@@ -287,9 +353,9 @@ export function OutlineSidebar({
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-        </div>
+            </section>
+          </div>
+        ) : null}
       </div>
     </aside>
   )

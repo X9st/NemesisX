@@ -103,6 +103,11 @@ class Settings(BaseSettings):
         default=10 * 1024 * 1024, ge=1024, le=200 * 1024 * 1024
     )
     skill_zip_max_files: int = Field(default=200, ge=1, le=5000)
+    # --- Workbench attachments (main-Agent command input) ---
+    attachment_max_bytes: int = Field(
+        default=20 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024
+    )
+    attachment_text_excerpt_chars: int = Field(default=4000, ge=0, le=50_000)
 
     @field_validator("mcp_allowed_hosts", mode="before")
     @classmethod

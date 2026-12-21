@@ -3435,6 +3435,68 @@
         }
       }
     },
+    "/api/v1/engagements/{engagement_id}/attachments": {
+      "post": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Upload Engagement Attachment",
+        "description": "Upload a context file that a later intervention can bind to the Agent.",
+        "operationId": "upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Upload Engagement Attachment Api V1 Engagements  Engagement Id  Attachments Post",
+                  "$ref": "#/components/schemas/Envelope_EngagementAttachmentOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engagements/{engagement_id}/interventions": {
       "post": {
         "tags": [
@@ -5889,6 +5951,21 @@
         ],
         "title": "Body_import_skill_api_v1_workspaces__workspace_id__skills_import_post"
       },
+      "Body_upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post"
+      },
       "BuiltinToolOut": {
         "properties": {
           "name": {
@@ -6295,6 +6372,65 @@
         ],
         "title": "DeliveryResult"
       },
+      "EngagementAttachmentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "engagement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Engagement Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "text_excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Excerpt"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engagement_id",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "sha256",
+          "text_excerpt",
+          "created_at"
+        ],
+        "title": "EngagementAttachmentOut",
+        "description": "Metadata of a file uploaded to the workbench command input."
+      },
       "EngagementControlRequest": {
         "properties": {
           "action": {
@@ -6480,6 +6616,15 @@
               }
             ],
             "title": "Branch Name"
+          },
+          "attachment_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Attachment Ids"
           }
         },
         "type": "object",
@@ -6854,6 +6999,22 @@
           "meta"
         ],
         "title": "Envelope[CustomToolOut]"
+      },
+      "Envelope_EngagementAttachmentOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EngagementAttachmentOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[EngagementAttachmentOut]"
       },
       "Envelope_EngagementOut_": {
         "properties": {

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,13 +12,66 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.ids import uuid7
 from app.domain.enums import CheckpointNodeType
-from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
+from app.domain.models.engagement import (
+    CheckpointNode,
+    Engagement,
+    EngagementAttachment,
+    SideQuestion,
+)
 from app.engine.roles import SideQuestionRole
 from app.engine.state import (
     MAX_WORKING_MEMORY_CHARS,
     CheckpointStateSnapshot,
     apply_resume_context,
 )
+
+# Per-file excerpt budget when embedding attachment text into working memory.
+ATTACHMENT_MEMORY_EXCERPT_CHARS = 2000
+
+
+def attachment_payload_items(
+    attachments: Sequence[EngagementAttachment] | None,
+) -> list[dict[str, Any]]:
+    """Serialize attachment metadata frozen into a checkpoint payload."""
+    return [
+        {
+            "id": str(item.id),
+            "filename": item.filename,
+            "content_type": item.content_type,
+            "size_bytes": item.size_bytes,
+            "sha256": item.sha256,
+            "object_key": item.object_key,
+            "text_excerpt": item.text_excerpt,
+        }
+        for item in (attachments or ())
+    ]
+
+
+def _attachment_memory_block(attachments: Sequence[EngagementAttachment] | None) -> str:
+    items = list(attachments or ())
+    if not items:
+        return ""
+    lines = ["[ATTACHMENTS] 操作员随指令上传的附件（可直接用于定位目标与构造验证请求）："]
+    for item in items:
+        lines.append(f"### {item.filename} (object_key: {item.object_key})")
+        if item.text_excerpt:
+            excerpt = item.text_excerpt[:ATTACHMENT_MEMORY_EXCERPT_CHARS]
+            if len(item.text_excerpt) > len(excerpt):
+                excerpt = f"{excerpt}\n...(内容已截断)"
+            lines.append(excerpt)
+    lines.append("[/ATTACHMENTS]")
+    return "\n".join(lines)
+
+
+def append_attachment_memory(
+    snapshot: CheckpointStateSnapshot, attachments: Sequence[EngagementAttachment] | None
+) -> None:
+    """Append the [ATTACHMENTS] block so the Agent prompt and forks see it."""
+    block = _attachment_memory_block(attachments)
+    if not block:
+        return
+    combined = f"{snapshot.working_memory_summary}\n{block}".strip()
+    snapshot.working_memory_summary = combined[-MAX_WORKING_MEMORY_CHARS:]
 
 
 def snapshot_from_node(node: CheckpointNode | None) -> CheckpointStateSnapshot:
@@ -46,6 +101,7 @@ async def create_fork_checkpoint(
     branch_name: str | None = None,
     instruction_override: str | None = None,
     injected_headers: dict[str, str] | None = None,
+    attachments: Sequence[EngagementAttachment] | None = None,
 ) -> CheckpointNode:
     """Create a HUMAN_INTERVENTION node forking from an existing checkpoint."""
     parent = await get_checkpoint(session, engagement.id, checkpoint_id)
@@ -80,6 +136,7 @@ async def create_fork_checkpoint(
             -MAX_WORKING_MEMORY_CHARS:
         ]
     apply_resume_context(snapshot)
+    append_attachment_memory(snapshot, attachments)
     snapshot.schema_version = "1.0"
 
     node = CheckpointNode(
@@ -92,6 +149,7 @@ async def create_fork_checkpoint(
             "instruction_override": instruction,
             "injected_header_keys": sorted(merged_headers),
             "source_checkpoint_id": str(parent.id),
+            "attachments": attachment_payload_items(attachments),
         },
     )
     session.add(node)
@@ -153,6 +211,7 @@ async def create_inline_intervention_checkpoint(
     engagement: Engagement,
     instruction: str,
     branch_name: str = "main",
+    attachments: Sequence[EngagementAttachment] | None = None,
 ) -> CheckpointNode:
     """Append a HUMAN_INTERVENTION node on an existing branch (or create its root)."""
     resolved_branch = (branch_name or "").strip() or "main"
@@ -180,6 +239,7 @@ async def create_inline_intervention_checkpoint(
         )
     if parent is not None:
         apply_resume_context(snapshot)
+    append_attachment_memory(snapshot, attachments)
     snapshot.schema_version = "1.0"
     node = CheckpointNode(
         engagement_id=engagement.id,
@@ -191,6 +251,7 @@ async def create_inline_intervention_checkpoint(
             "instruction_override": resolved_instruction,
             "injected_header_keys": [],
             "source_checkpoint_id": str(parent.id) if parent is not None else None,
+            "attachments": attachment_payload_items(attachments),
         },
     )
     session.add(node)

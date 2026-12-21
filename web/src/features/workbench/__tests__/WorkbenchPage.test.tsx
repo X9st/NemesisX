@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   listExplorationBranches: vi.fn(),
   skipExplorationBranch: vi.fn(),
   submitIntervention: vi.fn(),
+  uploadEngagementAttachment: vi.fn(),
   controlEngagement: vi.fn(),
   downloadEngagementArchive: vi.fn(),
   updateEngagement: vi.fn(),
@@ -205,6 +206,16 @@ beforeEach(() => {
   api.getEngagement.mockResolvedValue(engagement)
   api.listCheckpoints.mockImplementation(async () => serverCheckpoints)
   api.listExplorationBranches.mockResolvedValue([])
+  api.uploadEngagementAttachment.mockResolvedValue({
+    id: 'att-default',
+    engagement_id: 'eng-1',
+    filename: 'attachment.bin',
+    content_type: 'application/octet-stream',
+    size_bytes: 1,
+    sha256: 'deadbeef',
+    text_excerpt: null,
+    created_at: '2025-01-01T00:00:00Z',
+  })
   extensionsApi.listSkills.mockResolvedValue([])
   extensionsApi.listMcpServers.mockResolvedValue([])
   extensionsApi.listCustomTools.mockResolvedValue([])
@@ -522,7 +533,7 @@ describe('WorkbenchPage 工作台核心交互', () => {
     expect(screen.getByText('任务已归档，无法发送指挥指令')).toBeInTheDocument()
   })
 
-  it('执行大纲展示规划引擎自动派发的探索方向（中文标题 + 自动规划来源）', async () => {
+  it('执行大纲执行节点展示规划引擎派发的方向（序号 + 中文标题 + 状态，不再展示来源与步数）', async () => {
     api.listExplorationBranches.mockResolvedValue([
       {
         id: 'br-auto-1',
@@ -541,13 +552,16 @@ describe('WorkbenchPage 工作台核心交互', () => {
     ])
     renderPage()
     await screen.findByRole('heading', { name: '订单系统评估' })
-    const autoButton = await screen.findByRole('button', {
-      name: /前端 JS 路由与接口提取/,
-    })
-    expect(autoButton).toHaveTextContent('自动规划')
+    const autoButton = await screen.findByTestId('branch-button-auto-js-1')
+    expect(autoButton).toHaveTextContent('#2')
+    expect(autoButton).toHaveTextContent('前端 JS 路由与接口提取')
     expect(within(autoButton).getByLabelText('待探索')).toBeInTheDocument()
     expect(autoButton).toHaveAttribute('title', expect.stringContaining('底层分支 ID：auto-js-1'))
     expect(autoButton).not.toHaveTextContent('auto-js-1')
+    expect(autoButton).not.toHaveTextContent('自动规划')
+    expect(autoButton).not.toHaveTextContent('步')
+    expect(screen.getByTestId('branch-button-main')).toHaveTextContent('#1')
+    expect(screen.queryByText('探索路径')).not.toBeInTheDocument()
   })
 
   it('点击标题右侧详情按钮从右侧滑出任务详情抽屉', async () => {
@@ -565,36 +579,5 @@ describe('WorkbenchPage 工作台核心交互', () => {
     renderPage()
     await screen.findByRole('heading', { name: '订单系统评估' })
     expect(screen.queryByTestId('command-input-bar')).not.toBeInTheDocument()
-  })
-
-  it('提交指挥指令调用干预接口并立即呈现在对话流', async () => {
-    api.submitIntervention.mockImplementation(async () => {
-      const human = makeCheckpoint({
-        id: 'cp-human-1',
-        parent_id: 'cp-finding',
-        node_type: 'HUMAN_INTERVENTION',
-        branch_name: 'cmd-abc',
-        created_at: '2025-01-01T00:00:09Z',
-        payload: { instruction_override: '检查订单导出接口' },
-      })
-      serverCheckpoints = [...serverCheckpoints, human]
-      return human
-    })
-    renderPage()
-    await screen.findByRole('heading', { name: '订单系统评估' })
-    const input = screen.getByLabelText('任务指挥输入框')
-    fireEvent.change(input, { target: { value: '检查订单导出接口' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    await waitFor(() =>
-      expect(api.submitIntervention).toHaveBeenCalledWith('eng-1', {
-        instruction: '检查订单导出接口',
-        branch_name: 'main',
-      }),
-    )
-    const stream = screen.getByTestId('conversation-stream')
-    expect(await within(stream).findByText('检查订单导出接口')).toBeInTheDocument()
-    expect(within(stream).getByText('我的指令')).toBeInTheDocument()
-    expect(toastMock.toast.success).toHaveBeenCalledWith('指令已提交，任务将继续执行')
   })
 })

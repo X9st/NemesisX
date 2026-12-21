@@ -1,5 +1,6 @@
-import type { CheckpointOut, ExplorationBranchOut, FindingOut } from '@/api/types'
-import { SEVERITY_LABEL } from '@/lib/findingStatus'
+import type { AssetOut, CheckpointOut, ExplorationBranchOut, FindingOut } from '@/api/types'
+import { SEVERITY_LABEL, severityLabel } from '@/lib/findingStatus'
+import { assetTypeLabel } from '@/lib/labels'
 
 export type BranchState =
   | 'pending'
@@ -212,7 +213,7 @@ export function buildBranchSummaries(
       meta?.title?.trim() ||
       inferredTitle ||
       (name === 'main'
-        ? '主探索路径'
+        ? '主任务'
         : name.startsWith('cmd-')
           ? '人工指令探索'
           : name)
@@ -349,6 +350,34 @@ export function collectDiscoveredClues(
     }
   }
   return Array.from(unique.values())
+}
+
+export interface MentionOption {
+  id: string
+  kind: 'asset' | 'finding'
+  label: string
+  hint: string
+}
+
+/** Options for the composer `@` mention listbox: task assets first, then findings. */
+export function buildMentionOptions(
+  assets: readonly AssetOut[],
+  findings: readonly FindingOut[],
+): MentionOption[] {
+  return [
+    ...assets.map((asset) => ({
+      id: `asset:${asset.id}`,
+      kind: 'asset' as const,
+      label: asset.identifier,
+      hint: assetTypeLabel(asset.asset_type),
+    })),
+    ...findings.map((finding) => ({
+      id: `finding:${finding.id}`,
+      kind: 'finding' as const,
+      label: finding.title,
+      hint: severityLabel(finding.severity),
+    })),
+  ]
 }
 
 export function plannerDecisionCountFor(checkpoints: readonly CheckpointOut[]): number {

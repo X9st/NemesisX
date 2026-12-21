@@ -26,6 +26,7 @@ from app.domain.schemas_crud import AssetBulkDeleteOut as AssetBulkDeleteOut  # 
 from app.domain.schemas_crud import AssetBulkDeleteRequest as AssetBulkDeleteRequest
 from app.domain.schemas_crud import AssetUpdate as AssetUpdate
 from app.domain.schemas_crud import DeliveryResult as DeliveryResult
+from app.domain.schemas_crud import EngagementAttachmentOut as EngagementAttachmentOut
 from app.domain.schemas_crud import EngagementDeleteOptions as EngagementDeleteOptions
 from app.domain.schemas_crud import EngagementInterventionRequest as EngagementInterventionRequest
 from app.domain.schemas_crud import EngagementUpdate as EngagementUpdate

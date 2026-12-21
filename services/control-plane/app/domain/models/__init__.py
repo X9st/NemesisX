@@ -5,7 +5,12 @@ from __future__ import annotations
 from app.domain.models.asset import Asset, ScopeRule
 from app.domain.models.audit import AuditLog
 from app.domain.models.base import Base
-from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
+from app.domain.models.engagement import (
+    CheckpointNode,
+    Engagement,
+    EngagementAttachment,
+    SideQuestion,
+)
 from app.domain.models.exploration import ExplorationBranch
 from app.domain.models.extensions import (
     BuiltinToolOverride,
@@ -45,6 +50,7 @@ __all__ = [
     "CheckpointNode",
     "CustomTool",
     "Engagement",
+    "EngagementAttachment",
     "EngagementRequestFingerprint",
     "EvidenceCapsule",
     "ExperienceMemory",

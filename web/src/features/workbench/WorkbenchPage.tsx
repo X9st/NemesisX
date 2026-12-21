@@ -4,34 +4,33 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { queryAssets } from '@/api/assets'
 import {
-  controlEngagement,
   getEngagement,
   listCheckpoints,
   listExplorationBranches,
   skipExplorationBranch,
-  submitIntervention,
 } from '@/api/engagements'
 import { listFindings } from '@/api/findings'
 import { listLlmEndpoints } from '@/api/settings'
 import type { CheckpointOut, FindingOut } from '@/api/types'
 import { CenteredSpinner } from '@/components/ui/Spinner'
-import {
-  CommandInputBar,
-  type CommandMentionOption,
-} from '@/features/workbench/components/CommandInputBar'
+import { CommandInputBar } from '@/features/workbench/components/CommandInputBar'
 import { ConversationStream } from '@/features/workbench/components/ConversationStream'
 import { EngagementDetailsDrawer } from '@/features/workbench/components/EngagementDetailsDrawer'
 import { ForkModal } from '@/features/workbench/components/ForkModal'
 import { InspectorPanel, type InspectorTab } from '@/features/workbench/components/InspectorPanel'
+import { MainAgentReturnBar } from '@/features/workbench/components/MainAgentReturnBar'
 import { OutlineSidebar } from '@/features/workbench/components/OutlineSidebar'
 import { PlannerStream } from '@/features/workbench/components/PlannerStream'
 import { WorkbenchError } from '@/features/workbench/components/WorkbenchError'
 import { TopologyCanvas } from '@/features/workbench/components/TopologyCanvas'
 import { WorkbenchHeader } from '@/features/workbench/components/WorkbenchHeader'
 import { useEventStream } from '@/features/workbench/hooks/useEventStream'
+import { useInterventionSubmit } from '@/features/workbench/hooks/useInterventionSubmit'
+import { executeQuickStart } from '@/features/workbench/workbenchActions'
 import { EditEngagementDrawer } from '@/features/engagements/EditEngagementDrawer'
 import {
   activeBranchFor,
+  buildMentionOptions,
   hasSevereFinding,
   isBudgetExhausted,
   pickFindingCheckpoint,
@@ -39,8 +38,7 @@ import {
 } from '@/features/workbench/workbenchUtils'
 import { usePermissions } from '@/hooks/usePermissions'
 import { errorMessage } from '@/lib/errors'
-import { severityLabel } from '@/lib/findingStatus'
-import { assetTypeLabel } from '@/lib/labels'
+import { branchLabel } from '@/lib/labels'
 import { useEventStore } from '@/stores/eventStore'
 import { useLayoutStore } from '@/stores/layoutStore'
 import { toast } from '@/stores/toastStore'
@@ -110,8 +108,7 @@ export function WorkbenchPage() {
   const [starting, setStarting] = useState(false)
   const [outlineScrollToken, setOutlineScrollToken] = useState(0)
   const [graphFocus, setGraphFocus] = useState<{ nodeId: string; seq: number } | null>(null)
-  const [submittingCommand, setSubmittingCommand] = useState(false)
-  const [pendingInstruction, setPendingInstruction] = useState<string | null>(null)
+  const [commandFocusToken, setCommandFocusToken] = useState(0)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const { can } = usePermissions()
@@ -142,6 +139,7 @@ export function WorkbenchPage() {
   )
   const branchMeta = useMemo(() => branchesQuery.data ?? [], [branchesQuery.data])
   const isPlannerView = branchFilter === 'planner'
+  const isAgentSelected = branchFilter === 'all'
   const visibleCheckpoints = useMemo(
     () =>
       branchFilter === 'all' || isPlannerView
@@ -179,23 +177,7 @@ export function WorkbenchPage() {
     return `${names.slice(0, 2).join(' / ')} +${names.length - 2}`
   }, [llmEndpointsQuery.data])
 
-  const mentions = useMemo<CommandMentionOption[]>(
-    () => [
-      ...taskAssets.map((asset) => ({
-        id: `asset:${asset.id}`,
-        kind: 'asset' as const,
-        label: asset.identifier,
-        hint: assetTypeLabel(asset.asset_type),
-      })),
-      ...findings.map((finding) => ({
-        id: `finding:${finding.id}`,
-        kind: 'finding' as const,
-        label: finding.title,
-        hint: severityLabel(finding.severity),
-      })),
-    ],
-    [taskAssets, findings],
-  )
+  const mentions = useMemo(() => buildMentionOptions(taskAssets, findings), [taskAssets, findings])
 
   const liveStatus = statusEvent?.status ?? null
   useEffect(() => {
@@ -219,6 +201,23 @@ export function WorkbenchPage() {
       setSelectedId(checkpoints[checkpoints.length - 1].id)
     }
   }, [checkpoints, selectedId])
+
+  const {
+    submitting: submittingCommand,
+    pendingInstruction,
+    onSubmit: submitCommand,
+  } = useInterventionSubmit({
+    engagementId,
+    workspaceId: workspaceIdForQueries,
+    status: statusEvent?.status ?? engagement?.status ?? '',
+    activeBranch,
+    onAccepted: (checkpoint) => {
+      setSelectedFindingId(null)
+      setSelectedId(checkpoint.id)
+      setBranchFilter('all')
+      setInspectorTab('thought')
+    },
+  })
 
   if (!engagementId) {
     return <WorkbenchError error={null} />
@@ -250,26 +249,7 @@ export function WorkbenchPage() {
   const onQuickStart = async (): Promise<void> => {
     setStarting(true)
     try {
-      const resuming = ['PAUSED', 'FAILED', 'CANCELLED'].includes(status) || liftBudget
-      const action = resuming ? 'resume' : 'start'
-      if (liftBudget) {
-        await controlEngagement(engagement.id, action, { tokenBudget: 0 })
-      } else {
-        await controlEngagement(engagement.id, action)
-      }
-      await queryClient.invalidateQueries({ queryKey: ['engagement', engagementId] })
-      await queryClient.invalidateQueries({ queryKey: ['checkpoints', engagementId] })
-      toast.success(
-        liftBudget
-          ? '已解除 Token 预算限制，任务继续执行'
-          : status === 'FAILED' || status === 'CANCELLED'
-            ? '任务已从断点继续执行'
-            : action === 'resume'
-              ? '任务已继续执行'
-              : '任务已启动',
-      )
-    } catch (err) {
-      toast.error(errorMessage(err, '启动任务失败'))
+      await executeQuickStart({ queryClient, engagementId, status, liftBudget })
     } finally {
       setStarting(false)
     }
@@ -293,11 +273,20 @@ export function WorkbenchPage() {
   }
 
   const onBranchSelect = (targetBranch: string): void => {
-    setBranchFilter((current) => (current === targetBranch ? 'all' : targetBranch))
+    setBranchFilter(targetBranch)
   }
 
   const onPlannerSelect = (): void => {
-    setBranchFilter((current) => (current === 'planner' ? 'all' : 'planner'))
+    setBranchFilter('planner')
+  }
+
+  const onGoMainAgent = (): void => {
+    setBranchFilter('all')
+  }
+
+  const onNewAgentSession = (): void => {
+    setBranchFilter('all')
+    setCommandFocusToken((value) => value + 1)
   }
 
   const onBranchSkip = async (branchName: string): Promise<void> => {
@@ -350,50 +339,6 @@ export function WorkbenchPage() {
     setSelectedId(target.id)
     setInspectorTab('traffic')
     setInspectorOpen(true)
-  }
-
-  const onSubmitCommand = async (instruction: string): Promise<boolean> => {
-    setSubmittingCommand(true)
-    setPendingInstruction(instruction)
-    try {
-      const checkpoint = await submitIntervention(engagementId, {
-        instruction,
-        ...(status === 'DRAFT' ? {} : { branch_name: activeBranch }),
-      })
-      queryClient.setQueryData<CheckpointOut[]>(['checkpoints', engagementId], (current) => {
-        const list = current ?? []
-        return list.some((item) => item.id === checkpoint.id)
-          ? list
-          : [...list, checkpoint]
-      })
-      setSelectedFindingId(null)
-      setSelectedId(checkpoint.id)
-      setBranchFilter('all')
-      setInspectorTab('thought')
-      setPendingInstruction(null)
-      await queryClient.invalidateQueries({ queryKey: ['checkpoints', engagementId] })
-      await queryClient.invalidateQueries({ queryKey: ['engagement', engagementId] })
-      await queryClient.invalidateQueries({
-        queryKey: ['engagements', engagement.workspace_id],
-      })
-      await queryClient.invalidateQueries({ queryKey: ['exploration-branches', engagementId] })
-      toast.success(
-        status === 'DRAFT'
-          ? '已携带指令启动任务'
-          : status === 'FAILED' || status === 'CANCELLED'
-            ? '已携带新指令重试任务'
-            : status === 'COMPLETED'
-              ? '指令已提交，任务已唤醒继续执行'
-              : '指令已提交，任务将继续执行',
-      )
-      return true
-    } catch (err) {
-      toast.error(errorMessage(err, '发送指令失败'))
-      return false
-    } finally {
-      setPendingInstruction(null)
-      setSubmittingCommand(false)
-    }
   }
 
   const findingCount = findingsQuery.isSuccess
@@ -455,12 +400,13 @@ export function WorkbenchPage() {
             branchFilter={branchFilter}
             onBranchSelect={onBranchSelect}
             findings={findings}
-            findingsLoading={findingsQuery.isPending}
             onFindingSelect={onFindingSelect}
             scrollToFindingsToken={outlineScrollToken}
             branchMeta={branchMeta}
             plannerSelected={isPlannerView}
             onPlannerSelect={onPlannerSelect}
+            onAgentSelect={onGoMainAgent}
+            onNewAgentSession={onNewAgentSession}
             onBranchSkip={canRun ? (name) => void onBranchSkip(name) : undefined}
             promptTokens={promptTokens}
             cachedTokens={cachedTokens}
@@ -470,6 +416,16 @@ export function WorkbenchPage() {
             data-testid="workbench-main"
             className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm"
           >
+            {!isAgentSelected ? (
+              <MainAgentReturnBar
+                label={
+                  isPlannerView
+                    ? '规划引擎 · 态势研判视图'
+                    : `执行节点 · ${branchLabel(branchFilter)}`
+                }
+                onReturn={onGoMainAgent}
+              />
+            ) : null}
             <div className="min-h-0 flex-1">
               {viewMode === 'graph' ? (
                 <TopologyCanvas
@@ -517,14 +473,15 @@ export function WorkbenchPage() {
                 />
               )}
             </div>
-            {canRun ? (
+            {canRun && isAgentSelected ? (
               <CommandInputBar
                 status={status}
                 mentions={mentions}
                 submitting={submittingCommand}
                 disabled={!canSendCommand}
                 disabledReason="任务已归档，无法发送指挥指令"
-                onSubmit={onSubmitCommand}
+                focusRequest={commandFocusToken}
+                onSubmit={submitCommand}
               />
             ) : null}
           </section>

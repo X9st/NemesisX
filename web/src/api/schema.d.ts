@@ -649,6 +649,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engagements/{engagement_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Engagement Attachment
+         * @description Upload a context file that a later intervention can bind to the Agent.
+         */
+        post: operations["upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/engagements/{engagement_id}/interventions": {
         parameters: {
             query?: never;
@@ -1261,6 +1281,14 @@ export interface components {
              */
             file: string;
         };
+        /** Body_upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post */
+        Body_upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** BuiltinToolOut */
         BuiltinToolOut: {
             /** Name */
@@ -1427,6 +1455,37 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /**
+         * EngagementAttachmentOut
+         * @description Metadata of a file uploaded to the workbench command input.
+         */
+        EngagementAttachmentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Engagement Id
+             * Format: uuid
+             */
+            engagement_id: string;
+            /** Filename */
+            filename: string;
+            /** Content Type */
+            content_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /** Text Excerpt */
+            text_excerpt: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** EngagementControlRequest */
         EngagementControlRequest: {
             /**
@@ -1504,6 +1563,8 @@ export interface components {
             instruction: string;
             /** Branch Name */
             branch_name?: string | null;
+            /** Attachment Ids */
+            attachment_ids?: string[];
         };
         /** EngagementOut */
         EngagementOut: {
@@ -1619,6 +1680,11 @@ export interface components {
         /** Envelope[CustomToolOut] */
         Envelope_CustomToolOut_: {
             data: components["schemas"]["CustomToolOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[EngagementAttachmentOut] */
+        Envelope_EngagementAttachmentOut_: {
+            data: components["schemas"]["EngagementAttachmentOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[EngagementOut] */
@@ -5085,6 +5151,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_ExplorationBranchOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_engagement_attachment_api_v1_engagements__engagement_id__attachments_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementAttachmentOut_"];
                 };
             };
             /** @description Validation Error */

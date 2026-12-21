@@ -275,6 +275,46 @@ describe('ConversationStream 对话流', () => {
     expect(branchDetail).toHaveTextContent('auto-8abecd7')
   })
 
+  it('人工干预卡片绑定附件时渲染附件行（文件名/大小/已注入上下文/摘要），无附件不渲染', () => {
+    const humanWithAttachment = makeCheckpoint({
+      id: 'cp-human-attach',
+      parent_id: 'cp-tool-blocked',
+      node_type: 'HUMAN_INTERVENTION',
+      branch_name: 'cmd-attach',
+      created_at: '2025-01-01T00:00:06Z',
+      payload: {
+        instruction_override: '结合抓包文件分析订单接口',
+        attachments: [
+          {
+            id: 'att-1',
+            filename: 'orders.har',
+            content_type: 'application/json',
+            size_bytes: 12 * 1024,
+            sha256: 'abc123',
+            object_key: 'eng-1/att-1',
+            text_excerpt: 'GET /api/orders?id=1',
+          },
+          {
+            id: 'att-2',
+            size_bytes: 12,
+          },
+        ],
+      },
+    })
+    const attached = renderStream({ checkpoints: [humanWithAttachment] })
+    const rows = screen.getAllByTestId('intervention-attachment')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toHaveTextContent('orders.har')
+    expect(rows[0]).toHaveTextContent('12.0 KB')
+    expect(rows[0]).toHaveTextContent('已注入上下文')
+    expect(rows[0]).toHaveTextContent('GET /api/orders?id=1')
+    expect(screen.getByText('结合抓包文件分析订单接口')).toBeInTheDocument()
+    attached.unmount()
+
+    renderStream({ checkpoints: [human] })
+    expect(screen.queryByTestId('intervention-attachment')).not.toBeInTheDocument()
+  })
+
   it('点击人工指令气泡选中对应节点，并渲染发送中的指令占位', () => {
     const { onSelectCheckpoint } = renderStream({
       checkpoints: [human],

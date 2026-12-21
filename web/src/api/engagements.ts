@@ -1,6 +1,7 @@
 import { apiFetch, apiFetchRaw } from '@/api/http'
 import type {
   CheckpointOut,
+  EngagementAttachmentOut,
   EngagementControlRequest,
   EngagementCreate,
   EngagementDeleteOptions,
@@ -82,6 +83,20 @@ export function skipExplorationBranch(
     `/engagements/${engagementId}/branches/${encodeURIComponent(branchName)}/skip`,
     { method: 'POST' },
   )
+}
+
+export function uploadEngagementAttachment(
+  engagementId: string,
+  file: File,
+): Promise<EngagementAttachmentOut> {
+  const form = new FormData()
+  form.append('file', file, file.name)
+  // Do not set Content-Type manually: the browser adds the multipart boundary.
+  return apiFetch<EngagementAttachmentOut>(`/engagements/${engagementId}/attachments`, {
+    method: 'POST',
+    rawBody: form,
+    timeoutMs: 120_000,
+  })
 }
 
 export function submitIntervention(
