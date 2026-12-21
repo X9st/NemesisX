@@ -165,6 +165,22 @@ async def upsert_finding(
     return finding_id
 
 
+async def load_finding_evidence_counts(
+    session: AsyncSession, finding_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Count evidence capsules per finding in one grouped query."""
+    if not finding_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(EvidenceCapsule.finding_id, func.count())
+            .where(EvidenceCapsule.finding_id.in_(finding_ids))
+            .group_by(EvidenceCapsule.finding_id)
+        )
+    ).all()
+    return {finding_id: int(count) for finding_id, count in rows}
+
+
 async def load_finding_evidence_requests(
     session: AsyncSession, finding_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, dict[str, Any]]:

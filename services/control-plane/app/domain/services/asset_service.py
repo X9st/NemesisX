@@ -7,13 +7,15 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
-from sqlalchemy import func, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.domain.context import WorkspaceContext
 from app.domain.dsl import compile_asset_query
+from app.domain.enums import AssetDimension
 from app.domain.models.asset import Asset
 from app.domain.schemas import AssetAggregates, AssetCreate, AssetUpdate
 from app.domain.services.audit_service import record_audit
@@ -28,6 +30,109 @@ class AssetQueryResult:
     total: int
     aggregates: AssetAggregates
 
+
+
+_DIMENSION_VALUES: tuple[str, ...] = tuple(item.value for item in AssetDimension)
+
+
+def classify_asset_dimension(
+    *,
+    asset_type: object,
+    normalized_host: str,
+    port: int | None,
+    custom_attrs: dict[str, object] | None = None,
+) -> str:
+    """Map an asset row onto the six user-facing hierarchy dimensions."""
+    attrs = custom_attrs if isinstance(custom_attrs, dict) else {}
+    for key in ("dimension", "asset_dimension", "category"):
+        raw = attrs.get(key)
+        if isinstance(raw, str) and raw.strip().lower() in _DIMENSION_VALUES:
+            return raw.strip().lower()
+    raw_type = str(getattr(asset_type, "value", asset_type)).strip().lower()
+    if raw_type in {"api_endpoint", "api", "endpoint"}:
+        return AssetDimension.API.value
+    if raw_type in {"web_app", "app", "web", "git_repo"}:
+        return AssetDimension.APP.value
+    if raw_type in {"ip", "cidr"}:
+        return AssetDimension.IP.value
+    if raw_type in {"service", "port"}:
+        return AssetDimension.SERVICE.value
+    if raw_type in {"subdomain", "sub_domain"}:
+        return AssetDimension.SUBDOMAIN.value
+    if raw_type in {"root_domain"}:
+        return AssetDimension.ROOT_DOMAIN.value
+    if raw_type == "domain":
+        if port is not None:
+            return AssetDimension.SERVICE.value
+        return (
+            AssetDimension.SUBDOMAIN.value
+            if normalized_host.count(".") >= 2
+            else AssetDimension.ROOT_DOMAIN.value
+        )
+    return AssetDimension.APP.value
+
+
+def _dimension_condition(dimension: AssetDimension) -> ColumnElement[bool]:
+    override = func.coalesce(
+        Asset.custom_attrs["dimension"].as_string(),
+        Asset.custom_attrs["asset_dimension"].as_string(),
+        Asset.custom_attrs["category"].as_string(),
+        "",
+    )
+    known = override.in_(_DIMENSION_VALUES)
+    type_text = func.lower(cast(Asset.asset_type, String))
+    dots = func.length(Asset.normalized_host) - func.length(
+        func.replace(Asset.normalized_host, ".", "")
+    )
+    base_map = {
+        AssetDimension.ROOT_DOMAIN: and_(
+            type_text == "domain", Asset.port.is_(None), dots <= 1
+        ),
+        AssetDimension.SUBDOMAIN: and_(
+            type_text == "domain", Asset.port.is_(None), dots >= 2
+        ),
+        AssetDimension.IP: type_text.in_(["ip", "cidr"]),
+        AssetDimension.APP: type_text.in_(["web_app", "git_repo", "app", "web"]),
+        AssetDimension.SERVICE: or_(
+            type_text.in_(["service", "port"]),
+            and_(type_text == "domain", Asset.port.is_not(None)),
+        ),
+        AssetDimension.API: type_text.in_(["api_endpoint", "api", "endpoint"]),
+    }
+    base = base_map[dimension]
+    return or_(
+        override == dimension.value,
+        and_(~known, base),
+    )
+
+
+async def asset_dimension_counts(
+    session: AsyncSession, *, ctx: WorkspaceContext
+) -> tuple[int, dict[str, int]]:
+    """Count live workspace assets per dimension using the shared mapping."""
+    rows = (
+        await session.execute(
+            select(
+                Asset.asset_type,
+                Asset.normalized_host,
+                Asset.port,
+                Asset.custom_attrs,
+            ).where(
+                Asset.workspace_id == ctx.workspace_id,
+                Asset.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    counts = {dimension.value: 0 for dimension in AssetDimension}
+    for asset_type, host, port, custom_attrs in rows:
+        dimension = classify_asset_dimension(
+            asset_type=asset_type,
+            normalized_host=str(host or ""),
+            port=port,
+            custom_attrs=custom_attrs if isinstance(custom_attrs, dict) else {},
+        )
+        counts[dimension] = counts.get(dimension, 0) + 1
+    return len(rows), counts
 
 def normalize_host(identifier: str) -> str:
     """Derive a lowercase host from a URL, hostname, IP or CIDR identifier."""
@@ -281,26 +386,30 @@ async def query_assets(
     query: str,
     limit: int,
     offset: int,
+    dimension: AssetDimension | None = None,
 ) -> AssetQueryResult:
     """Run a DSL query inside the tenant boundary and compute aggregates."""
     compiled = compile_asset_query(query, workspace_id=ctx.workspace_id)
     repo = AssetRepository(session, ctx.workspace_id)
+    conditions = [compiled.where]
+    if dimension is not None:
+        conditions.append(_dimension_condition(dimension))
 
     item_stmt = (
         repo.base_select()
-        .where(compiled.where)
+        .where(*conditions)
         .order_by(Asset.id.desc())
         .limit(limit)
         .offset(offset)
     )
     items = list((await session.execute(item_stmt)).scalars().all())
 
-    total_stmt = repo.scope(select(func.count()).select_from(Asset)).where(compiled.where)
+    total_stmt = repo.scope(select(func.count()).select_from(Asset)).where(*conditions)
     total = int((await session.execute(total_stmt)).scalar_one())
 
     type_stmt = (
         repo.scope(select(Asset.asset_type, func.count()).group_by(Asset.asset_type))
-        .where(compiled.where)
+        .where(*conditions)
     )
     by_type = {
         str(asset_type.value): int(count)
@@ -309,7 +418,7 @@ async def query_assets(
 
     source_stmt = (
         repo.scope(select(Asset.source, func.count()).group_by(Asset.source))
-        .where(compiled.where)
+        .where(*conditions)
     )
     by_source = {
         str(source.value): int(count)
@@ -318,7 +427,7 @@ async def query_assets(
 
     risk_stmt = repo.scope(
         select(func.max(Asset.risk_score), func.avg(Asset.risk_score))
-    ).where(compiled.where)
+    ).where(*conditions)
     max_risk, avg_risk = (await session.execute(risk_stmt)).one()
 
     aggregates = AssetAggregates(

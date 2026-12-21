@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.domain.enums import (
+    AssetDimension,
     AssetSource,
     AssetType,
     CheckpointNodeType,
@@ -224,6 +225,7 @@ class AssetQueryRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4096)
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
+    dimension: AssetDimension | None = None
 
 
 class AssetAggregates(BaseModel):
@@ -237,6 +239,13 @@ class AssetAggregates(BaseModel):
 class AssetQueryData(BaseModel):
     items: list[AssetOut]
     aggregates: AssetAggregates
+
+
+class AssetDimensionsOut(BaseModel):
+    """Per-hierarchy asset counts for the asset library dimension tabs."""
+
+    total: int
+    dimensions: dict[str, int]
 
 
 # ---------------------------------------------------------------------------
@@ -426,6 +435,7 @@ class FindingOut(_ORMModel):
     remediation_md: str | None
     report_md: str | None = None
     evidence_request: FindingEvidenceRequest | None = None
+    evidence_count: int = 0
     created_at: datetime
     updated_at: datetime
 

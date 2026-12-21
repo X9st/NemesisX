@@ -436,6 +436,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/assets/dimensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Dimensions */
+        get: operations["asset_dimensions_api_v1_workspaces__workspace_id__assets_dimensions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/assets/{asset_id}": {
         parameters: {
             query?: never;
@@ -1095,6 +1112,23 @@ export interface components {
             /** Last Seen At */
             last_seen_at?: string | null;
         };
+        /**
+         * AssetDimension
+         * @enum {string}
+         */
+        AssetDimension: "root_domain" | "subdomain" | "ip" | "app" | "service" | "api";
+        /**
+         * AssetDimensionsOut
+         * @description Per-hierarchy asset counts for the asset library dimension tabs.
+         */
+        AssetDimensionsOut: {
+            /** Total */
+            total: number;
+            /** Dimensions */
+            dimensions: {
+                [key: string]: number;
+            };
+        };
         /** AssetOut */
         AssetOut: {
             /**
@@ -1160,6 +1194,7 @@ export interface components {
              * @default 0
              */
             offset?: number;
+            dimension?: components["schemas"]["AssetDimension"] | null;
         };
         /**
          * AssetSource
@@ -1554,6 +1589,11 @@ export interface components {
         /** Envelope[AssetBulkDeleteOut] */
         Envelope_AssetBulkDeleteOut_: {
             data: components["schemas"]["AssetBulkDeleteOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[AssetDimensionsOut] */
+        Envelope_AssetDimensionsOut_: {
+            data: components["schemas"]["AssetDimensionsOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[AssetOut] */
@@ -1957,6 +1997,11 @@ export interface components {
             /** Report Md */
             report_md?: string | null;
             evidence_request?: components["schemas"]["FindingEvidenceRequest"] | null;
+            /**
+             * Evidence Count
+             * @default 0
+             */
+            evidence_count?: number;
             /**
              * Created At
              * Format: date-time
@@ -4436,6 +4481,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_AssetOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    asset_dimensions_api_v1_workspaces__workspace_id__assets_dimensions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AssetDimensionsOut_"];
                 };
             };
             /** @description Validation Error */

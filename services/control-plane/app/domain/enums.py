@@ -29,6 +29,15 @@ class AssetType(StrEnum):
     GIT_REPO = "GIT_REPO"
 
 
+class AssetDimension(StrEnum):
+    ROOT_DOMAIN = "root_domain"
+    SUBDOMAIN = "subdomain"
+    IP = "ip"
+    APP = "app"
+    SERVICE = "service"
+    API = "api"
+
+
 class AssetSource(StrEnum):
     MANUAL = "MANUAL"
     DISCOVERED = "DISCOVERED"

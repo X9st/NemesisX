@@ -2355,6 +2355,57 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/assets/dimensions": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Asset Dimensions",
+        "operationId": "asset_dimensions_api_v1_workspaces__workspace_id__assets_dimensions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Asset Dimensions Api V1 Workspaces  Workspace Id  Assets Dimensions Get",
+                  "$ref": "#/components/schemas/Envelope_AssetDimensionsOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/assets/{asset_id}": {
       "get": {
         "tags": [
@@ -5404,6 +5455,40 @@
         ],
         "title": "AssetCreate"
       },
+      "AssetDimension": {
+        "type": "string",
+        "enum": [
+          "root_domain",
+          "subdomain",
+          "ip",
+          "app",
+          "service",
+          "api"
+        ],
+        "title": "AssetDimension"
+      },
+      "AssetDimensionsOut": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "dimensions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Dimensions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "dimensions"
+        ],
+        "title": "AssetDimensionsOut",
+        "description": "Per-hierarchy asset counts for the asset library dimension tabs."
+      },
       "AssetOut": {
         "properties": {
           "id": {
@@ -5558,6 +5643,16 @@
             "minimum": 0.0,
             "title": "Offset",
             "default": 0
+          },
+          "dimension": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssetDimension"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6663,6 +6758,22 @@
           "meta"
         ],
         "title": "Envelope[AssetBulkDeleteOut]"
+      },
+      "Envelope_AssetDimensionsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AssetDimensionsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[AssetDimensionsOut]"
       },
       "Envelope_AssetOut_": {
         "properties": {
@@ -7788,6 +7899,11 @@
                 "type": "null"
               }
             ]
+          },
+          "evidence_count": {
+            "type": "integer",
+            "title": "Evidence Count",
+            "default": 0
           },
           "created_at": {
             "type": "string",

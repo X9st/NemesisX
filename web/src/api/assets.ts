@@ -3,6 +3,8 @@ import type {
   AssetBulkDeleteOut,
   AssetBulkDeleteRequest,
   AssetCreate,
+  AssetDimension,
+  AssetDimensionsOut,
   AssetOut,
   AssetQueryData,
   AssetQueryRequest,
@@ -15,6 +17,14 @@ export function queryAssets(workspaceId: string, body: AssetQueryRequest): Promi
     body,
   })
 }
+
+export function queryAssetDimensions(
+  workspaceId: string,
+): Promise<AssetDimensionsOut> {
+  return apiFetch<AssetDimensionsOut>(`/workspaces/${workspaceId}/assets/dimensions`)
+}
+
+export type { AssetDimension }
 
 export function createAsset(workspaceId: string, body: AssetCreate): Promise<AssetOut> {
   return apiFetch<AssetOut>(`/workspaces/${workspaceId}/assets`, { method: 'POST', body })

@@ -16,6 +16,7 @@ from app.domain.schemas import (
     AssetBulkDeleteOut,
     AssetBulkDeleteRequest,
     AssetCreate,
+    AssetDimensionsOut,
     AssetOut,
     AssetQueryData,
     AssetQueryRequest,
@@ -46,6 +47,7 @@ async def query_assets(
         query=payload.query,
         limit=payload.limit,
         offset=payload.offset,
+        dimension=payload.dimension,
     )
     data = AssetQueryData(
         items=[AssetOut.model_validate(asset) for asset in result.items],
@@ -77,6 +79,16 @@ async def create_asset(
         actor_ip=get_client_ip(request),
     )
     return envelope(_asset_payload(asset), get_request_id(request))
+
+
+@router.get("/dimensions", responses={200: {"model": Envelope[AssetDimensionsOut]}})
+async def asset_dimensions(
+    request: Request,
+    ctx: WorkspaceContext = _READ,
+) -> dict[str, Any]:
+    total, dimensions = await asset_service.asset_dimension_counts(ctx.session, ctx=ctx)
+    data = AssetDimensionsOut(total=total, dimensions=dimensions)
+    return envelope(data.model_dump(mode="json"), get_request_id(request))
 
 
 @router.get("/{asset_id}", responses={200: {"model": Envelope[AssetOut]}})

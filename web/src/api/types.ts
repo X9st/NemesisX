@@ -21,6 +21,8 @@ export type SecretUpdate = Schemas['SecretUpdate']
 export type SecretRevealOut = Schemas['SecretRevealOut']
 
 export type AssetOut = Schemas['AssetOut']
+export type AssetDimension = Schemas['AssetDimension']
+export type AssetDimensionsOut = Schemas['AssetDimensionsOut']
 export type AssetAggregates = Schemas['AssetAggregates']
 export type AssetQueryData = Schemas['AssetQueryData']
 export type AssetQueryRequest = Schemas['AssetQueryRequest']

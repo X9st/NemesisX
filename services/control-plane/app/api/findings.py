@@ -28,6 +28,7 @@ from app.domain.schemas import Envelope, FindingOut, FindingStatusUpdate, Findin
 from app.domain.services.audit_service import record_audit
 from app.domain.services.finding_report import build_finding_report_markdown
 from app.domain.services.finding_service import (
+    load_finding_evidence_counts,
     load_finding_evidence_requests,
     transition_finding_status,
 )
@@ -43,19 +44,23 @@ workspace_router = APIRouter(
 
 
 def _finding_out(
-    finding: Finding, evidence_request: dict[str, Any] | None = None
+    finding: Finding,
+    evidence_request: dict[str, Any] | None = None,
+    evidence_count: int = 0,
 ) -> dict[str, Any]:
     payload = FindingOut.model_validate(finding).model_dump()
     payload["report_md"] = build_finding_report_markdown(
         finding, evidence_request=evidence_request
     )
     payload["evidence_request"] = evidence_request
+    payload["evidence_count"] = evidence_count
     return FindingOut.model_validate(payload).model_dump(mode="json")
 
 
 async def _load_finding_out(session: DbSession, finding: Finding) -> dict[str, Any]:
     requests = await load_finding_evidence_requests(session, [finding.id])
-    return _finding_out(finding, requests.get(finding.id))
+    counts = await load_finding_evidence_counts(session, [finding.id])
+    return _finding_out(finding, requests.get(finding.id), counts.get(finding.id, 0))
 
 
 @workspace_router.get(
@@ -90,7 +95,10 @@ async def list_workspace_findings(
         .all()
     )
     requests = await load_finding_evidence_requests(ctx.session, [row.id for row in rows])
-    items = [_finding_out(row, requests.get(row.id)) for row in rows]
+    counts = await load_finding_evidence_counts(ctx.session, [row.id for row in rows])
+    items = [
+        _finding_out(row, requests.get(row.id), counts.get(row.id, 0)) for row in rows
+    ]
     return envelope(items, get_request_id(request))
 
 
