@@ -75,6 +75,7 @@ class OrchestratorLifecycleMixin:
         *,
         start_checkpoint_id: uuid.UUID | None,
         branch_name: str | None,
+        extensions_payload: dict[str, Any] | None = None,
     ) -> tuple[CheckpointStateSnapshot, uuid.UUID, str]:
         if start_checkpoint_id is not None:
             node = await session.get(CheckpointNode, start_checkpoint_id)
@@ -106,7 +107,11 @@ class OrchestratorLifecycleMixin:
             branch_name=resolved,
             node_type=CheckpointNodeType.PLAN,
             state_snapshot=snapshot.model_dump(mode="json"),
-            payload={"root": True, "operation_mode": engagement.operation_mode.value},
+            payload={
+                "root": True,
+                "operation_mode": engagement.operation_mode.value,
+                **(extensions_payload or {}),
+            },
         )
         session.add(root)
         await session.flush()

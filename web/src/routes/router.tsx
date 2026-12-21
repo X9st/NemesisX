@@ -18,6 +18,7 @@ import { EngagementsPage } from '@/features/engagements/EngagementsPage'
 import { FindingsPage } from '@/features/findings/FindingsPage'
 import { RunnersPage } from '@/features/runners/RunnersPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
+import { ToolsPage } from '@/features/tools/ToolsPage'
 import { useAuthStore } from '@/stores/authStore'
 
 function RootLayout() {
@@ -149,6 +150,22 @@ const runnersRoute = createRoute({
   component: RunnersPage,
 })
 
+const skillsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/skills',
+  // Offline Monaco Markdown editor is code-split out of the initial bundle.
+  component: lazyRouteComponent(
+    () => import('@/features/skills/SkillsPage'),
+    'SkillsPage',
+  ),
+})
+
+const toolsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/tools',
+  component: ToolsPage,
+})
+
 const settingsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/settings',
@@ -165,6 +182,8 @@ const routeTree = rootRoute.addChildren([
     findingsRoute,
     playbooksRoute,
     runnersRoute,
+    skillsRoute,
+    toolsRoute,
     settingsRoute,
   ]),
 ])

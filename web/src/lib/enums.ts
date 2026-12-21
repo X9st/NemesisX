@@ -8,7 +8,7 @@ export const WORKSPACE_ROLES = [
 ] as const
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number]
 
-export const SECRET_TYPES = ['LLM_KEY', 'GIT_TOKEN', 'TARGET_AUTH', 'WEBHOOK_SECRET'] as const
+export const SECRET_TYPES = ['LLM_KEY', 'GIT_TOKEN', 'TARGET_AUTH', 'WEBHOOK_SECRET', 'MCP_TOKEN'] as const
 export type SecretType = (typeof SECRET_TYPES)[number]
 
 export const ASSET_TYPES = [
@@ -87,6 +87,15 @@ export type LlmTier = (typeof LLM_TIERS)[number]
 
 export const LLM_HEALTH_STATUSES = ['HEALTHY', 'DEGRADED', 'DISABLED'] as const
 export type LlmHealthStatus = (typeof LLM_HEALTH_STATUSES)[number]
+
+export const SKILL_SOURCE_TYPES = ['manual', 'import_md', 'import_zip', 'builtin'] as const
+export type SkillSourceType = (typeof SKILL_SOURCE_TYPES)[number]
+
+export const MCP_TRANSPORTS = ['streamable_http', 'sse'] as const
+export type McpTransport = (typeof MCP_TRANSPORTS)[number]
+
+export const MCP_SERVER_STATUSES = ['UNKNOWN', 'CONNECTED', 'ERROR'] as const
+export type McpServerStatus = (typeof MCP_SERVER_STATUSES)[number]
 
 export const CHANNEL_TYPES = [
   'FEISHU',

@@ -15,6 +15,8 @@ from app.api.archive import workspace_router as archive_workspace_router
 from app.api.assets import router as assets_router
 from app.api.audit_logs import router as audit_logs_router
 from app.api.auth import router as auth_router
+from app.api.builtin_tools import router as builtin_tools_router
+from app.api.custom_tools import router as custom_tools_router
 from app.api.engagement_deletion import (
     engagement_router as deletion_engagement_router,
 )
@@ -29,6 +31,7 @@ from app.api.findings import workspace_router as workspace_findings_router
 from app.api.health import router as health_router
 from app.api.llm_endpoints import router as llm_endpoints_router
 from app.api.llm_endpoints import workspace_router as workspace_llm_endpoints_router
+from app.api.mcp_servers import router as mcp_servers_router
 from app.api.members import router as members_router
 from app.api.meta import router as meta_router
 from app.api.notifications import router as notifications_router
@@ -42,6 +45,7 @@ from app.api.runners import router as runners_router
 from app.api.runners import token_router as runner_tokens_router
 from app.api.runners import workspace_router as workspace_runners_router
 from app.api.secrets import router as secrets_router
+from app.api.skills import router as skills_router
 from app.api.workspaces import router as workspaces_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -158,6 +162,10 @@ def create_app(
         workspaces_router,
         members_router,
         secrets_router,
+        skills_router,
+        builtin_tools_router,
+        mcp_servers_router,
+        custom_tools_router,
         assets_router,
         audit_logs_router,
         workspace_engagements_router,

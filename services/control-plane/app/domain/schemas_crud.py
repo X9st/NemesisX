@@ -49,6 +49,9 @@ class EngagementUpdate(BaseModel):
     operation_mode: OperationMode | None = None
     runner_selector: dict[str, str] | None = None
     safety_policy: dict[str, Any] | None = None
+    skill_ids: list[uuid.UUID] | None = None
+    mcp_server_ids: list[uuid.UUID] | None = None
+    custom_tool_ids: list[uuid.UUID] | None = None
 
     @field_validator("runner_selector")
     @classmethod

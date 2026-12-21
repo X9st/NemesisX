@@ -16,6 +16,7 @@ from app.domain.enums import CheckpointNodeType, EngagementStatus
 from app.domain.models.engagement import Engagement
 from app.engine.llm_router import ModelRouter
 from app.engine.memory import Embedder, HashEmbedder
+from app.engine.orchestrator_extensions import load_engagement_extensions
 from app.engine.orchestrator_lifecycle import OrchestratorLifecycleMixin
 from app.engine.orchestrator_tools import OrchestratorToolsMixin
 from app.engine.orchestrator_types import OrchestratorConfig, RunSummary
@@ -84,11 +85,19 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
             if engagement is None:
                 raise NotFoundError("Engagement not found")
 
+            extensions = await load_engagement_extensions(session, engagement, self._tools)
+            tool_registry = extensions.registry
+            extensions_meta = {
+                "skills": extensions.skills_meta,
+                "mcp_servers": extensions.mcp_servers_meta,
+                "custom_tools": extensions.custom_tools_meta,
+            }
             snapshot, parent_id, resolved_branch = await self._prepare_branch(
                 session,
                 engagement,
                 start_checkpoint_id=start_checkpoint_id,
                 branch_name=branch_name,
+                extensions_payload=extensions_meta,
             )
             effective_instruction = instruction_override or await self._fork_instruction(
                 session, engagement_id, start_checkpoint_id
@@ -173,7 +182,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                     experiences_text = await self._retrieve_experiences(
                         session, engagement, snapshot
                     )
-                    tools = self._tools.list_tools(mode)
+                    tools = tool_registry.list_tools(mode)
                     strategist = await self._strategist.decide(
                         snapshot=snapshot,
                         tools=tools,
@@ -183,6 +192,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         workspace_id=engagement.workspace_id,
                         engagement_id=engagement.id,
                         extra_note=effective_instruction,
+                        skills_text=extensions.skills_text,
                     )
                     self._add_usage(snapshot, engagement, strategist.response)
                     context_tokens += strategist.response.usage.total_tokens
@@ -243,6 +253,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         operation_mode=mode,
                         workspace_id=engagement.workspace_id,
                         engagement_id=engagement.id,
+                        skills_text=extensions.skills_text,
                     )
                     self._add_usage(snapshot, engagement, operator.response)
                     context_tokens += operator.response.usage.total_tokens
@@ -262,10 +273,10 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         raw_arguments if isinstance(raw_arguments, dict) else {}
                     )
                     step_hash = action_hash(tool_name, arguments)
-                    spec = self._tools.get(tool_name)
+                    spec = tool_registry.get(tool_name)
                     tool_error = False
                     tool_started = time.monotonic()
-                    if spec is None or not self._tools.is_visible(tool_name, mode):
+                    if spec is None or not tool_registry.is_visible(tool_name, mode):
                         result: dict[str, Any] = {
                             "error": f"tool {tool_name!r} is unavailable in {mode} mode",
                             "status_code": 0,
@@ -309,6 +320,7 @@ class Orchestrator(OrchestratorLifecycleMixin, OrchestratorToolsMixin):
                         "action_hash": step_hash,
                         "duration_ms": duration_ms,
                         "result": self._summarize_result(result),
+                        **extensions_meta,
                     }
                     parent_id = await self._save_checkpoint(
                         session,

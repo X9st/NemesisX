@@ -19,6 +19,7 @@ from app.domain.enums import EngagementStatus, WorkspaceRole
 from app.domain.models.engagement import Engagement
 from app.domain.models.identity import User, Workspace, WorkspaceMember
 from app.domain.services.audit_service import record_audit
+from app.domain.services.builtin_skills import ensure_builtin_skills
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -84,6 +85,7 @@ async def create_workspace(
         )
     )
     await session.flush()
+    await ensure_builtin_skills(session, workspace.id)
     await record_audit(
         session,
         workspace_id=workspace.id,

@@ -48,6 +48,7 @@ export function SecretsSection() {
   const [llmKey, setLlmKey] = useState('')
   const [gitToken, setGitToken] = useState('')
   const [webhookSecret, setWebhookSecret] = useState('')
+  const [mcpToken, setMcpToken] = useState('')
   const [authRows, setAuthRows] = useState<KeyValueRow[]>([createKeyValueRow()])
   const [drawerError, setDrawerError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -76,6 +77,7 @@ export function SecretsSection() {
     setLlmKey('')
     setGitToken('')
     setWebhookSecret('')
+    setMcpToken('')
     setAuthRows([createKeyValueRow()])
     setDrawerError(null)
   }
@@ -92,6 +94,7 @@ export function SecretsSection() {
     setLlmKey('')
     setGitToken('')
     setWebhookSecret('')
+    setMcpToken('')
     setAuthRows([createKeyValueRow()])
     setDrawerError(null)
     setDrawerOpen(true)
@@ -139,6 +142,17 @@ export function SecretsSection() {
         return undefined
       }
       return { secret: value }
+    }
+    if (secretType === 'MCP_TOKEN') {
+      const value = mcpToken.trim()
+      if (!value) {
+        if (requireValue) {
+          setDrawerError('请输入 MCP 服务 Token')
+          return null
+        }
+        return undefined
+      }
+      return { token: value }
     }
     const record = keyValueRowsToRecord(authRows)
     if (Object.keys(record).length === 0) {
@@ -453,6 +467,28 @@ export function SecretsSection() {
                 value={webhookSecret}
                 onChange={(event) => setWebhookSecret(event.target.value)}
                 placeholder="输入签名密钥"
+                className="font-mono"
+              />
+            </Field>
+          ) : null}
+
+          {secretType === 'MCP_TOKEN' ? (
+            <Field
+              label={editingSecret ? '新的 MCP Token（可选）' : 'MCP Token'}
+              htmlFor="secret-mcp-token"
+              hint={
+                editingSecret
+                  ? '留空保持现有 Token 不变；填写后将轮换为新值'
+                  : '用于 MCP 服务 Authorization: Bearer 认证'
+              }
+            >
+              <Input
+                id="secret-mcp-token"
+                type="password"
+                autoComplete="new-password"
+                value={mcpToken}
+                onChange={(event) => setMcpToken(event.target.value)}
+                placeholder="输入 MCP 服务 Token"
                 className="font-mono"
               />
             </Field>

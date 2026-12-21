@@ -53,6 +53,18 @@ from app.domain.schemas_crud import RunnerTokenOut as RunnerTokenOut
 from app.domain.schemas_crud import RunnerTokenRequest as RunnerTokenRequest
 from app.domain.schemas_crud import RunnerUpdate as RunnerUpdate
 from app.domain.schemas_crud import SecretUpdate as SecretUpdate
+from app.domain.schemas_ext import BuiltinToolOut as BuiltinToolOut
+from app.domain.schemas_ext import BuiltinToolUpdate as BuiltinToolUpdate
+from app.domain.schemas_ext import CustomToolCreate as CustomToolCreate
+from app.domain.schemas_ext import CustomToolOut as CustomToolOut
+from app.domain.schemas_ext import CustomToolUpdate as CustomToolUpdate
+from app.domain.schemas_ext import McpServerCreate as McpServerCreate
+from app.domain.schemas_ext import McpServerOut as McpServerOut
+from app.domain.schemas_ext import McpServerUpdate as McpServerUpdate
+from app.domain.schemas_ext import McpToolOut as McpToolOut
+from app.domain.schemas_ext import SkillCreate as SkillCreate
+from app.domain.schemas_ext import SkillOut as SkillOut
+from app.domain.schemas_ext import SkillUpdate as SkillUpdate
 
 
 class _ORMModel(BaseModel):
@@ -251,6 +263,11 @@ class EngagementCreate(BaseModel):
     runner_selector: dict[str, str] = Field(default_factory=dict)
     safety_policy: dict[str, Any] = Field(default_factory=dict)
     source_code_ref: dict[str, Any] | None = None
+    # None means "inherit all enabled workspace extensions"; a list (even
+    # empty) pins the exact bindings for this engagement.
+    skill_ids: list[uuid.UUID] | None = None
+    mcp_server_ids: list[uuid.UUID] | None = None
+    custom_tool_ids: list[uuid.UUID] | None = None
 
 
 class FindingCounts(BaseModel):
@@ -272,6 +289,9 @@ class EngagementOut(_ORMModel):
     safety_policy: dict[str, Any]
     terminal_reason: str | None
     token_usage: dict[str, Any]
+    skill_ids: list[uuid.UUID] = Field(default_factory=list)
+    mcp_server_ids: list[uuid.UUID] = Field(default_factory=list)
+    custom_tool_ids: list[uuid.UUID] = Field(default_factory=list)
     finding_counts: FindingCounts = Field(default_factory=FindingCounts)
     created_at: datetime
     updated_at: datetime

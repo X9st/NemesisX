@@ -41,6 +41,8 @@ class Permission(StrEnum):
     FINDING_TRIAGE_STATUS = "finding:triage_status"
     PLAYBOOK_EXECUTE_RETEST = "playbook:execute_retest"
     EVIDENCE_EXPORT_RAW = "evidence:export_raw"
+    # External extensions (skills, MCP servers, custom sandbox tools)
+    EXTENSION_MANAGE = "extension:manage"
 
 
 ALL_PERMISSIONS: frozenset[Permission] = frozenset(Permission)
@@ -57,6 +59,7 @@ _OPERATOR_PERMISSIONS: frozenset[Permission] = frozenset(
         Permission.FINDING_TRIAGE_STATUS,
         Permission.PLAYBOOK_EXECUTE_RETEST,
         Permission.EVIDENCE_EXPORT_RAW,
+        Permission.EXTENSION_MANAGE,
     }
 )
 

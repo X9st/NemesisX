@@ -6,6 +6,12 @@ from app.domain.models.asset import Asset, ScopeRule
 from app.domain.models.audit import AuditLog
 from app.domain.models.base import Base
 from app.domain.models.engagement import CheckpointNode, Engagement, SideQuestion
+from app.domain.models.extensions import (
+    BuiltinToolOverride,
+    CustomTool,
+    McpServer,
+    Skill,
+)
 from app.domain.models.finding import (
     EvidenceCapsule,
     Finding,
@@ -33,13 +39,16 @@ __all__ = [
     "Asset",
     "AuditLog",
     "Base",
+    "BuiltinToolOverride",
     "CheckpointNode",
+    "CustomTool",
     "Engagement",
     "EvidenceCapsule",
     "ExperienceMemory",
     "Finding",
     "LlmEndpoint",
     "LlmInvocationLog",
+    "McpServer",
     "NotificationChannel",
     "NotificationRule",
     "Playbook",
@@ -49,6 +58,7 @@ __all__ = [
     "ScopeRule",
     "SecretVault",
     "SideQuestion",
+    "Skill",
     "SystemSetting",
     "User",
     "Workspace",

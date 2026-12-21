@@ -16,6 +16,7 @@ export const PERMISSIONS = [
   'finding:triage_status',
   'playbook:execute_retest',
   'evidence:export_raw',
+  'extension:manage',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]
@@ -42,6 +43,7 @@ const OPERATOR_PERMISSIONS: readonly Permission[] = [
   'finding:triage_status',
   'playbook:execute_retest',
   'evidence:export_raw',
+  'extension:manage',
 ]
 
 const AUDITOR_PERMISSIONS: readonly Permission[] = [

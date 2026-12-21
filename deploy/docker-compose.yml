@@ -139,6 +139,7 @@ services:
       GRPC_TLS_EXTRA_SANS: ${GRPC_TLS_EXTRA_SANS:-control-plane,localhost,127.0.0.1}
       RUNNER_AUTO_BOOTSTRAP_TOKEN: ${RUNNER_AUTO_BOOTSTRAP_TOKEN:-nemesisx-local-bootstrap-token}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
     ports:
       - "${CONTROL_PLANE_PORT:-8000}:8000"
       - "${GRPC_ENROLL_PORT:-7443}:7443"

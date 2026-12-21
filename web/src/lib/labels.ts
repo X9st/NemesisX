@@ -12,9 +12,12 @@ import type {
   LlmHealthStatus,
   LlmProvider,
   LlmTier,
+  McpServerStatus,
+  McpTransport,
   PlaybookFormat,
   RunnerStatus,
   SecretType,
+  SkillSourceType,
 } from '@/lib/enums'
 
 export const BRANCH_MAIN_LABEL = '主路径'
@@ -77,6 +80,7 @@ export const SECRET_TYPE_LABEL: Record<SecretType, string> = {
   GIT_TOKEN: '代码仓库访问令牌',
   TARGET_AUTH: '目标系统凭证',
   WEBHOOK_SECRET: '通知签名密钥',
+  MCP_TOKEN: 'MCP 服务 Token',
 }
 
 export function secretTypeLabel(value: string): string {
@@ -125,6 +129,49 @@ export function llmHealthLabel(value: string): string {
 
 export function llmHealthTone(value: string): Tone {
   return LLM_HEALTH_TONE[value as LlmHealthStatus] ?? 'neutral'
+}
+
+// ---------------------------------------------------------------------------
+// Skills & external tools
+// ---------------------------------------------------------------------------
+export const SKILL_SOURCE_LABEL: Record<SkillSourceType, string> = {
+  manual: '手动创建',
+  import_md: 'Markdown 导入',
+  import_zip: '技能包导入',
+  builtin: '系统预置',
+}
+
+export function skillSourceLabel(value: string): string {
+  return SKILL_SOURCE_LABEL[value as SkillSourceType] ?? value
+}
+
+export const MCP_TRANSPORT_LABEL: Record<McpTransport, string> = {
+  streamable_http: 'Streamable HTTP',
+  sse: 'SSE',
+}
+
+export function mcpTransportLabel(value: string): string {
+  return MCP_TRANSPORT_LABEL[value as McpTransport] ?? value
+}
+
+export const MCP_STATUS_LABEL: Record<McpServerStatus, string> = {
+  UNKNOWN: '待同步',
+  CONNECTED: '连接正常',
+  ERROR: '连接异常',
+}
+
+export const MCP_STATUS_TONE: Record<McpServerStatus, Tone> = {
+  UNKNOWN: 'neutral',
+  CONNECTED: 'ok',
+  ERROR: 'danger',
+}
+
+export function mcpStatusLabel(value: string): string {
+  return MCP_STATUS_LABEL[value as McpServerStatus] ?? value
+}
+
+export function mcpStatusTone(value: string): Tone {
+  return MCP_STATUS_TONE[value as McpServerStatus] ?? 'neutral'
 }
 
 // ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@ _STATUS_CODES: dict[int, tuple[str, str]] = {
     405: ("Method Not Allowed", "method_not_allowed"),
     409: ("Conflict", "conflict"),
     422: ("Unprocessable Content", "validation_error"),
+    502: ("Bad Gateway", "bad_gateway"),
     503: ("Service Unavailable", "service_unavailable"),
     504: ("Gateway Timeout", "gateway_timeout"),
     500: ("Internal Server Error", "internal_error"),
@@ -87,6 +88,12 @@ class UnprocessableError(AppError):
     status_code = 422
     title = "Unprocessable Content"
     code = "unprocessable"
+
+
+class BadGatewayError(AppError):
+    status_code = 502
+    title = "Bad Gateway"
+    code = "bad_gateway"
 
 
 class ServiceUnavailableError(AppError):

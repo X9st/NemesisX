@@ -17,6 +17,7 @@ class SecretType(StrEnum):
     GIT_TOKEN = "GIT_TOKEN"
     TARGET_AUTH = "TARGET_AUTH"
     WEBHOOK_SECRET = "WEBHOOK_SECRET"
+    MCP_TOKEN = "MCP_TOKEN"
 
 
 class AssetType(StrEnum):
@@ -162,3 +163,21 @@ class NotificationChannelType(StrEnum):
     SLACK = "SLACK"
     EMAIL = "EMAIL"
     WEBHOOK = "WEBHOOK"
+
+
+class SkillSourceType(StrEnum):
+    MANUAL = "manual"
+    IMPORT_MD = "import_md"
+    IMPORT_ZIP = "import_zip"
+    BUILTIN = "builtin"
+
+
+class McpTransport(StrEnum):
+    SSE = "sse"
+    STREAMABLE_HTTP = "streamable_http"
+
+
+class McpServerStatus(StrEnum):
+    UNKNOWN = "UNKNOWN"
+    CONNECTED = "CONNECTED"
+    ERROR = "ERROR"

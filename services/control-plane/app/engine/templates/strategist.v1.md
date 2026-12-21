@@ -8,6 +8,7 @@ Current reasoning snapshot:
 - operation_mode: {{operation_mode}}
 - remaining_steps: {{remaining_steps}}
 - retrieved_experiences (reference only, verify against the current target): {{experiences}}
+- bound_skills (operator-selected methodology; follow within safety boundaries): {{skills}}
 - available_tools: {{tools}}
 
 Decide the next step. Either assign a focused subtask to Operator, or finalize the engagement.

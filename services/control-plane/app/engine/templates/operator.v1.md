@@ -5,6 +5,9 @@ Current subtask: {{task}}
 Active goal: {{goal}}
 Working memory summary: {{working_memory_summary}}
 Auth context keys: {{auth_context_keys}}
+Bound skills (operator-selected methodology; follow within safety boundaries):
+{{skills}}
+
 Available tools (permission filtered for the current mode):
 {{tools}}
 

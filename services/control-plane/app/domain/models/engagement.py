@@ -62,6 +62,16 @@ class Engagement(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     safety_policy: Mapped[dict[str, Any]] = _jsonb_object()
     terminal_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
     token_usage: Mapped[dict[str, Any]] = _jsonb_object()
+    # Bound external extensions (resolved at creation; explicit lists).
+    skill_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    mcp_server_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    custom_tool_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
 
 
 class CheckpointNode(UUIDPrimaryKeyMixin, TimestampMixin, Base):

@@ -98,6 +98,7 @@ class StrategistRole(_BaseRole):
         workspace_id: uuid.UUID | None,
         engagement_id: uuid.UUID | None,
         extra_note: str = "",
+        skills_text: str = "",
     ) -> RoleCallResult:
         values: dict[str, Any] = {
             "active_goals": json.dumps(snapshot.active_goals, ensure_ascii=False),
@@ -111,6 +112,7 @@ class StrategistRole(_BaseRole):
             "operation_mode": operation_mode,
             "remaining_steps": remaining_steps,
             "experiences": experiences_text or "none",
+            "skills": skills_text or "none",
             "tools": _tools_json(tools),
         }
         response = await self._call(
@@ -140,6 +142,7 @@ class OperatorRole(_BaseRole):
         operation_mode: str,
         workspace_id: uuid.UUID | None,
         engagement_id: uuid.UUID | None,
+        skills_text: str = "",
     ) -> RoleCallResult:
         values: dict[str, Any] = {
             "operation_mode": operation_mode,
@@ -147,6 +150,7 @@ class OperatorRole(_BaseRole):
             "goal": goal,
             "working_memory_summary": snapshot.working_memory_summary or "none",
             "auth_context_keys": ", ".join(sorted(snapshot.auth_context)) or "none",
+            "skills": skills_text or "none",
             "tools": _tools_json(tools),
         }
         response = await self._call(

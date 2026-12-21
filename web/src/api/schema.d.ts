@@ -222,6 +222,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Skills */
+        get: operations["list_skills_api_v1_workspaces__workspace_id__skills_get"];
+        put?: never;
+        /** Create Skill */
+        post: operations["create_skill_api_v1_workspaces__workspace_id__skills_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/skills/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Skill */
+        post: operations["import_skill_api_v1_workspaces__workspace_id__skills_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/skills/{skill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Skill */
+        get: operations["get_skill_api_v1_workspaces__workspace_id__skills__skill_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Skill */
+        delete: operations["delete_skill_api_v1_workspaces__workspace_id__skills__skill_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Skill */
+        patch: operations["update_skill_api_v1_workspaces__workspace_id__skills__skill_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/builtin-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Builtin Tools */
+        get: operations["list_builtin_tools_api_v1_workspaces__workspace_id__builtin_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/builtin-tools/{tool_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Reset Builtin Tool */
+        delete: operations["reset_builtin_tool_api_v1_workspaces__workspace_id__builtin_tools__tool_name__delete"];
+        options?: never;
+        head?: never;
+        /** Update Builtin Tool */
+        patch: operations["update_builtin_tool_api_v1_workspaces__workspace_id__builtin_tools__tool_name__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Mcp Servers */
+        get: operations["list_mcp_servers_api_v1_workspaces__workspace_id__mcp_servers_get"];
+        put?: never;
+        /** Create Mcp Server */
+        post: operations["create_mcp_server_api_v1_workspaces__workspace_id__mcp_servers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/mcp-servers/{server_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Mcp Server */
+        get: operations["get_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Mcp Server */
+        delete: operations["delete_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Mcp Server */
+        patch: operations["update_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/mcp-servers/{server_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Mcp Server */
+        post: operations["sync_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/custom-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Custom Tools */
+        get: operations["list_custom_tools_api_v1_workspaces__workspace_id__custom_tools_get"];
+        put?: never;
+        /** Create Custom Tool */
+        post: operations["create_custom_tool_api_v1_workspaces__workspace_id__custom_tools_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/custom-tools/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Custom Tool */
+        get: operations["get_custom_tool_api_v1_workspaces__workspace_id__custom_tools__tool_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Custom Tool */
+        delete: operations["delete_custom_tool_api_v1_workspaces__workspace_id__custom_tools__tool_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Custom Tool */
+        patch: operations["update_custom_tool_api_v1_workspaces__workspace_id__custom_tools__tool_id__patch"];
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/assets/query": {
         parameters: {
             query?: never;
@@ -1004,6 +1184,53 @@ export interface components {
              */
             created_at: string;
         };
+        /** Body_import_skill_api_v1_workspaces__workspace_id__skills_import_post */
+        Body_import_skill_api_v1_workspaces__workspace_id__skills_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** BuiltinToolOut */
+        BuiltinToolOut: {
+            /** Name */
+            name: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string;
+            /** Category */
+            category: string;
+            /** Bound Roles */
+            bound_roles: string[];
+            /** Requires Active Mode */
+            requires_active_mode: boolean;
+            /** Parameters Schema */
+            parameters_schema: {
+                [key: string]: unknown;
+            };
+            /** Call Count */
+            call_count: number;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /** Custom Prompt */
+            custom_prompt: string | null;
+            /** Is Core */
+            is_core: boolean;
+        };
+        /** BuiltinToolUpdate */
+        BuiltinToolUpdate: {
+            /** Is Enabled */
+            is_enabled?: boolean | null;
+            /** Custom Prompt */
+            custom_prompt?: string | null;
+            /**
+             * Reset To Default
+             * @default false
+             */
+            reset_to_default?: boolean;
+        };
         /**
          * CheckpointNodeType
          * @enum {string}
@@ -1039,6 +1266,86 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** CustomToolCreate */
+        CustomToolCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** Parameters Schema */
+            parameters_schema?: {
+                [key: string]: unknown;
+            };
+            /** Command Template */
+            command_template: string;
+            /**
+             * Requires Active Mode
+             * @default true
+             */
+            requires_active_mode?: boolean;
+            /**
+             * Is Enabled
+             * @default true
+             */
+            is_enabled?: boolean;
+        };
+        /** CustomToolOut */
+        CustomToolOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Parameters Schema */
+            parameters_schema: {
+                [key: string]: unknown;
+            };
+            /** Command Template */
+            command_template: string;
+            /** Requires Active Mode */
+            requires_active_mode: boolean;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** CustomToolUpdate */
+        CustomToolUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Parameters Schema */
+            parameters_schema?: {
+                [key: string]: unknown;
+            } | null;
+            /** Command Template */
+            command_template?: string | null;
+            /** Requires Active Mode */
+            requires_active_mode?: boolean | null;
+            /** Is Enabled */
+            is_enabled?: boolean | null;
         };
         /** DeliveryResult */
         DeliveryResult: {
@@ -1079,6 +1386,12 @@ export interface components {
             source_code_ref?: {
                 [key: string]: unknown;
             } | null;
+            /** Skill Ids */
+            skill_ids?: string[] | null;
+            /** Mcp Server Ids */
+            mcp_server_ids?: string[] | null;
+            /** Custom Tool Ids */
+            custom_tool_ids?: string[] | null;
         };
         /**
          * EngagementDeleteOptions
@@ -1157,6 +1470,12 @@ export interface components {
             token_usage: {
                 [key: string]: unknown;
             };
+            /** Skill Ids */
+            skill_ids?: string[];
+            /** Mcp Server Ids */
+            mcp_server_ids?: string[];
+            /** Custom Tool Ids */
+            custom_tool_ids?: string[];
             finding_counts?: components["schemas"]["FindingCounts"];
             /**
              * Created At
@@ -1189,6 +1508,12 @@ export interface components {
             safety_policy?: {
                 [key: string]: unknown;
             } | null;
+            /** Skill Ids */
+            skill_ids?: string[] | null;
+            /** Mcp Server Ids */
+            mcp_server_ids?: string[] | null;
+            /** Custom Tool Ids */
+            custom_tool_ids?: string[] | null;
         };
         /** Envelope[AssetBulkDeleteOut] */
         Envelope_AssetBulkDeleteOut_: {
@@ -1205,9 +1530,19 @@ export interface components {
             data: components["schemas"]["AssetQueryData"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[BuiltinToolOut] */
+        Envelope_BuiltinToolOut_: {
+            data: components["schemas"]["BuiltinToolOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[CheckpointOut] */
         Envelope_CheckpointOut_: {
             data: components["schemas"]["CheckpointOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[CustomToolOut] */
+        Envelope_CustomToolOut_: {
+            data: components["schemas"]["CustomToolOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[EngagementOut] */
@@ -1233,6 +1568,11 @@ export interface components {
         /** Envelope[LlmEndpointProbeOut] */
         Envelope_LlmEndpointProbeOut_: {
             data: components["schemas"]["LlmEndpointProbeOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[McpServerOut] */
+        Envelope_McpServerOut_: {
+            data: components["schemas"]["McpServerOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[MemberOut] */
@@ -1300,6 +1640,11 @@ export interface components {
             data: components["schemas"]["SideQuestionOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[SkillOut] */
+        Envelope_SkillOut_: {
+            data: components["schemas"]["SkillOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[TokenResponse] */
         Envelope_TokenResponse_: {
             data: components["schemas"]["TokenResponse"];
@@ -1329,10 +1674,22 @@ export interface components {
             data: components["schemas"]["AuditLogOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[list[BuiltinToolOut]] */
+        Envelope_list_BuiltinToolOut__: {
+            /** Data */
+            data: components["schemas"]["BuiltinToolOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[list[CheckpointOut]] */
         Envelope_list_CheckpointOut__: {
             /** Data */
             data: components["schemas"]["CheckpointOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[list[CustomToolOut]] */
+        Envelope_list_CustomToolOut__: {
+            /** Data */
+            data: components["schemas"]["CustomToolOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[EngagementOut]] */
@@ -1351,6 +1708,12 @@ export interface components {
         Envelope_list_LlmEndpointOut__: {
             /** Data */
             data: components["schemas"]["LlmEndpointOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[list[McpServerOut]] */
+        Envelope_list_McpServerOut__: {
+            /** Data */
+            data: components["schemas"]["McpServerOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[MemberOut]] */
@@ -1393,6 +1756,12 @@ export interface components {
         Envelope_list_SideQuestionOut__: {
             /** Data */
             data: components["schemas"]["SideQuestionOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[list[SkillOut]] */
+        Envelope_list_SkillOut__: {
+            /** Data */
+            data: components["schemas"]["SkillOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[WorkspaceOut]] */
@@ -1651,6 +2020,117 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** McpServerCreate */
+        McpServerCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** @default streamable_http */
+            transport?: components["schemas"]["McpTransport"];
+            /** Endpoint Url */
+            endpoint_url: string;
+            /** Secret Id */
+            secret_id?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /**
+             * Is Enabled
+             * @default true
+             */
+            is_enabled?: boolean;
+        };
+        /** McpServerOut */
+        McpServerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            transport: components["schemas"]["McpTransport"];
+            /** Endpoint Url */
+            endpoint_url: string;
+            /** Secret Id */
+            secret_id: string | null;
+            /** Is Enabled */
+            is_enabled: boolean;
+            /** Cached Tools */
+            cached_tools: components["schemas"]["McpToolOut"][];
+            /** Last Synced At */
+            last_synced_at: string | null;
+            status: components["schemas"]["McpServerStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * McpServerStatus
+         * @enum {string}
+         */
+        McpServerStatus: "UNKNOWN" | "CONNECTED" | "ERROR";
+        /** McpServerUpdate */
+        McpServerUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            transport?: components["schemas"]["McpTransport"] | null;
+            /** Endpoint Url */
+            endpoint_url?: string | null;
+            /** Secret Id */
+            secret_id?: string | null;
+            /** Api Key */
+            api_key?: string | null;
+            /** Is Enabled */
+            is_enabled?: boolean | null;
+        };
+        /**
+         * McpToolOut
+         * @description Cached MCP tool descriptor (JSON Schema preserved verbatim).
+         */
+        McpToolOut: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** Inputschema */
+            inputSchema?: {
+                [key: string]: unknown;
+            };
+            /** Annotations */
+            annotations?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * McpTransport
+         * @enum {string}
+         */
+        McpTransport: "sse" | "streamable_http";
         /** MemberAdd */
         MemberAdd: {
             /**
@@ -2214,7 +2694,7 @@ export interface components {
          * SecretType
          * @enum {string}
          */
-        SecretType: "LLM_KEY" | "GIT_TOKEN" | "TARGET_AUTH" | "WEBHOOK_SECRET";
+        SecretType: "LLM_KEY" | "GIT_TOKEN" | "TARGET_AUTH" | "WEBHOOK_SECRET" | "MCP_TOKEN";
         /** SecretUpdate */
         SecretUpdate: {
             /** Name */
@@ -2272,6 +2752,84 @@ export interface components {
             question: string;
             /** Checkpoint Node Id */
             checkpoint_node_id?: string | null;
+        };
+        /** SkillCreate */
+        SkillCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** Content */
+            content: string;
+            /** Tags */
+            tags?: string[];
+            /**
+             * Is Enabled
+             * @default true
+             */
+            is_enabled?: boolean;
+        };
+        /** SkillOut */
+        SkillOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Content */
+            content: string;
+            /** Tags */
+            tags: string[];
+            source_type: components["schemas"]["SkillSourceType"];
+            /** Is Enabled */
+            is_enabled: boolean;
+            /**
+             * Call Count
+             * @default 0
+             */
+            call_count?: number;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * SkillSourceType
+         * @enum {string}
+         */
+        SkillSourceType: "manual" | "import_md" | "import_zip" | "builtin";
+        /** SkillUpdate */
+        SkillUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Content */
+            content?: string | null;
+            /** Tags */
+            tags?: string[] | null;
+            /** Is Enabled */
+            is_enabled?: boolean | null;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -3012,6 +3570,676 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_SecretRevealOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_skills_api_v1_workspaces__workspace_id__skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_SkillOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_skill_api_v1_workspaces__workspace_id__skills_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SkillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_skill_api_v1_workspaces__workspace_id__skills_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_skill_api_v1_workspaces__workspace_id__skills_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SkillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_skill_api_v1_workspaces__workspace_id__skills__skill_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SkillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_skill_api_v1_workspaces__workspace_id__skills__skill_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_skill_api_v1_workspaces__workspace_id__skills__skill_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                skill_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_SkillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_builtin_tools_api_v1_workspaces__workspace_id__builtin_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_BuiltinToolOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_builtin_tool_api_v1_workspaces__workspace_id__builtin_tools__tool_name__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_name: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_BuiltinToolOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_builtin_tool_api_v1_workspaces__workspace_id__builtin_tools__tool_name__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_name: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuiltinToolUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_BuiltinToolOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mcp_servers_api_v1_workspaces__workspace_id__mcp_servers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_McpServerOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_mcp_server_api_v1_workspaces__workspace_id__mcp_servers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_McpServerOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_McpServerOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_McpServerOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_mcp_server_api_v1_workspaces__workspace_id__mcp_servers__server_id__sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_McpServerOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_custom_tools_api_v1_workspaces__workspace_id__custom_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_CustomToolOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_custom_tool_api_v1_workspaces__workspace_id__custom_tools_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomToolCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomToolOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_custom_tool_api_v1_workspaces__workspace_id__custom_tools__tool_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomToolOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_custom_tool_api_v1_workspaces__workspace_id__custom_tools__tool_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_custom_tool_api_v1_workspaces__workspace_id__custom_tools__tool_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tool_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomToolUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CustomToolOut_"];
                 };
             };
             /** @description Validation Error */

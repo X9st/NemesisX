@@ -10,9 +10,11 @@ import {
   LayoutDashboard,
   Layers,
   Moon,
+  Plug,
   Plus,
   Search,
   Settings,
+  Sparkles,
   Swords,
   type LucideIcon,
 } from 'lucide-react'
@@ -68,7 +70,16 @@ export function CommandPalette() {
   }, [open])
 
   const commands = useMemo<CommandItem[]>(() => {
-    type NavTarget = '/' | '/engagements' | '/assets' | '/findings' | '/playbooks' | '/runners' | '/settings'
+    type NavTarget =
+      | '/'
+      | '/engagements'
+      | '/assets'
+      | '/findings'
+      | '/playbooks'
+      | '/skills'
+      | '/tools'
+      | '/runners'
+      | '/settings'
     const go = (to: NavTarget) => (): void => {
       close()
       navigate({ to })
@@ -79,6 +90,8 @@ export function CommandPalette() {
       { id: 'nav-assets', group: '导航', label: '全局资产库', hint: '/assets', keywords: 'asset zichan inventory', icon: Boxes, run: go('/assets') },
       { id: 'nav-findings', group: '导航', label: '漏洞中心', hint: '/findings', keywords: 'finding loudong vuln', icon: Bug, run: go('/findings') },
       { id: 'nav-playbooks', group: '导航', label: '复测脚本库', hint: '/playbooks', keywords: 'playbook juben script jiaben retest fuce', icon: BookOpen, run: go('/playbooks') },
+      { id: 'nav-skills', group: '导航', label: '技能库', hint: '/skills', keywords: 'skill jineng ku methodology waibu daoru', icon: Sparkles, run: go('/skills') },
+      { id: 'nav-tools', group: '导航', label: '工具与 MCP', hint: '/tools', keywords: 'tool mcp plug gongju zidingyi shapan', icon: Plug, run: go('/tools') },
       { id: 'nav-runners', group: '导航', label: '扫描节点', hint: '/runners', keywords: 'runner jiedian node saomiao', icon: Cpu, run: go('/runners') },
       { id: 'nav-settings', group: '导航', label: '系统与工作空间设置', hint: '/settings', keywords: 'settings shezhi workspace member vault', icon: Settings, run: go('/settings') },
       {

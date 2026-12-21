@@ -23,6 +23,7 @@ from app.domain.models.asset import Asset
 from app.domain.models.engagement import CheckpointNode, Engagement
 from app.domain.models.finding import EvidenceCapsule, Finding
 from app.domain.services.finding_service import upsert_asset, upsert_finding
+from app.engine.custom_tools import render_command_template
 from app.engine.memory import Embedder, MemoryService, format_experiences
 from app.engine.orchestrator_types import OrchestratorConfig
 from app.engine.runner_bridge import RunnerGateway, body_digest
@@ -119,6 +120,14 @@ class OrchestratorToolsMixin:
                 "body": outcome.result_json or outcome.error_message,
                 "url": "",
             }
+        if spec.executor == "custom_tool":
+            return await self._execute_custom_tool(
+                engagement,
+                spec,
+                arguments,
+                checkpoint_id=checkpoint_id,
+                timeout=timeout,
+            )
         if spec.handler is not None:
             value = await spec.handler(arguments)
             return {
@@ -128,6 +137,48 @@ class OrchestratorToolsMixin:
                 "url": "",
             }
         return {"error": f"tool {spec.name!r} has no executor", "status_code": 0, "blocked": False}
+
+    async def _execute_custom_tool(
+        self,
+        engagement: Engagement,
+        spec: ToolSpec,
+        arguments: dict[str, Any],
+        *,
+        checkpoint_id: uuid.UUID | None,
+        timeout: float,
+    ) -> dict[str, Any]:
+        """Render a custom argv template and execute it inside the runner sandbox."""
+        requires_active = bool(spec.metadata.get("requires_active_mode", True))
+        mode = engagement.operation_mode.value
+        if requires_active and mode != "ACTIVE_VERIFY":
+            return {
+                "status_code": 0,
+                "blocked": True,
+                "block_reason": "ACTIVE_MODE_REQUIRED",
+                "error": f"custom tool {spec.name!r} requires ACTIVE_VERIFY mode",
+                "body": "",
+                "url": "",
+            }
+        template = str(spec.metadata.get("command_template") or "")
+        schema = spec.metadata.get("parameters_schema")
+        schema_dict = schema if isinstance(schema, dict) else {}
+        argv = render_command_template(template, schema_dict, arguments)
+        outcome = await self._gateway.execute_tool(
+            engagement_id=str(engagement.id),
+            checkpoint_node_id=str(checkpoint_id) if checkpoint_id else None,
+            tool_name=argv[0],
+            arguments_json=json.dumps({"args": argv[1:]}, ensure_ascii=False),
+            timeout_seconds=timeout,
+        )
+        return {
+            "status": outcome.status,
+            "exit_code": outcome.exit_code,
+            "status_code": 200 if outcome.status.endswith("SUCCEEDED") else 0,
+            "blocked": False,
+            "body": outcome.result_json or outcome.error_message,
+            "url": "",
+            "command": argv,
+        }
 
     async def _record_endpoint(
         self,

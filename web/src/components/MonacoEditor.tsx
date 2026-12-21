@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react'
 import * as monaco from 'monaco-editor/editor/editor.api.js'
 import 'monaco-editor/languages/definitions/yaml/register.js'
+import 'monaco-editor/languages/definitions/markdown/register.js'
 import 'monaco-editor/language/json/monaco.contribution.js'
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker'
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'

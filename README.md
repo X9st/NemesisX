@@ -19,6 +19,7 @@
   <p>
     <a href="#界面预览">界面预览</a> ·
     <a href="#核心能力">核心能力</a> ·
+    <a href="#外部扩展能力">外部扩展能力</a> ·
     <a href="#架构总览">架构总览</a> ·
     <a href="#快速开始">快速开始</a> ·
     <a href="#安全设计">安全设计</a> ·
@@ -69,10 +70,48 @@ NemesisX 面向企业安全团队与授权渗透场景。系统由 **控制面�
 | **源码风险线索（SAST）** | Tree-sitter 解析 Python / Go / Java / TypeScript，提取路由、鉴权拓扑与危险 Sink，生成初始假设 |
 | **安全护栏网关** | Go 节点内置本地 MITM 网关：作用域强制、操作模式（只读 / 主动验证）、熔断限速、WAF 指纹识别与确定性拦截 |
 | **隔离执行沙箱** | Docker / Podman 驱动，代理强制指向安全护栏，CPU / 内存 / PID / 只读根文件系统 / TTL 限制 |
+| **外部扩展能力** | 技能库（4 套系统预置默认技能开箱即用，支持启停与复制为自定义；Markdown / ZIP 技能包导入，YAML Frontmatter 解析，任务级挂载并按结构注入规划/执行提示词，含调用次数与最近使用统计）；MCP 服务（Streamable HTTP / SSE，工具同步缓存、SSRF 白名单、`mcp.*` 动态工具桥接）；自定义沙箱工具（JSON Schema + argv 命令模板，READ_ONLY 模式下自动屏蔽主动型工具） |
 | **0-Token 复测脚本** | 漏洞确认后编译为 NemesisX YAML 复测脚本并确定性回放，三态判定 `STILL_VULNERABLE` / `FIXED` / `INCONCLUSIVE`，必要时回退 AI 自适应验证 |
 | **证据与任务包** | 原始 HTTP 流量封装为证据胶囊存入 S3 / MinIO；支持脱敏 `.nmx` 任务包导出与跨工作空间恢复（SHA-256 清单、路径白名单、UUID 重映射） |
 | **实时事件流** | 内存 / NATS JetStream 事件总线，SSE 断点续传（`Last-Event-ID`），驱动工作台实时视图与通知自动广播 |
 | **协作与治理** | 多工作空间租户隔离、RBAC 权限矩阵、AES-256-GCM 凭证库、不可篡改审计日志、六通道通知（飞书 / 钉钉 / 企业微信 / Slack / 邮件 / Webhook） |
+
+---
+
+## 外部扩展能力
+
+NemesisX 通过 **Skill 技能库、系统内置工具目录、MCP 服务与自定义沙箱工具**扩展 Agent 能力。所有配置按工作空间隔离，接口受 RBAC 权限矩阵与审计日志约束，并可在工作台「新建渗透任务 → 高级配置」中按任务挂载。
+
+### Skill 技能库（`/skills`）
+
+- **4 套开箱即用的系统预置技能**（`source_type=builtin`，工作空间创建时自动初始化，内置技能不可直接编辑/删除，支持启停与「复制为自定义」）：
+
+| 预置技能 | 适用场景 |
+| --- | --- |
+| **Web 攻击面测绘与信息收集**（`web-recon-baseline`） | 只读模式下系统化开展子域、目录、指纹、JS 接口提取与资产结构化入库 |
+| **API 认证与越权专项排查**（`api-authz-audit`） | REST / GraphQL 接口的水平/垂直越权（IDOR/BOLA）、JWT 缺陷与未授权访问验证 |
+| **常见高危漏洞严谨验证**（`vuln-verify-workflow`） | SQLi、SSRF、命令注入、文件读取等漏洞的无害化 PoC 验证与证据留存 |
+| **源码风险线索复核**（`sast-triage-guide`） | 结合源码上下文研判 SAST 线索，构造最小复现请求并验证可达性 |
+
+- **外部导入与自定义**：支持上传 `.md`（解析 YAML Frontmatter 的 `name` / `description` / `tags`）或 `.zip` 技能包（提取根目录或一级目录下的 `SKILL.md` 及参考文件摘要，校验路径穿越、符号链接与解压大小），也可在抽屉内使用离线 Monaco Markdown 编辑器直接新建。
+- **任务注入与统计**：任务绑定的技能正文按结构化片段注入 Strategist / Operator 系统提示词，并在检查点元数据中留痕；技能库展示调用次数、最近使用时间，以及技能总数 / 已启用 / 累计调用 / 最近活跃 KPI 概览。
+
+### 系统内置工具目录（`/tools` → 系统内置工具）
+
+- 从编排器工具注册表动态汇总全部内置工具：`replay_http`（HTTP 流量重放）、`execute_playbook`（0-Token 复测脚本执行）、`execute_tool`（沙箱安全工具执行）、`search_assets`（资产库检索）、`memory_search`（经验记忆检索），展示中文说明、分类、绑定角色、安全模式与检查点 `TOOL_CALL` 调用次数。
+- 支持关键词实时搜索与安全模式筛选，三列卡片网格点击后通过详情抽屉结构化查看参数 Schema。
+- 工作空间所有者可对非核心内置工具配置启停开关与调用提示词（核心工具始终启用），支持一键恢复默认；覆盖配置存入 `builtin_tool_overrides` 并在编排器加载工具时生效。
+
+### MCP 服务（`/tools` → MCP 服务）
+
+- 支持 **Streamable HTTP** 与 **SSE** 两种传输接入外部 MCP Server，通过「同步 / 测活」执行 `tools/list` 并缓存工具名称、描述与入参 Schema。
+- 任务启动时已启用的 MCP 工具以 `mcp.<server>.<tool>` 动态注册进 Agent 工具集，经控制面 MCP Client 转发 `tools/call`，结果与耗时写入检查点并推送工作台对话流。
+- Bearer Token / API Key 经 AES-256-GCM 加密存入凭证管理；Endpoint 遵循 SSRF 防护策略，受控内网 MCP 地址可通过 `MCP_ALLOWED_HOSTS`（主机名 / IP / CIDR 白名单）放行。
+
+### 自定义沙箱工具（`/tools` → 自定义工具）
+
+- 通过 JSON Schema 定义参数、通过 argv 命令模板（如 `nuclei -u {{target}} -severity {{severity}}`）封装安全工具或自定义脚本；禁止 Shell 元字符与 `sh`/`bash` 解释器，参数按 argv 安全渲染。
+- 工具经 `nemesis-node` 隔离沙箱执行，所有出站流量强制经过 SafetyGateway 代理与范围校验；标记 `requires_active_mode=true` 的工具在 `READ_ONLY` 任务中自动屏蔽，仅「允许漏洞验证」模式可用。
 
 ---
 

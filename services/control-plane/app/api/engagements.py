@@ -38,6 +38,7 @@ from app.domain.schemas import (
     SideQuestionRequest,
 )
 from app.domain.services.audit_service import record_audit
+from app.domain.services.extension_service import resolve_extension_bindings
 from app.engine.fork_service import create_fork_checkpoint, create_side_question
 from app.engine.orchestrator_lifecycle import checkpoint_event_data
 from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS
@@ -48,7 +49,15 @@ workspace_router = APIRouter(
 engagement_router = APIRouter(prefix="/engagements", tags=["engagements"])
 
 _SEVERITY_BUCKETS = {"CRITICAL": "critical", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
-_EXECUTION_LOCKED_FIELDS = ("description", "runner_selector", "safety_policy")
+_EXECUTION_LOCKED_FIELDS = (
+    "description",
+    "runner_selector",
+    "safety_policy",
+    "skill_ids",
+    "mcp_server_ids",
+    "custom_tool_ids",
+)
+_BINDING_FIELDS = {"skill_ids", "mcp_server_ids", "custom_tool_ids"}
 _EXECUTION_LOCKED_MESSAGE = "任务已启动，执行配置已锁定，仅支持修改任务名称"
 
 
@@ -63,6 +72,11 @@ def _locked_execution_fields(
         incoming = changes[field]
         if field == "description":
             current: Any = engagement.description
+        elif field in _BINDING_FIELDS:
+            current = [str(item) for item in (getattr(engagement, field) or [])]
+            if incoming is None:
+                continue
+            incoming = [str(item) for item in incoming]
         else:
             current = dict(getattr(engagement, field) or {})
             if incoming is None:
@@ -121,6 +135,13 @@ async def create_engagement(
         require_permission(Permission.ENGAGEMENT_CREATE_AND_RUN)
     ),
 ) -> dict[str, Any]:
+    skill_ids, mcp_server_ids, custom_tool_ids = await resolve_extension_bindings(
+        ctx.session,
+        ctx.workspace_id,
+        skill_ids=payload.skill_ids,
+        mcp_server_ids=payload.mcp_server_ids,
+        custom_tool_ids=payload.custom_tool_ids,
+    )
     engagement = Engagement(
         workspace_id=ctx.workspace_id,
         name=payload.name.strip(),
@@ -131,6 +152,9 @@ async def create_engagement(
         source_code_ref=payload.source_code_ref,
         status=EngagementStatus.DRAFT,
         token_usage={},
+        skill_ids=skill_ids,
+        mcp_server_ids=mcp_server_ids,
+        custom_tool_ids=custom_tool_ids,
     )
     ctx.session.add(engagement)
     await ctx.session.flush()
@@ -145,6 +169,9 @@ async def create_engagement(
         after={
             "name": engagement.name,
             "operation_mode": engagement.operation_mode.value,
+            "skill_ids": list(engagement.skill_ids or []),
+            "mcp_server_ids": list(engagement.mcp_server_ids or []),
+            "custom_tool_ids": list(engagement.custom_tool_ids or []),
         },
     )
     return envelope(
@@ -292,6 +319,9 @@ async def update_engagement(
         "operation_mode": engagement.operation_mode.value,
         "runner_selector": dict(engagement.runner_selector or {}),
         "safety_policy": dict(engagement.safety_policy or {}),
+        "skill_ids": list(engagement.skill_ids or []),
+        "mcp_server_ids": list(engagement.mcp_server_ids or []),
+        "custom_tool_ids": list(engagement.custom_tool_ids or []),
     }
     if "operation_mode" in changes and changes["operation_mode"] is not None:
         new_mode = changes["operation_mode"]
@@ -315,6 +345,23 @@ async def update_engagement(
         engagement.runner_selector = dict(changes["runner_selector"])
     if "safety_policy" in changes and changes["safety_policy"] is not None:
         engagement.safety_policy = dict(changes["safety_policy"])
+    if any(field in changes and changes[field] is not None for field in _BINDING_FIELDS):
+        current = {
+            "skill_ids": [uuid.UUID(item) for item in (engagement.skill_ids or [])],
+            "mcp_server_ids": [uuid.UUID(item) for item in (engagement.mcp_server_ids or [])],
+            "custom_tool_ids": [uuid.UUID(item) for item in (engagement.custom_tool_ids or [])],
+        }
+        for field in _BINDING_FIELDS:
+            if field in changes and changes[field] is not None:
+                current[field] = list(changes[field])
+        resolved = await resolve_extension_bindings(
+            ctx.session,
+            engagement.workspace_id,
+            skill_ids=current["skill_ids"],
+            mcp_server_ids=current["mcp_server_ids"],
+            custom_tool_ids=current["custom_tool_ids"],
+        )
+        engagement.skill_ids, engagement.mcp_server_ids, engagement.custom_tool_ids = resolved
     await ctx.session.flush()
     await ctx.session.refresh(engagement)
     engine = get_engine(request)
@@ -344,6 +391,9 @@ async def update_engagement(
             "operation_mode": engagement.operation_mode.value,
             "runner_selector": dict(engagement.runner_selector or {}),
             "safety_policy": dict(engagement.safety_policy or {}),
+            "skill_ids": list(engagement.skill_ids or []),
+            "mcp_server_ids": list(engagement.mcp_server_ids or []),
+            "custom_tool_ids": list(engagement.custom_tool_ids or []),
         },
     )
     counts_map = await _finding_counts_map(ctx.session, [engagement.id])

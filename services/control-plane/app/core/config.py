@@ -93,6 +93,24 @@ class Settings(BaseSettings):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
+    # --- Milestone 6: external extensions (MCP servers / skills) ---
+    # Comma-separated allow-list of internal MCP hosts / IPs / CIDRs that may
+    # bypass the default SSRF private-network block (e.g. "mcp.internal,10.0.0.5").
+    mcp_allowed_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    mcp_timeout_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
+    skill_import_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    skill_zip_max_uncompressed_bytes: int = Field(
+        default=10 * 1024 * 1024, ge=1024, le=200 * 1024 * 1024
+    )
+    skill_zip_max_files: int = Field(default=200, ge=1, le=5000)
+
+    @field_validator("mcp_allowed_hosts", mode="before")
+    @classmethod
+    def _parse_mcp_allowed_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )

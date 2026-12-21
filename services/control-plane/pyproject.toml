@@ -37,6 +37,8 @@ dependencies = [
     # Milestone 4: NATS JetStream event bus, SSE, notification dispatch.
     "nats-py>=2.9,<3.0",
     "httpx>=0.27,<1.0",
+    # Milestone 6: multipart uploads for Skill (.md/.zip) import.
+    "python-multipart>=0.0.9,<1.0",
 ]
 
 [project.optional-dependencies]
@@ -75,6 +77,8 @@ known-first-party = ["app", "tests"]
 "app/sast/extractors.py" = ["E501"]
 "app/sast/extractors_pygo.py" = ["E501"]
 "app/sast/extractors_javaweb.py" = ["E501"]
+# Built-in skill Markdown bodies contain long prose lines.
+"app/domain/services/builtin_skills.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"

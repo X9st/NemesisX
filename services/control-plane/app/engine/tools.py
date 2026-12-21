@@ -48,6 +48,10 @@ class ToolRegistry:
     def get(self, name: str) -> ToolSpec | None:
         return self._tools.get(name)
 
+    def remove(self, name: str) -> None:
+        """Remove a tool from this registry (used for per-workspace overrides)."""
+        self._tools.pop(name, None)
+
     def all_tools(self) -> list[ToolSpec]:
         return list(self._tools.values())
 
@@ -81,6 +85,16 @@ def build_default_tool_registry() -> ToolRegistry:
             },
             permission=PERMISSION_ACTIVE_VERIFY,
             executor="runner_replay_http",
+            metadata={
+                "display_name": "HTTP 流量重放",
+                "description_zh": (
+                    "通过扫描节点的安全护栏网关重放单次 HTTP 请求，自动执行作用域与操作模式校验，"
+                    "并记录请求证据摘要。"
+                ),
+                "category": "漏洞验证",
+                "bound_roles": ["执行引擎"],
+                "is_core": True,
+            },
         )
     )
     registry.register(
@@ -97,6 +111,16 @@ def build_default_tool_registry() -> ToolRegistry:
             },
             permission=PERMISSION_ACTIVE_VERIFY,
             executor="runner_playbook",
+            metadata={
+                "display_name": "0-Token 复测脚本执行",
+                "description_zh": (
+                    "在扫描节点上确定性回放 NemesisX YAML 复测脚本，不消耗模型 Token，"
+                    "输出 STILL_VULNERABLE / FIXED / INCONCLUSIVE 三态结论。"
+                ),
+                "category": "漏洞验证",
+                "bound_roles": ["复测引擎"],
+                "is_core": True,
+            },
         )
     )
     registry.register(
@@ -113,6 +137,16 @@ def build_default_tool_registry() -> ToolRegistry:
             },
             permission=PERMISSION_ACTIVE_VERIFY,
             executor="runner_tool",
+            metadata={
+                "display_name": "沙箱安全工具执行",
+                "description_zh": (
+                    "在隔离沙箱内运行指定的安全工具或自定义工具，所有出站流量强制经过安全护栏"
+                    "网关代理，并受资源配额与超时限制。"
+                ),
+                "category": "漏洞验证",
+                "bound_roles": ["执行引擎"],
+                "is_core": True,
+            },
         )
     )
     registry.register(
@@ -126,6 +160,16 @@ def build_default_tool_registry() -> ToolRegistry:
             },
             permission=PERMISSION_READ_ONLY,
             executor="internal",
+            metadata={
+                "display_name": "资产库检索",
+                "description_zh": (
+                    "使用资产检索 DSL 在当前工作空间内按类型、主机、端口、标签与风险值等"
+                    "条件检索资产清单。"
+                ),
+                "category": "资产与漏洞管理",
+                "bound_roles": ["规划引擎", "执行引擎"],
+                "is_core": False,
+            },
         )
     )
     registry.register(
@@ -139,6 +183,16 @@ def build_default_tool_registry() -> ToolRegistry:
             },
             permission=PERMISSION_READ_ONLY,
             executor="internal",
+            metadata={
+                "display_name": "经验记忆检索",
+                "description_zh": (
+                    "从跨任务经验库中语义检索脱敏后的历史测试策略与漏洞经验，"
+                    "为规划与执行提供参考。"
+                ),
+                "category": "编排协作",
+                "bound_roles": ["规划引擎", "执行引擎"],
+                "is_core": False,
+            },
         )
     )
     return registry

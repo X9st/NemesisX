@@ -11,7 +11,9 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Plug,
   Settings,
+  Sparkles,
   Sun,
   Swords,
   type LucideIcon,
@@ -28,7 +30,16 @@ import { useAuthStore } from '@/stores/authStore'
 import { useLayoutStore } from '@/stores/layoutStore'
 import { useUiStore } from '@/stores/uiStore'
 
-type NavPath = '/' | '/engagements' | '/assets' | '/findings' | '/playbooks' | '/runners' | '/settings'
+type NavPath =
+  | '/'
+  | '/engagements'
+  | '/assets'
+  | '/findings'
+  | '/playbooks'
+  | '/skills'
+  | '/tools'
+  | '/runners'
+  | '/settings'
 
 interface NavItem {
   to: NavPath
@@ -50,6 +61,8 @@ const NAV_GROUPS: readonly NavGroup[] = [
       { to: '/assets', label: '资产库', icon: Boxes },
       { to: '/findings', label: '漏洞中心', icon: Bug },
       { to: '/playbooks', label: '脚本库', icon: BookOpen },
+      { to: '/skills', label: '技能库', icon: Sparkles },
+      { to: '/tools', label: '工具与 MCP', icon: Plug },
     ],
   },
   {

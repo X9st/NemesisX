@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, ShieldCheck, Zap } from 'lucide-react'
 
 import { createEngagement } from '@/api/engagements'
+import { listCustomTools, listMcpServers, listSkills } from '@/api/extensions'
 import { listRunners } from '@/api/runners'
 import type { EngagementCreate, EngagementOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
@@ -17,6 +18,10 @@ import {
 import { Notice } from '@/components/ui/Notice'
 import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { cn } from '@/components/ui/cn'
+import {
+  EngagementBindingsSection,
+  type BindingOption,
+} from '@/features/engagements/EngagementBindingsSection'
 import { errorMessage } from '@/lib/errors'
 import type { OperationMode } from '@/lib/enums'
 import { toast } from '@/stores/toastStore'
@@ -74,6 +79,10 @@ export function CreateEngagementDialog({
   const [maxSteps, setMaxSteps] = useState('')
   const [maxTokens, setMaxTokens] = useState('')
   const [runnerRows, setRunnerRows] = useState<KeyValueRow[]>([createKeyValueRow()])
+  const [bindingsTouched, setBindingsTouched] = useState(false)
+  const [skillIds, setSkillIds] = useState<string[]>([])
+  const [mcpIds, setMcpIds] = useState<string[]>([])
+  const [toolIds, setToolIds] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -83,6 +92,99 @@ export function CreateEngagementDialog({
     enabled: open && Boolean(workspaceId),
     staleTime: 15_000,
   })
+  const skillsQuery = useQuery({
+    queryKey: ['skills', workspaceId],
+    queryFn: () => listSkills(workspaceId),
+    enabled: open && Boolean(workspaceId),
+    staleTime: 15_000,
+  })
+  const mcpQuery = useQuery({
+    queryKey: ['mcp-servers', workspaceId],
+    queryFn: () => listMcpServers(workspaceId),
+    enabled: open && Boolean(workspaceId),
+    staleTime: 15_000,
+  })
+  const toolsQuery = useQuery({
+    queryKey: ['custom-tools', workspaceId],
+    queryFn: () => listCustomTools(workspaceId),
+    enabled: open && Boolean(workspaceId),
+    staleTime: 15_000,
+  })
+
+  const defaultSkillIds = useMemo(
+    () => (skillsQuery.data ?? []).filter((item) => item.is_enabled).map((item) => item.id),
+    [skillsQuery.data],
+  )
+  const defaultMcpIds = useMemo(
+    () => (mcpQuery.data ?? []).filter((item) => item.is_enabled).map((item) => item.id),
+    [mcpQuery.data],
+  )
+  const defaultToolIds = useMemo(
+    () => (toolsQuery.data ?? []).filter((item) => item.is_enabled).map((item) => item.id),
+    [toolsQuery.data],
+  )
+  const selectedSkillIds = bindingsTouched ? skillIds : defaultSkillIds
+  const selectedMcpIds = bindingsTouched ? mcpIds : defaultMcpIds
+  const selectedToolIds = bindingsTouched ? toolIds : defaultToolIds
+  const bindingsLoaded =
+    skillsQuery.isSuccess && mcpQuery.isSuccess && toolsQuery.isSuccess
+
+  const skillOptions = useMemo<BindingOption[]>(
+    () =>
+      (skillsQuery.data ?? [])
+        .filter((item) => item.is_enabled)
+        .map((item) => ({ id: item.id, name: item.name, hint: item.description || undefined })),
+    [skillsQuery.data],
+  )
+  const mcpOptions = useMemo<BindingOption[]>(
+    () =>
+      (mcpQuery.data ?? [])
+        .filter((item) => item.is_enabled)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          hint: item.endpoint_url,
+          badge: `${item.cached_tools.length} 个工具`,
+        })),
+    [mcpQuery.data],
+  )
+  const toolOptions = useMemo<BindingOption[]>(
+    () =>
+      (toolsQuery.data ?? [])
+        .filter((item) => item.is_enabled)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          hint: item.description || item.command_template,
+          badge: item.requires_active_mode ? '仅主动验证' : '只读可用',
+        })),
+    [toolsQuery.data],
+  )
+
+  const toggleBinding = (
+    group: 'skill' | 'mcp' | 'tool',
+    id: string,
+    checked: boolean,
+  ): void => {
+    if (!bindingsTouched) {
+      setSkillIds(defaultSkillIds)
+      setMcpIds(defaultMcpIds)
+      setToolIds(defaultToolIds)
+      setBindingsTouched(true)
+    }
+    const baseSkills = bindingsTouched ? skillIds : defaultSkillIds
+    const baseMcp = bindingsTouched ? mcpIds : defaultMcpIds
+    const baseTools = bindingsTouched ? toolIds : defaultToolIds
+    const update = (current: string[]): string[] =>
+      checked ? Array.from(new Set([...current, id])) : current.filter((item) => item !== id)
+    if (group === 'skill') {
+      setSkillIds(update(baseSkills))
+    } else if (group === 'mcp') {
+      setMcpIds(update(baseMcp))
+    } else {
+      setToolIds(update(baseTools))
+    }
+  }
 
   const labelSuggestions = useMemo<KeyValueSuggestion[]>(() => {
     const unique = new Map<string, KeyValueSuggestion>()
@@ -113,6 +215,10 @@ export function CreateEngagementDialog({
     setMaxSteps('')
     setMaxTokens('')
     setRunnerRows([createKeyValueRow()])
+    setBindingsTouched(false)
+    setSkillIds([])
+    setMcpIds([])
+    setToolIds([])
     setError(null)
   }
 
@@ -158,6 +264,11 @@ export function CreateEngagementDialog({
       operation_mode: operationMode,
       runner_selector: keyValueRowsToRecord(runnerRows),
       safety_policy: safetyPolicy,
+    }
+    if (bindingsLoaded) {
+      body.skill_ids = selectedSkillIds
+      body.mcp_server_ids = selectedMcpIds
+      body.custom_tool_ids = selectedToolIds
     }
     setPending(true)
     try {
@@ -280,7 +391,7 @@ export function CreateEngagementDialog({
             />
             高级配置
             <span className="ml-1 text-[13px] font-normal text-ink-subtle">
-              步数上限 / Token 预算 / 扫描节点条件
+              步数上限 / Token 预算 / 扫描节点条件 / 技能与工具挂载
             </span>
           </summary>
           <div className="flex flex-col gap-3 border-t border-line px-3 py-3">
@@ -330,6 +441,18 @@ export function CreateEngagementDialog({
                 emptyText="未设置节点条件，将使用任意在线扫描节点。"
               />
             </div>
+            <EngagementBindingsSection
+              loading={!bindingsLoaded && (skillsQuery.isPending || mcpQuery.isPending || toolsQuery.isPending)}
+              skills={skillOptions}
+              mcpServers={mcpOptions}
+              customTools={toolOptions}
+              selectedSkillIds={selectedSkillIds}
+              selectedMcpIds={selectedMcpIds}
+              selectedToolIds={selectedToolIds}
+              onToggleSkill={(id, checked) => toggleBinding('skill', id, checked)}
+              onToggleMcp={(id, checked) => toggleBinding('mcp', id, checked)}
+              onToggleTool={(id, checked) => toggleBinding('tool', id, checked)}
+            />
           </div>
         </details>
 
