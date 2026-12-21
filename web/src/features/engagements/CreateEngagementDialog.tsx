@@ -22,6 +22,8 @@ import {
   EngagementBindingsSection,
   type BindingOption,
 } from '@/features/engagements/EngagementBindingsSection'
+import { ScopeWhitelistPreview } from '@/features/engagements/ScopeWhitelistPreview'
+import { appendScopeHosts, extractScopeHosts } from '@/features/engagements/scopePreview'
 import { errorMessage } from '@/lib/errors'
 import type { OperationMode } from '@/lib/enums'
 import { toast } from '@/stores/toastStore'
@@ -169,6 +171,8 @@ export function CreateEngagementDialog({
   const selectedToolIds = bindingsTouched ? toolIds : defaultToolIds
   const bindingsLoaded =
     skillsQuery.isSuccess && mcpQuery.isSuccess && toolsQuery.isSuccess
+  const targetHosts = useMemo(() => extractScopeHosts(target), [target])
+  const noteHosts = useMemo(() => extractScopeHosts(note), [note])
 
   const skillOptions = useMemo<BindingOption[]>(
     () =>
@@ -276,7 +280,13 @@ export function CreateEngagementDialog({
       return
     }
     if (!target.trim()) {
-      setError('请填写测试目标与授权范围，便于 AI 明确测试边界')
+      setError('请填写测试目标与白名单范围')
+      return
+    }
+    if (targetHosts.length === 0 && noteHosts.length > 0) {
+      setError(
+        `「任务指令与规则」中识别到 ${noteHosts.join('、')}，但「测试目标与白名单范围」中未提取到有效 URL、域名或 IP；请补充到白名单范围或点击“填入白名单范围”`,
+      )
       return
     }
     const steps = parseOptionalStepLimit(maxSteps)
@@ -339,7 +349,7 @@ export function CreateEngagementDialog({
     <SlideDrawer
       open={open}
       title="新建渗透任务"
-      description="填写任务名称与测试目标，选择验证模式后即可开始；步数、Token 与节点条件可在高级配置中调整。"
+      description="填写任务名称、测试目标与白名单范围、任务指令与规则，选择验证模式后即可开始；步数、Token 与节点条件可在高级配置中调整。"
       surfaceClassName={surfaceClassName}
       onClose={close}
       footer={
@@ -368,16 +378,24 @@ export function CreateEngagementDialog({
         </Field>
 
         <Field
-          label="测试目标与授权范围"
+          label="测试目标与白名单范围（必填）"
           htmlFor="engagement-target"
-          hint="必填：说明目标域名 / IP、测试范围与授权边界，将作为 AI 的任务目标"
+          hint="系统会自动提取 URL、域名或 IP 生成安全网关放行白名单，并作为 AI 的任务目标"
         >
           <Textarea
             id="engagement-target"
             rows={3}
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            placeholder="例如：测试 https://shop.example.com 订单查询接口，授权范围仅限当前测试账号可见数据"
+            placeholder="输入目标 URL、域名或 IP（可填多个，系统将自动提取为安全网关放行白名单）"
+          />
+          <ScopeWhitelistPreview
+            target={target}
+            note={note}
+            onUseNoteHosts={(hosts) => {
+              setTarget((previous) => appendScopeHosts(previous, hosts))
+              setError(null)
+            }}
           />
         </Field>
 
@@ -423,13 +441,13 @@ export function CreateEngagementDialog({
           </div>
         </div>
 
-        <Field label="任务描述（可选）" htmlFor="engagement-note">
+        <Field label="任务指令与规则（推荐填写）" htmlFor="engagement-note">
           <Textarea
             id="engagement-note"
             rows={2}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="补充测试背景、注意事项等（可选）"
+            placeholder="直接下发给 Agent 的高优先级指令：如重点排查方向、测试账号/Cookie、禁止操作事项等"
           />
         </Field>
 

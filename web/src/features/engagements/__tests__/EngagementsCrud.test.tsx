@@ -55,7 +55,12 @@ function renderPage() {
   )
 }
 
-const draft = makeEngagement({ id: 'eng-1', name: '旧任务', status: 'DRAFT' })
+const draft = makeEngagement({
+  id: 'eng-1',
+  name: '旧任务',
+  status: 'DRAFT',
+  description: 'https://shop.example.com',
+})
 const running = makeEngagement({ id: 'eng-2', name: '运行中任务', status: 'RUNNING' })
 
 beforeEach(() => {

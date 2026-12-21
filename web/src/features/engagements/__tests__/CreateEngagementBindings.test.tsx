@@ -142,7 +142,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     fireEvent.change(within(dialog).getByLabelText('任务名称'), {
       target: { value: '挂载测试' },
     })
-    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+    fireEvent.change(within(dialog).getByLabelText('测试目标与白名单范围（必填）'), {
       target: { value: '仅测试 https://shop.example.com' },
     })
     fireEvent.click(within(dialog).getByRole('button', { name: '创建任务' }))
@@ -166,7 +166,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     fireEvent.change(within(dialog).getByLabelText('任务名称'), {
       target: { value: '不限制预算' },
     })
-    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+    fireEvent.change(within(dialog).getByLabelText('测试目标与白名单范围（必填）'), {
       target: { value: 'https://shop.example.com' },
     })
     expect(within(dialog).getAllByText('留空或填 0 表示不限制').length).toBeGreaterThanOrEqual(2)
@@ -191,7 +191,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     fireEvent.change(within(secondDialog).getByLabelText('任务名称'), {
       target: { value: '默认不限制' },
     })
-    fireEvent.change(within(secondDialog).getByLabelText('测试目标与授权范围'), {
+    fireEvent.change(within(secondDialog).getByLabelText('测试目标与白名单范围（必填）'), {
       target: { value: 'https://shop.example.com' },
     })
     fireEvent.click(within(secondDialog).getByRole('button', { name: '创建任务' }))
@@ -212,7 +212,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     fireEvent.change(within(dialog).getByLabelText('任务名称'), {
       target: { value: '不限步数' },
     })
-    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+    fireEvent.change(within(dialog).getByLabelText('测试目标与白名单范围（必填）'), {
       target: { value: 'https://shop.example.com' },
     })
     expect(within(dialog).getAllByText('留空或填 0 表示不限制').length).toBeGreaterThanOrEqual(2)
@@ -242,7 +242,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     fireEvent.change(within(secondDialog).getByLabelText('任务名称'), {
       target: { value: '默认步数' },
     })
-    fireEvent.change(within(secondDialog).getByLabelText('测试目标与授权范围'), {
+    fireEvent.change(within(secondDialog).getByLabelText('测试目标与白名单范围（必填）'), {
       target: { value: 'https://shop.example.com' },
     })
     fireEvent.change(within(secondDialog).getByLabelText('最大并发分支数'), {
@@ -273,7 +273,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     fireEvent.change(within(dialog).getByLabelText('任务名称'), {
       target: { value: '非法预算' },
     })
-    fireEvent.change(within(dialog).getByLabelText('测试目标与授权范围'), {
+    fireEvent.change(within(dialog).getByLabelText('测试目标与白名单范围（必填）'), {
       target: { value: 'https://shop.example.com' },
     })
     fireEvent.change(within(dialog).getByLabelText('Token 预算'), { target: { value: '-1' } })

@@ -17,6 +17,8 @@ import {
 import { Notice } from '@/components/ui/Notice'
 import { SlideDrawer } from '@/components/ui/SlideDrawer'
 import { cn } from '@/components/ui/cn'
+import { ScopeWhitelistPreview } from '@/features/engagements/ScopeWhitelistPreview'
+import { appendScopeHosts, extractScopeHosts } from '@/features/engagements/scopePreview'
 import { errorMessage } from '@/lib/errors'
 import type { OperationMode } from '@/lib/enums'
 import { toast } from '@/stores/toastStore'
@@ -177,6 +179,8 @@ export function EditEngagementDrawer({
     () => Array.from(new Set(labelSuggestions.map((item) => item.key))),
     [labelSuggestions],
   )
+  const targetHosts = useMemo(() => extractScopeHosts(target), [target])
+  const noteHosts = useMemo(() => extractScopeHosts(note), [note])
 
   const close = (): void => {
     if (!pending) {
@@ -193,6 +197,16 @@ export function EditEngagementDrawer({
     setError(null)
     if (!name.trim()) {
       setError('请输入任务名称')
+      return
+    }
+    if (!target.trim()) {
+      setError('请填写测试目标与白名单范围')
+      return
+    }
+    if (targetHosts.length === 0 && noteHosts.length > 0) {
+      setError(
+        `「任务指令与规则」中识别到 ${noteHosts.join('、')}，但「测试目标与白名单范围」中未提取到有效 URL、域名或 IP；请补充到白名单范围或点击“填入白名单范围”`,
+      )
       return
     }
     const steps = parseOptionalStepLimit(maxSteps)
@@ -259,7 +273,7 @@ export function EditEngagementDrawer({
     <SlideDrawer
       open={open}
       title="编辑渗透任务"
-      description="修改任务名称、测试目标与授权范围、运行模式及高级参数；变更会立即保存到控制面。"
+      description="修改任务名称、测试目标与白名单范围、任务指令与规则、运行模式及高级参数；变更会立即保存到控制面。"
       surfaceClassName={surfaceClassName}
       onClose={close}
       footer={
@@ -295,16 +309,24 @@ export function EditEngagementDrawer({
         </Field>
 
         <Field
-          label="测试目标与授权范围"
+          label="测试目标与白名单范围（必填）"
           htmlFor="edit-engagement-target"
-          hint="说明目标域名 / IP、测试范围与授权边界，将作为 AI 的任务目标"
+          hint="系统会自动提取 URL、域名或 IP 生成安全网关放行白名单，并作为 AI 的任务目标"
         >
           <Textarea
             id="edit-engagement-target"
             rows={3}
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            placeholder="例如：测试 https://shop.example.com 订单查询接口，授权范围仅限当前测试账号可见数据"
+            placeholder="输入目标 URL、域名或 IP（可填多个，系统将自动提取为安全网关放行白名单）"
+          />
+          <ScopeWhitelistPreview
+            target={target}
+            note={note}
+            onUseNoteHosts={(hosts) => {
+              setTarget((previous) => appendScopeHosts(previous, hosts))
+              setError(null)
+            }}
           />
         </Field>
 
@@ -354,13 +376,13 @@ export function EditEngagementDrawer({
           </div>
         </div>
 
-        <Field label="任务描述（可选）" htmlFor="edit-engagement-note">
+        <Field label="任务指令与规则（推荐填写）" htmlFor="edit-engagement-note">
           <Textarea
             id="edit-engagement-note"
             rows={2}
             value={note}
             onChange={(event) => setNote(event.target.value)}
-            placeholder="补充测试背景、注意事项等（可选）"
+            placeholder="直接下发给 Agent 的高优先级指令：如重点排查方向、测试账号/Cookie、禁止操作事项等"
           />
         </Field>
 
