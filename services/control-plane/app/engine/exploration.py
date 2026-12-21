@@ -279,10 +279,15 @@ def select_relevant_clues(
     return selected
 
 
+MAX_BRANCH_RULES_CHARS = 1200
+
+
 def build_child_snapshot(
     source: CheckpointStateSnapshot,
     title: str,
     objective: str,
+    *,
+    rules: str = "",
 ) -> CheckpointStateSnapshot:
     """Build an isolated compact snapshot for one exploration branch."""
     clues = select_relevant_clues(source.discovered_clues, title, objective)
@@ -293,6 +298,12 @@ def build_child_snapshot(
     if scope:
         lines.append(f"目标范围：{scope}")
     lines.append(f"[探索方向] {title}：{objective}")
+    cleaned_rules = rules.strip()
+    if cleaned_rules:
+        rule_line = f"任务规则：{cleaned_rules[:MAX_BRANCH_RULES_CHARS]}"
+        if len(cleaned_rules) > MAX_BRANCH_RULES_CHARS:
+            rule_line += "…"
+        lines.append(rule_line)
     if clues:
         summary = "；".join(
             f"{clue.get('kind')}:{clue.get('value')}" for clue in clues[:8]
@@ -429,6 +440,11 @@ async def create_exploration_branches(
     """Persist exploration branch rows and their root checkpoints."""
     created: list[CreatedBranch] = []
     prefix = "auto" if source is ExplorationBranchSource.AUTO else "branch"
+    rules = ""
+    if isinstance(engagement.safety_policy, dict):
+        raw_note = engagement.safety_policy.get("note")
+        if isinstance(raw_note, str):
+            rules = raw_note.strip()[:4000]
     seen: set[str] = set()
     for spec in specs[:6]:
         title = " ".join(str(spec.title).split())[:120]
@@ -437,7 +453,9 @@ async def create_exploration_branches(
         seen.add(title)
         objective = " ".join(str(spec.objective or title).split())[:2000]
         branch_name = f"{prefix}-{uuid.uuid4().hex[:8]}"
-        branch_snapshot = build_child_snapshot(source_snapshot, title, objective)
+        branch_snapshot = build_child_snapshot(
+            source_snapshot, title, objective, rules=rules
+        )
         checkpoint = CheckpointNode(
             engagement_id=engagement.id,
             parent_id=parent_checkpoint_id,

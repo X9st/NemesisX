@@ -18,7 +18,7 @@ _PLACEHOLDER_RE = re.compile(r"\{\{\s*([A-Za-z0-9_.]+)\s*\}\}")
 
 ACTIVE_VERSIONS: dict[str, str] = {
     "strategist": "v3",
-    "operator": "v2",
+    "operator": "v3",
     "verifier": "v2",
     "compactor": "v1",
     "side_question": "v1",

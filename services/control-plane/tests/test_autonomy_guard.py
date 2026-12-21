@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import CheckpointNodeType, EngagementStatus
 from app.domain.models.engagement import CheckpointNode, Engagement
+from app.engine.exploration import MAX_BRANCH_MEMORY_CHARS
 from app.engine.memory import HashEmbedder
 from app.engine.orchestrator import Orchestrator, OrchestratorConfig
 from app.engine.runner_bridge import ReplayOutcome
@@ -254,7 +255,9 @@ async def test_safety_policy_note_and_deep_dive_rules_injected(
     operator_prompt = router.requests_for("OPERATOR")[0].messages[0].content
     assert "Never call replay_http with the exact same URL" in operator_prompt
     assert "Attempted action hashes" in operator_prompt
-    assert router.requests_for("OPERATOR")[0].metadata["prompt_version"] == "v2"
+    assert "task_rules (high-priority operator constraints" in operator_prompt
+    assert note in operator_prompt
+    assert router.requests_for("OPERATOR")[0].metadata["prompt_version"] == "v3"
 
     engagement = await db_session.get(Engagement, engagement_id)
     assert engagement is not None
@@ -309,3 +312,109 @@ async def test_semantically_duplicate_homepage_variants_are_intercepted(
     assert second_result["error"] == DUPLICATE_MESSAGE
     prompt = router.requests_for("STRATEGIST")[2].messages[0].content
     assert DUPLICATE_MESSAGE in prompt
+
+
+async def test_operator_prompt_renders_task_rules_none_when_note_absent(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    engagement_id = await _create_engagement(
+        client, email="guard-no-note@example.com", safety_policy={"max_steps": 10}
+    )
+    router = ScriptedRouter(usage_tokens=5)
+    router.push(
+        "STRATEGIST",
+        {"action": "assign", "task": "Probe root", "goal": "map surface"},
+        {"action": "finalize", "summary": "done"},
+    )
+    router.push(
+        "OPERATOR",
+        {
+            "tool": "replay_http",
+            "arguments": {"method": "GET", "url": "http://127.0.0.1:8000/health"},
+            "rationale": "probe",
+        },
+    )
+    gateway = FakeGateway()
+
+    async def not_found(**call: Any) -> ReplayOutcome:
+        return ReplayOutcome(status_code=404, body="not found", url=call["url"], method="GET")
+
+    gateway.replay_responder = not_found
+    orchestrator = _orchestrator(router, gateway)
+
+    summary = await orchestrator.run_engagement(engagement_id)
+
+    assert summary.status == "COMPLETED", summary.final_summary
+    operator_request = router.requests_for("OPERATOR")[0]
+    assert operator_request.metadata["prompt_version"] == "v3"
+    rules_lines = [
+        line
+        for line in operator_request.messages[0].content.splitlines()
+        if line.startswith("- task_rules")
+    ]
+    assert len(rules_lines) == 1
+    assert rules_lines[0].endswith(": none")
+
+
+async def test_child_branch_workers_and_snapshot_receive_task_rules(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    note = "测试账号 auditor / Demo#2026；禁止提交订单；禁止执行 DROP TABLE。"
+    engagement_id = await _create_engagement(
+        client,
+        email="guard-child-rules@example.com",
+        safety_policy={"max_steps": 10, "max_concurrency": 1, "note": note},
+        description="https://target.example",
+    )
+    router = ScriptedRouter(usage_tokens=5)
+    router.push(
+        "STRATEGIST",
+        {
+            "action": "dispatch",
+            "summary": "派发订单方向",
+            "branches": [{"title": "订单接口越权验证", "objective": "验证订单接口越权"}],
+        },
+        {"action": "assign", "task": "探测订单接口", "goal": "订单越权"},
+        {"action": "finalize", "summary": "订单分支完成", "blocked_reason": "需要登录凭证"},
+    )
+    router.push(
+        "OPERATOR",
+        {
+            "tool": "replay_http",
+            "arguments": {"method": "GET", "url": "https://target.example/orders"},
+            "rationale": "probe orders",
+        },
+    )
+    gateway = FakeGateway()
+
+    async def not_found(**call: Any) -> ReplayOutcome:
+        return ReplayOutcome(status_code=404, body="not found", url=call["url"], method="GET")
+
+    gateway.replay_responder = not_found
+    orchestrator = _orchestrator(router, gateway)
+
+    summary = await orchestrator.run_engagement(engagement_id)
+
+    assert summary.status == "COMPLETED", summary.final_summary
+    operator_requests = router.requests_for("OPERATOR")
+    assert len(operator_requests) == 1
+    child_request = operator_requests[0]
+    child_prompt = child_request.messages[0].content
+    assert child_request.metadata["prompt_version"] == "v3"
+    assert "[探索方向] 订单接口越权验证" in child_prompt
+    assert "测试账号 auditor / Demo#2026" in child_prompt
+    assert "禁止提交订单" in child_prompt
+    assert "task_rules (high-priority operator constraints" in child_prompt
+
+    nodes = await _nodes(db_session, engagement_id)
+    child_roots = [
+        node
+        for node in nodes
+        if node.branch_name != "main" and (node.payload or {}).get("root") is True
+    ]
+    assert len(child_roots) == 1
+    child_memory = (child_roots[0].state_snapshot or {}).get("working_memory_summary") or ""
+    assert "[探索方向] 订单接口越权验证" in child_memory
+    assert "目标范围：" in child_memory
+    assert f"任务规则：{note}" in child_memory
+    assert len(child_memory) <= MAX_BRANCH_MEMORY_CHARS

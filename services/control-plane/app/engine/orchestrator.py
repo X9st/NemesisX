@@ -355,6 +355,7 @@ class Orchestrator(
                         workspace_id=engagement.workspace_id,
                         engagement_id=engagement.id,
                         skills_text=operator_skills,
+                        rules_text=raw_note,
                     )
                     self._add_usage(snapshot, engagement, operator.response)
                     context_tokens += operator.response.usage.total_tokens

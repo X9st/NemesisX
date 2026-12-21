@@ -144,9 +144,11 @@ class OperatorRole(_BaseRole):
         workspace_id: uuid.UUID | None,
         engagement_id: uuid.UUID | None,
         skills_text: str = "",
+        rules_text: str = "",
     ) -> RoleCallResult:
         values: dict[str, Any] = {
             "operation_mode": operation_mode,
+            "task_rules": rules_text.strip() or "none",
             "task": task,
             "goal": goal,
             "working_memory_summary": snapshot.working_memory_summary or "none",

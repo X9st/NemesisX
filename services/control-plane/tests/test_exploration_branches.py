@@ -19,10 +19,12 @@ from app.domain.enums import (
 )
 from app.domain.models.engagement import CheckpointNode, Engagement
 from app.domain.models.exploration import ExplorationBranch
+from app.engine.exploration import MAX_BRANCH_MEMORY_CHARS, build_child_snapshot
 from app.engine.llm_router import LLMRequest, LLMResponse, LLMUsage
 from app.engine.memory import HashEmbedder
 from app.engine.orchestrator import Orchestrator, OrchestratorConfig
 from app.engine.runner_bridge import ReplayOutcome
+from app.engine.state import CheckpointStateSnapshot
 from app.engine.tools import build_default_tool_registry
 from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS, InMemoryEventBus
 from app.infra.db import get_sessionmaker
@@ -455,3 +457,31 @@ async def test_parallel_branches_respect_max_concurrency_and_isolate_state(
         if event.type == EVENT_ENGAGEMENT_STATUS
     ]
     assert status_events[-1] == "COMPLETED"
+
+
+def test_build_child_snapshot_embeds_task_rules_within_memory_cap() -> None:
+    source = CheckpointStateSnapshot(
+        active_goals=["https://target.example", "Find IDOR"],
+        working_memory_summary="long parent memory that should not leak verbatim",
+        discovered_clues=[{"kind": "js", "value": "/assets/app.js"}],
+    )
+    rules = "测试账号 auditor / Demo#2026；禁止提交订单；禁止执行 DROP TABLE"
+
+    snapshot = build_child_snapshot(source, "前端 JS 路由提取", "拉取 app.js", rules=rules)
+
+    memory = snapshot.working_memory_summary
+    assert "目标范围：" in memory
+    assert "[探索方向] 前端 JS 路由提取：拉取 app.js" in memory
+    assert f"任务规则：{rules}" in memory
+    assert "long parent memory" not in memory
+    assert len(memory) <= MAX_BRANCH_MEMORY_CHARS
+
+    empty_rules = build_child_snapshot(source, "前端 JS 路由提取", "拉取 app.js")
+    assert "任务规则：" not in empty_rules.working_memory_summary
+
+    long_rules = "规则" * 1500
+    capped = build_child_snapshot(source, "标题", "目标", rules=long_rules)
+    capped_memory = capped.working_memory_summary
+    assert "任务规则：规则" in capped_memory
+    assert "…" in capped_memory
+    assert len(capped_memory) <= MAX_BRANCH_MEMORY_CHARS
