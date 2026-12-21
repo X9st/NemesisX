@@ -169,7 +169,7 @@ export function AppShell({ children }: AppShellProps) {
           />
           {!sidebarCollapsed ? (
             <span className="min-w-0">
-              <span className="block font-mono text-[14px] leading-none font-bold tracking-[0.14em] text-slate-900">
+              <span className="block font-mono text-[18px] leading-none font-bold tracking-[0.14em] text-slate-900">
                 NEMESISX
               </span>
               <span className="mt-1 block text-[12px] font-medium text-slate-600">安全渗透工作台</span>

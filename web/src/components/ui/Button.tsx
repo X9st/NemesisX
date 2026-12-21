@@ -24,7 +24,7 @@ const VARIANTS: Record<Variant, string> = {
 
 const SIZES: Record<Size, string> = {
   sm: 'h-8 gap-1.5 px-2.5 text-[13px]',
-  md: 'h-9 gap-1.5 px-3.5 text-xs',
+  md: 'h-9 gap-1.5 px-3.5 text-[13px]',
 }
 
 /** Shared class recipe so links can look like buttons without nesting <button> in <a>. */

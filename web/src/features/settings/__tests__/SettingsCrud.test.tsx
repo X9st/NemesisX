@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { selectWithin } from '@/test/select'
+
 const workspacesApi = vi.hoisted(() => ({
   createWorkspace: vi.fn(),
   updateWorkspace: vi.fn(),
@@ -173,10 +175,10 @@ describe('MembersSection 编辑与移除', () => {
     await screen.findByText('张三')
     fireEvent.click(screen.getByRole('button', { name: '编辑成员 张三' }))
     const drawer = await screen.findByRole('dialog', { name: '编辑成员角色' })
-    expect(within(drawer).getByLabelText('工作空间角色')).toHaveValue('REDTEAM_OPERATOR')
-    fireEvent.change(within(drawer).getByLabelText('工作空间角色'), {
-      target: { value: 'SECURITY_AUDITOR' },
-    })
+    expect(within(drawer).getByRole('combobox', { name: '工作空间角色' })).toHaveTextContent(
+      '红队操作员',
+    )
+    selectWithin(drawer, '工作空间角色', '安全审计员')
     fireEvent.click(within(drawer).getByRole('button', { name: '保存更改' }))
     await waitFor(() =>
       expect(workspacesApi.updateMember).toHaveBeenCalledWith('ws-1', 'u-2', {
@@ -221,7 +223,7 @@ describe('SecretsSection 编辑与删除', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑凭证 旧凭证' }))
     const drawer = await screen.findByRole('dialog', { name: '编辑凭证' })
     expect(within(drawer).getByLabelText('凭证名称')).toHaveValue('旧凭证')
-    expect(within(drawer).getByLabelText('凭证类型')).toBeDisabled()
+    expect(within(drawer).getByRole('combobox', { name: '凭证类型' })).toBeDisabled()
     fireEvent.change(within(drawer).getByLabelText('凭证名称'), {
       target: { value: '新凭证' },
     })
@@ -266,9 +268,7 @@ describe('LlmEndpointsSection 编辑与删除', () => {
     const drawer = await screen.findByRole('dialog', { name: '编辑模型端点' })
     expect(within(drawer).getByLabelText('名称')).toHaveValue('主模型')
     fireEvent.change(within(drawer).getByLabelText('名称'), { target: { value: '备用模型' } })
-    fireEvent.change(within(drawer).getByLabelText('端点状态'), {
-      target: { value: 'DISABLED' },
-    })
+    selectWithin(drawer, '端点状态', '已停用')
     fireEvent.click(within(drawer).getByRole('button', { name: '保存更改' }))
     await waitFor(() =>
       expect(settingsApi.updateLlmEndpoint).toHaveBeenCalledWith(
@@ -310,7 +310,7 @@ describe('ChannelsSection 编辑与删除', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑通知渠道 飞书告警群' }))
     const drawer = await screen.findByRole('dialog', { name: '编辑通知渠道' })
     expect(within(drawer).getByLabelText('渠道名称')).toHaveValue('飞书告警群')
-    expect(within(drawer).getByLabelText('渠道类型')).toBeDisabled()
+    expect(within(drawer).getByRole('combobox', { name: '渠道类型' })).toBeDisabled()
     fireEvent.change(within(drawer).getByLabelText('渠道名称'), {
       target: { value: '飞书告警群（升级）' },
     })

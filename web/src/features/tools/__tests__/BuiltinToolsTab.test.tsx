@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { selectOption } from '@/test/select'
+
 const api = vi.hoisted(() => ({
   listBuiltinTools: vi.fn(),
   updateBuiltinTool: vi.fn(),
@@ -155,16 +157,12 @@ describe('系统内置工具 Tab', () => {
     expect(screen.queryByText('资产库检索')).not.toBeInTheDocument()
 
     fireEvent.change(search, { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('按安全模式筛选'), {
-      target: { value: 'readonly' },
-    })
+    selectOption(screen.getByRole('combobox', { name: '按安全模式筛选' }), '只读可用')
     expect(screen.queryByText('HTTP 流量重放')).not.toBeInTheDocument()
     expect(screen.getByText('资产库检索')).toBeInTheDocument()
     expect(screen.getByText('经验记忆检索')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('按安全模式筛选'), {
-      target: { value: 'active' },
-    })
+    selectOption(screen.getByRole('combobox', { name: '按安全模式筛选' }), '需漏洞验证')
     expect(screen.getByText('HTTP 流量重放')).toBeInTheDocument()
     expect(screen.queryByText('资产库检索')).not.toBeInTheDocument()
   })

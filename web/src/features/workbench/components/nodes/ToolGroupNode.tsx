@@ -16,7 +16,7 @@ export function ToolGroupNode({ data, selected, showHandles }: WorkbenchNodeProp
       }
     >
       <div className="mt-1.5 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[11px] text-ink-subtle">
+        <span className="min-w-0 truncate text-[12px] text-ink-subtle">
           {expanded
             ? `已展开 ${data.groupCount ?? 0} 个连续工具调用`
             : `已折叠 ${data.groupCount ?? 0} 个连续工具调用`}
@@ -28,7 +28,7 @@ export function ToolGroupNode({ data, selected, showHandles }: WorkbenchNodeProp
             event.stopPropagation()
             data.onToggleGroup?.(groupId)
           }}
-          className="shrink-0 rounded px-1 py-0.5 text-[11px] font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
+          className="shrink-0 rounded px-1 py-0.5 text-[12px] font-medium text-accent transition-colors duration-150 hover:bg-accent-soft"
         >
           {expanded ? '收起' : '展开'}
         </button>

@@ -36,7 +36,7 @@ export function FindingReportTab({ finding }: FindingReportTabProps) {
             </Badge>
           ) : null}
         </div>
-        <h2 className="text-[16px] leading-snug font-semibold tracking-tight text-slate-900">
+        <h2 className="text-[18px] leading-snug font-semibold tracking-tight text-slate-900">
           {finding.title}
         </h2>
         <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-600">
@@ -51,7 +51,7 @@ export function FindingReportTab({ finding }: FindingReportTabProps) {
       <SanitizedMarkdown
         markdown={report}
         copyableCode
-        className="text-[14px] leading-relaxed text-slate-800"
+        className="text-[13px] leading-relaxed text-slate-800"
       />
     </div>
   )

@@ -1,33 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Plus, RefreshCw } from 'lucide-react'
 
-import { bulkDeleteAssets, deleteAsset, queryAssets } from '@/api/assets'
-import type { AssetOut } from '@/api/types'
-import { Badge } from '@/components/ui/Badge'
+import {
+  bulkDeleteAssets,
+  deleteAsset,
+  queryAssetDimensions,
+  queryAssets,
+} from '@/api/assets'
+import type { AssetDimension, AssetOut } from '@/api/types'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { IconButton } from '@/components/ui/IconButton'
 import { Notice } from '@/components/ui/Notice'
 import { CenteredSpinner } from '@/components/ui/Spinner'
 import { TablePagination } from '@/components/ui/TablePagination'
-import { cn } from '@/components/ui/cn'
-import {
-  tableBodyRowClass,
-  tableClass,
-  tableHeadCellClass,
-  tableHeadRowClass,
-} from '@/components/ui/tableStyles'
-import { ALL_ASSETS_QUERY, AssetDslInput } from '@/features/assets/AssetDslInput'
 import { AssetDetailDrawer } from '@/features/assets/AssetDetailDrawer'
+import { AssetDimensionTabs } from '@/features/assets/AssetDimensionTabs'
+import { AssetTable } from '@/features/assets/AssetTable'
+import { defaultAssetDimension } from '@/features/assets/assetDimensions'
 import { CreateAssetDialog } from '@/features/assets/CreateAssetDialog'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useWorkspaceId } from '@/hooks/useWorkspace'
 import { errorMessage } from '@/lib/errors'
-import { formatNumber } from '@/lib/format'
-import { assetSourceLabel, assetTypeLabel } from '@/lib/labels'
 import { toast } from '@/stores/toastStore'
 
 const PAGE_SIZE = 20
@@ -36,8 +31,7 @@ export function AssetsPage() {
   const workspaceId = useWorkspaceId()
   const { can } = usePermissions()
   const canWrite = can('asset:write')
-  const [query, setQuery] = useState(ALL_ASSETS_QUERY)
-  const [lastSubmittedQuery, setLastSubmittedQuery] = useState(ALL_ASSETS_QUERY)
+  const [dimension, setDimension] = useState<AssetDimension | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<AssetOut | null>(null)
   const [detailAsset, setDetailAsset] = useState<AssetOut | null>(null)
@@ -48,30 +42,32 @@ export function AssetsPage() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [page, setPage] = useState(1)
 
-  const assetsQuery = useQuery({
-    queryKey: ['assets', workspaceId, query, page],
-    queryFn: () =>
-      queryAssets(workspaceId ?? '', {
-        query,
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
-      }),
+  useEffect(() => {
+    setDimension(null)
+    setPage(1)
+    setSelectedIds(new Set())
+  }, [workspaceId])
+
+  const dimensionsQuery = useQuery({
+    queryKey: ['assets', 'dimensions', workspaceId],
+    queryFn: () => queryAssetDimensions(workspaceId ?? ''),
     enabled: Boolean(workspaceId),
   })
+  const counts = dimensionsQuery.data?.dimensions ?? null
+  const totalAssets = dimensionsQuery.data?.total ?? 0
+  const activeDimension = dimension ?? defaultAssetDimension(counts)
 
-  const onSubmit = (nextQuery: string): void => {
-    if (!workspaceId) {
-      return
-    }
-    setLastSubmittedQuery(nextQuery)
-    setSelectedIds(new Set())
-    setPage(1)
-    if (nextQuery === query) {
-      void assetsQuery.refetch()
-      return
-    }
-    setQuery(nextQuery)
-  }
+  const assetsQuery = useQuery({
+    queryKey: ['assets', workspaceId, activeDimension, page],
+    queryFn: () =>
+      queryAssets(workspaceId ?? '', {
+        query: 'risk >= 0',
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        dimension: activeDimension,
+      }),
+    enabled: Boolean(workspaceId && !dimensionsQuery.isPending),
+  })
 
   const result = assetsQuery.data ?? null
   const items = useMemo(() => result?.items ?? [], [result])
@@ -82,11 +78,11 @@ export function AssetsPage() {
       setPage(totalPages)
     }
   }, [page, totalPages])
+
   const selectedItems = useMemo(
     () => items.filter((item) => selectedIds.has(item.id)),
     [items, selectedIds],
   )
-
   useEffect(() => {
     setSelectedIds((current) => {
       if (current.size === 0) {
@@ -102,10 +98,15 @@ export function AssetsPage() {
     })
   }, [items])
 
-  const queryLabel =
-    lastSubmittedQuery === ALL_ASSETS_QUERY || lastSubmittedQuery.trim() === ''
-      ? '全部资产'
-      : lastSubmittedQuery
+  const refresh = async (): Promise<void> => {
+    await Promise.all([assetsQuery.refetch(), dimensionsQuery.refetch()])
+  }
+
+  const switchDimension = (next: AssetDimension): void => {
+    setDimension(next)
+    setPage(1)
+    setSelectedIds(new Set())
+  }
 
   const toggleAll = (): void => {
     if (selectedItems.length === items.length) {
@@ -143,7 +144,7 @@ export function AssetsPage() {
     setDeleteError(null)
     try {
       await deleteAsset(workspaceId, deleteTarget.id)
-      await assetsQuery.refetch()
+      await refresh()
       setSelectedIds((current) => {
         const next = new Set(current)
         next.delete(deleteTarget.id)
@@ -168,7 +169,7 @@ export function AssetsPage() {
       const response = await bulkDeleteAssets(workspaceId, {
         asset_ids: selectedItems.map((item) => item.id),
       })
-      await assetsQuery.refetch()
+      await refresh()
       setSelectedIds(new Set())
       setBulkOpen(false)
       toast.success(`已批量删除 ${response.deleted} 个资产`)
@@ -184,9 +185,11 @@ export function AssetsPage() {
     .map((item) => item.identifier)
     .join('、')
 
+  const loading = dimensionsQuery.isPending || assetsQuery.isPending
+
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-4 p-6">
+      <div className="flex w-full flex-col gap-4 p-6 lg:p-8">
         {!workspaceId ? (
           <Notice tone="warn">
             尚未选择工作空间，请先前往{' '}
@@ -199,23 +202,31 @@ export function AssetsPage() {
 
         {assetsQuery.isError ? (
           <Notice tone="danger">
-            筛选失败：{errorMessage(assetsQuery.error, '请检查筛选条件语法或稍后重试')}
+            资产加载失败：{errorMessage(assetsQuery.error, '请稍后重试')}
+          </Notice>
+        ) : null}
+        {dimensionsQuery.isError ? (
+          <Notice tone="danger">
+            资产维度统计加载失败：{errorMessage(dimensionsQuery.error, '请点击刷新重试')}
           </Notice>
         ) : null}
 
         {workspaceId ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
-            <div className="flex flex-col gap-3 border-b border-slate-200/70 px-4 py-3">
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h1 className="text-[18px] leading-tight font-semibold tracking-tight text-slate-900">
+                  资产库
+                </h1>
+                <p className="mt-1 text-[12px] text-slate-500">
+                  按根域名、子域名、IP、应用、服务与接口分层管理
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[15px] font-semibold text-slate-900">资产库</h1>
-                <span className="text-[12px] text-slate-600 tabular-nums">
-                  显示 {items.length} / {result?.aggregates.total ?? 0}
-                </span>
                 {selectedItems.length > 0 && canWrite ? (
                   <Button
                     size="sm"
-                    variant="danger"
-                    icon={<Trash2 className="size-3" aria-hidden="true" />}
+                    variant="secondary"
                     onClick={() => {
                       setDeleteError(null)
                       setBulkOpen(true)
@@ -224,231 +235,75 @@ export function AssetsPage() {
                     批量删除（{selectedItems.length}）
                   </Button>
                 ) : null}
-                <div className="ml-auto">
-                  {canWrite ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={<Plus className="size-3.5" aria-hidden="true" />}
-                      onClick={() => {
-                        setEditTarget(null)
-                        setCreateOpen(true)
-                      }}
-                    >
-                      新建资产
-                    </Button>
-                  ) : null}
-                </div>
+                <span className="text-[12px] text-slate-500 tabular-nums">
+                  共 <span className="font-medium text-slate-900">{totalAssets}</span>{' '}
+                  项资产
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={assetsQuery.isFetching || dimensionsQuery.isFetching}
+                  icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+                  onClick={() => void refresh()}
+                >
+                  刷新
+                </Button>
+                {canWrite ? (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<Plus className="size-3.5" aria-hidden="true" />}
+                    onClick={() => {
+                      setEditTarget(null)
+                      setCreateOpen(true)
+                    }}
+                  >
+                    新增资产
+                  </Button>
+                ) : null}
               </div>
-
-              <AssetDslInput
-                onSubmit={onSubmit}
-                loading={assetsQuery.isFetching}
-                disabled={!workspaceId}
-              />
-
-              {result ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-600">
-                  <span className="min-w-0 truncate">
-                    当前条件：
-                    <span className="font-medium text-slate-900">{queryLabel}</span>
-                  </span>
-                  <span>
-                    命中总数{' '}
-                    <span className="font-medium text-slate-900 tabular-nums">
-                      {formatNumber(result.aggregates.total)}
-                    </span>
-                  </span>
-                  <span>
-                    最高风险{' '}
-                    <span className="font-medium text-slate-900 tabular-nums">
-                      {result.aggregates.max_risk !== null
-                        ? result.aggregates.max_risk.toFixed(1)
-                        : '—'}
-                    </span>
-                  </span>
-                  <span>
-                    平均风险{' '}
-                    <span className="font-medium text-slate-900 tabular-nums">
-                      {result.aggregates.avg_risk !== null
-                        ? result.aggregates.avg_risk.toFixed(1)
-                        : '—'}
-                    </span>
-                  </span>
-                  {Object.entries(result.aggregates.by_type).length > 0 ? (
-                    <span className="inline-flex flex-wrap items-center gap-1">
-                      类型：
-                      {Object.entries(result.aggregates.by_type).map(([type, count]) => (
-                        <span
-                          key={type}
-                          className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700"
-                        >
-                          {assetTypeLabel(type)} {count}
-                        </span>
-                      ))}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
             </div>
 
-            {assetsQuery.isPending ? (
-              <div className="flex min-h-56 items-center justify-center p-6">
-                <CenteredSpinner label="正在加载资产…" />
-              </div>
-            ) : result && items.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  icon={<Boxes className="size-4" aria-hidden="true" />}
-                  title="没有符合条件的资产"
-                  description="尝试放宽筛选条件，例如清空搜索框直接查看全部资产，或点击右上角「新建资产」手工录入。"
-                />
-              </div>
-            ) : result ? (
-              <>
-                <div className="overflow-x-auto">
-                  <table className={cn(tableClass, 'min-w-[1040px] table-fixed')}>
-                    <thead>
-                      <tr className={tableHeadRowClass}>
-                        {canWrite ? (
-                          <th className="w-10 px-2.5 py-2.5 text-[12px] font-medium whitespace-nowrap">
-                            <input
-                              type="checkbox"
-                              aria-label="选择全部资产"
-                              checked={items.length > 0 && selectedItems.length === items.length}
-                              onChange={toggleAll}
-                              className="size-4 accent-slate-900"
-                            />
-                          </th>
-                        ) : null}
-                        <th className={cn(tableHeadCellClass, 'w-[116px] px-4')}>类型</th>
-                        <th className={cn(tableHeadCellClass, 'min-w-0 px-3')}>标识</th>
-                        <th className={cn(tableHeadCellClass, 'w-[176px] px-3')}>主机</th>
-                        <th className={cn(tableHeadCellClass, 'min-w-0 px-3')}>标签 / 技术栈</th>
-                        <th className={cn(tableHeadCellClass, 'w-[84px] px-3 text-right')}>风险</th>
-                        <th className={cn(tableHeadCellClass, 'w-[108px] px-4')}>来源</th>
-                        {canWrite ? (
-                          <th className={cn(tableHeadCellClass, 'w-[92px] px-4 text-right')}>
-                            操作
-                          </th>
-                        ) : null}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200/70">
-                      {items.map((asset) => (
-                        <tr
-                          key={asset.id}
-                          data-testid="asset-row"
-                          onClick={() => setDetailAsset(asset)}
-                          className={cn(tableBodyRowClass, 'cursor-pointer')}
-                        >
-                          {canWrite ? (
-                            <td
-                              className="w-10 px-2.5 py-2 align-middle"
-                              onClick={(event) => event.stopPropagation()}
-                            >
-                              <input
-                                type="checkbox"
-                                aria-label={`选择资产 ${asset.identifier}`}
-                                checked={selectedIds.has(asset.id)}
-                                onChange={() => toggleOne(asset.id)}
-                                className="size-4 accent-slate-900"
-                              />
-                            </td>
-                          ) : null}
-                          <td className="w-[116px] px-4 py-2.5 whitespace-nowrap">
-                            <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[12px] font-medium text-slate-700">
-                              {assetTypeLabel(asset.asset_type)}
-                            </span>
-                          </td>
-                          <td className="min-w-0 px-3 py-2.5">
-                            <span
-                              className="block truncate font-mono text-[13px] text-slate-900"
-                              title={asset.identifier}
-                            >
-                              {asset.identifier}
-                            </span>
-                          </td>
-                          <td className="w-[176px] truncate px-3 py-2.5 font-mono text-[13px] whitespace-nowrap text-slate-700">
-                            {asset.normalized_host}
-                          </td>
-                          <td className="min-w-0 px-3 py-2.5">
-                            <div className="flex flex-wrap gap-1">
-                              {asset.tags.map((tag) => (
-                                <Badge key={`tag-${tag}`} tone="neutral">
-                                  {tag}
-                                </Badge>
-                              ))}
-                              {asset.tech_stack.map((tech) => (
-                                <Badge key={`tech-${tech}`} tone="neutral" mono>
-                                  {tech}
-                                </Badge>
-                              ))}
-                              {asset.tags.length === 0 && asset.tech_stack.length === 0 ? (
-                                <span className="text-[13px] text-slate-600">—</span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td className="w-[84px] px-3 py-2.5 text-right text-[13px] whitespace-nowrap tabular-nums">
-                            <span
-                              className={
-                                asset.risk_score >= 7
-                                  ? 'text-red-600'
-                                  : asset.risk_score >= 4
-                                    ? 'text-amber-600'
-                                    : 'text-slate-700'
-                              }
-                            >
-                              {asset.risk_score.toFixed(1)}
-                            </span>
-                          </td>
-                          <td className="w-[108px] px-4 py-2.5 whitespace-nowrap">
-                            <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[12px] font-medium text-slate-700">
-                              {assetSourceLabel(asset.source)}
-                            </span>
-                          </td>
-                          {canWrite ? (
-                            <td
-                              className="w-[92px] px-4 py-2.5 whitespace-nowrap"
-                              onClick={(event) => event.stopPropagation()}
-                            >
-                              <div className="flex items-center justify-end gap-0.5">
-                                <IconButton
-                                  icon={Pencil}
-                                  label={`编辑 ${asset.identifier}`}
-                                  title="编辑资产"
-                                  onClick={() => {
-                                    setCreateOpen(false)
-                                    setEditTarget(asset)
-                                  }}
-                                />
-                                <IconButton
-                                  icon={Trash2}
-                                  tone="danger"
-                                  label={`删除 ${asset.identifier}`}
-                                  title="删除资产"
-                                  onClick={() => {
-                                    setDeleteError(null)
-                                    setDeleteTarget(asset)
-                                  }}
-                                />
-                              </div>
-                            </td>
-                          ) : null}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            <AssetDimensionTabs
+              active={activeDimension}
+              counts={counts ?? {}}
+              onChange={switchDimension}
+            />
+
+            <div className="rounded-2xl border border-slate-200/80 bg-white">
+              {loading ? (
+                <div className="flex min-h-60 items-center justify-center p-6">
+                  <CenteredSpinner label="正在加载资产…" />
                 </div>
-                <TablePagination
-                  page={Math.min(page, totalPages)}
-                  pageSize={PAGE_SIZE}
-                  total={total}
-                  onPageChange={setPage}
-                />
-              </>
-            ) : null}
-          </div>
+              ) : (
+                <>
+                  <AssetTable
+                    items={items}
+                    dimension={activeDimension}
+                    canWrite={canWrite}
+                    selectedIds={selectedIds}
+                    onToggleRow={toggleOne}
+                    onToggleAll={toggleAll}
+                    onOpen={setDetailAsset}
+                    onEdit={(asset) => {
+                      setCreateOpen(false)
+                      setEditTarget(asset)
+                    }}
+                    onDelete={(asset) => {
+                      setDeleteError(null)
+                      setDeleteTarget(asset)
+                    }}
+                  />
+                  <TablePagination
+                    page={Math.min(page, totalPages)}
+                    pageSize={PAGE_SIZE}
+                    total={total}
+                    onPageChange={setPage}
+                  />
+                </>
+              )}
+            </div>
+          </>
         ) : null}
       </div>
 
@@ -463,7 +318,7 @@ export function AssetsPage() {
               setEditTarget(null)
             }}
             onCreated={() => {
-              void assetsQuery.refetch()
+              void refresh()
             }}
           />
           <AssetDetailDrawer

@@ -12,7 +12,7 @@ export function SectionToolbar({ title, description, action }: SectionToolbarPro
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h3>
+        <h3 className="text-[13px] font-semibold tracking-tight text-slate-900">{title}</h3>
       </div>
       {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
     </div>

@@ -14,6 +14,7 @@ vi.mock('@/api/findings', () => api)
 
 import type { FindingOut, RetestOut } from '@/api/types'
 import { FindingDetail } from '@/features/findings/FindingDetail'
+import { selectWithin } from '@/test/select'
 import { makeFinding, setAuthRole } from '@/test/fixtures'
 
 function renderDetail(finding: FindingOut) {
@@ -134,14 +135,14 @@ describe('FindingDetail', () => {
 
     const drawer = await screen.findByRole('dialog', { name: '编辑漏洞信息' })
     expect(within(drawer).getByLabelText('漏洞标题')).toHaveValue('订单查询接口存在 SQL 注入')
-    expect(within(drawer).getByLabelText('严重等级')).toHaveValue('HIGH')
+    expect(within(drawer).getByRole('combobox', { name: '严重等级' })).toHaveTextContent(
+      '高危',
+    )
 
     fireEvent.change(within(drawer).getByLabelText('漏洞标题'), {
       target: { value: '更新后的漏洞标题' },
     })
-    fireEvent.change(within(drawer).getByLabelText('严重等级'), {
-      target: { value: 'CRITICAL' },
-    })
+    selectWithin(drawer, '严重等级', '严重')
     fireEvent.change(within(drawer).getByLabelText('CVSS 评分'), {
       target: { value: '9.8' },
     })

@@ -194,7 +194,7 @@ export function PlannerStream({
                       </span>
                       <span className="font-semibold text-slate-900">{title}</span>
                       {isFinal && !isRejected ? (
-                        <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                        <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[12px] font-medium text-slate-700">
                           最终结论
                         </span>
                       ) : null}
@@ -256,7 +256,7 @@ export function PlannerStream({
                                   {branchTitle}
                                 </span>
                                 {branch ? (
-                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700">
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px] text-slate-700">
                                     {BRANCH_STATUS_LABEL[branch.status] ?? branch.status}
                                   </span>
                                 ) : null}

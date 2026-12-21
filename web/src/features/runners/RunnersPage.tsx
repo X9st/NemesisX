@@ -264,7 +264,7 @@ export function RunnersPage() {
           <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-3">
               <div className="flex flex-wrap items-baseline gap-2">
-                <h1 className="text-[15px] font-semibold text-slate-900">扫描节点</h1>
+                <h1 className="text-[18px] leading-tight font-semibold tracking-tight text-slate-900">扫描节点</h1>
                 <span className="text-[12px] text-slate-600 tabular-nums">
                   在线 {onlineCount} / 共 {runners.length} 个节点
                 </span>

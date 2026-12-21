@@ -52,7 +52,7 @@ function KpiCard({ icon: Icon, label, value, hint, compactValue = false }: KpiCa
       <p
         className={
           compactValue
-            ? 'truncate text-[14px] font-semibold text-slate-900'
+            ? 'truncate text-[13px] font-semibold text-slate-900'
             : 'text-[20px] leading-tight font-semibold text-slate-900 tabular-nums'
         }
       >
@@ -195,7 +195,7 @@ export function SkillsPage() {
           <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
             <div className="flex flex-col gap-3 border-b border-slate-200/70 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[15px] font-semibold text-slate-900">技能库</h1>
+                <h1 className="text-[18px] leading-tight font-semibold tracking-tight text-slate-900">技能库</h1>
                 <span className="text-[12px] text-slate-600 tabular-nums">
                   共 {stats.total} 个 · 已启用 {stats.enabled} 个
                 </span>
@@ -313,7 +313,7 @@ export function SkillsPage() {
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-[14px] font-semibold text-slate-900">{skill.name}</h3>
+                          <h3 className="text-[13px] font-semibold text-slate-900">{skill.name}</h3>
                           <Badge tone="neutral" className="px-1.5 text-[12px]">
                             {isBuiltin ? '内置' : skillSourceLabel(skill.source_type)}
                           </Badge>

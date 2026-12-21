@@ -115,7 +115,7 @@ export function PlaybooksPage() {
           <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-4 py-3">
               <div className="flex items-baseline gap-2">
-                <h1 className="text-[15px] font-semibold text-slate-900">复测脚本库</h1>
+                <h1 className="text-[18px] leading-tight font-semibold tracking-tight text-slate-900">复测脚本库</h1>
                 <span className="text-[12px] text-slate-600 tabular-nums">共 {total} 条</span>
               </div>
             </div>

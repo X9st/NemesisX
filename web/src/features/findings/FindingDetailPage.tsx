@@ -36,7 +36,7 @@ export function FindingDetailPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-5 p-6">
+      <div className="flex w-full flex-col gap-5 p-6 lg:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"

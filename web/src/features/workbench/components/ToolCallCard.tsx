@@ -171,7 +171,7 @@ export function ToolCallCard({
           <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-600">
             <span>{roleMeta.label}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[11px]">{branchName ?? 'main'}</span>
+            <span className="font-mono text-[12px]">{branchName ?? 'main'}</span>
           </p>
           {model.error ? <Notice tone="danger">{model.error}</Notice> : null}
           {model.blocked ? (

@@ -200,7 +200,7 @@ export function MembersSection() {
                 {members.map((member) => (
                   <tr key={member.user_id}>
                     <td className="min-w-0 px-4 py-2.5">
-                      <span className="block truncate text-[14px] font-medium text-slate-900">
+                      <span className="block truncate text-[13px] font-medium text-slate-900">
                         {member.display_name}
                       </span>
                       <span className="block truncate text-[12px] text-slate-600">

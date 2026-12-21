@@ -5,6 +5,7 @@ import { Search, ShieldCheck, Wrench, Zap } from 'lucide-react'
 import { listBuiltinTools } from '@/api/extensions'
 import type { BuiltinToolOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
+import { Select } from '@/components/ui/Field'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Notice } from '@/components/ui/Notice'
 import { CenteredSpinner } from '@/components/ui/Spinner'
@@ -101,18 +102,18 @@ export function BuiltinToolsTab({ workspaceId }: BuiltinToolsTabProps) {
               className="h-9 w-full rounded-lg border border-slate-200 bg-white pr-3 pl-8 text-[13px] text-slate-900 transition-colors duration-150 placeholder:text-slate-500 hover:border-slate-300 focus:border-slate-400 focus:outline-none"
             />
           </div>
-          <select
+          <Select
             aria-label="按安全模式筛选"
             value={modeFilter}
             onChange={(event) => setModeFilter(event.target.value as ModeFilter)}
-            className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] text-slate-900 transition-colors duration-150 hover:border-slate-300 focus:border-slate-400 focus:outline-none"
+            className="w-40!"
           >
             {MODE_FILTERS.map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
 

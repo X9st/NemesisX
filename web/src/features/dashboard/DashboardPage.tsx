@@ -44,7 +44,7 @@ function MetricCard({ label, value, hint, icon: Icon }: MetricCardProps) {
         <p className="text-[13px] text-slate-600">{label}</p>
         <Icon className="size-4 text-slate-400" aria-hidden="true" />
       </div>
-      <p className="text-[22px] leading-none font-semibold text-slate-900 tabular-nums">{value}</p>
+      <p className="text-[20px] leading-none font-semibold text-slate-900 tabular-nums">{value}</p>
       {hint ? <p className="truncate text-[12px] text-slate-600">{hint}</p> : null}
     </div>
   )
@@ -153,7 +153,7 @@ export function DashboardPage() {
                 className="overflow-hidden rounded-xl border border-slate-200/80 bg-white lg:col-span-2"
               >
                 <div className="flex items-center justify-between gap-3 border-b border-slate-200/70 px-4 py-3">
-                  <h2 id="recent-engagements" className="text-[15px] font-semibold text-slate-900">
+                  <h2 id="recent-engagements" className="text-[13px] font-semibold text-slate-900">
                     最近的渗透任务
                   </h2>
                   <Link
@@ -189,7 +189,7 @@ export function DashboardPage() {
                       >
                         <div className="min-w-0 flex-1">
                           <Link to="/engagements/$eid" params={{ eid: engagement.id }} className="block min-w-0">
-                            <span className="block truncate text-[14px] font-medium text-slate-900 hover:text-slate-600">
+                            <span className="block truncate text-[13px] font-medium text-slate-900 hover:text-slate-600">
                               {engagement.name}
                             </span>
                           </Link>
@@ -220,7 +220,7 @@ export function DashboardPage() {
                   id="health-heading"
                   className="overflow-hidden rounded-xl border border-slate-200/80 bg-white"
                 >
-                  <h2 className="border-b border-slate-200/70 px-4 py-3 text-[15px] font-semibold text-slate-900">
+                  <h2 className="border-b border-slate-200/70 px-4 py-3 text-[13px] font-semibold text-slate-900">
                     服务健康
                   </h2>
                   <div className="flex flex-col divide-y divide-slate-200/70">
@@ -253,7 +253,7 @@ export function DashboardPage() {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200/80 bg-white p-4">
+                <div className="rounded-xl border border-slate-200/80 bg-white p-5">
                   <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
                     <Activity className="size-3.5 text-slate-500" aria-hidden="true" />
                     快捷操作

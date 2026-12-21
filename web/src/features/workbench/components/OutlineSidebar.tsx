@@ -154,7 +154,7 @@ export function OutlineSidebar({
             <PanelLeftClose className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <TokenUsage usage={tokenUsage} className="text-[11px]" />
+        <TokenUsage usage={tokenUsage} className="text-[12px]" />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -191,7 +191,7 @@ export function OutlineSidebar({
               规划引擎 · 全局研判
             </span>
             <span
-              className="shrink-0 text-[11px] text-slate-600 tabular-nums"
+              className="shrink-0 text-[12px] text-slate-600 tabular-nums"
               title="规划决策次数"
             >
               {plannerDecisionCount} 次决策
@@ -231,7 +231,7 @@ export function OutlineSidebar({
                       <span className="block truncate text-[13px] leading-snug font-medium text-slate-900">
                         {branch.title}
                       </span>
-                      <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-600">
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-slate-600">
                         <span>{branch.sourceLabel}</span>
                         <span aria-hidden="true">·</span>
                         <span className="tabular-nums">{branch.steps} 步</span>
@@ -276,7 +276,7 @@ export function OutlineSidebar({
                     >
                       <Badge
                         tone={severityTone(finding.severity)}
-                        className="shrink-0 px-1.5 py-0 text-[11px]"
+                        className="shrink-0 px-1.5 py-0 text-[12px]"
                       >
                         {severityLabel(finding.severity)}
                       </Badge>

@@ -208,7 +208,7 @@ export function WorkbenchHeader({
       </Link>
 
       <h1
-        className="min-w-0 max-w-48 shrink truncate text-[14px] leading-tight font-semibold tracking-tight text-slate-900"
+        className="min-w-0 max-w-48 shrink truncate text-[13px] leading-tight font-semibold tracking-tight text-slate-900"
         title={titleTooltip}
       >
         {engagement.name}

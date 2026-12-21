@@ -269,7 +269,7 @@ export function ConversationStream({
               const selected = checkpoint.id === selectedId
               const branchBadge =
                 checkpoint.branch_name !== 'main' ? (
-                  <span className="text-[11px] text-slate-600">
+                  <span className="text-[12px] text-slate-600">
                     {branchLabel(checkpoint.branch_name)}
                   </span>
                 ) : null
@@ -340,7 +340,7 @@ export function ConversationStream({
                     <button
                       type="button"
                       onClick={() => onSelectCheckpoint(checkpoint.id)}
-                      className="block w-full text-left text-[14px] leading-relaxed font-medium break-words whitespace-pre-wrap text-slate-900"
+                      className="block w-full text-left text-[13px] leading-relaxed font-medium break-words whitespace-pre-wrap text-slate-900"
                     >
                       {humanInstructionFor(checkpoint)}
                     </button>
@@ -391,11 +391,11 @@ export function ConversationStream({
                     >
                       <Badge
                         tone={severityTone(severity)}
-                        className="shrink-0 px-1.5 py-0 text-[11px]"
+                        className="shrink-0 px-1.5 py-0 text-[12px]"
                       >
                         {severityText(severity)}
                       </Badge>
-                      <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-slate-900">
+                      <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900">
                         {title}
                       </span>
                     </button>
@@ -419,11 +419,11 @@ export function ConversationStream({
                       {roleLabelFor(checkpoint)}
                     </span>
                     {isFinal ? (
-                      <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                      <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[12px] font-medium text-slate-700">
                         最终结论
                       </span>
                     ) : checkpoint.node_type === 'COMPACTION' ? (
-                      <span className="rounded bg-slate-200/50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                      <span className="rounded bg-slate-200/50 px-1.5 py-0.5 text-[12px] font-medium text-slate-700">
                         阶段性总结
                       </span>
                     ) : null}

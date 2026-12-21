@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { selectOption } from '@/test/select'
+
 const api = vi.hoisted(() => ({
   listEngagements: vi.fn(),
   createEngagement: vi.fn(),
@@ -175,12 +177,12 @@ describe('EngagementsPage 列表工具栏与表格', () => {
     expect(screen.queryByText('支付接口检查')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('搜索渗透任务'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('按状态筛选'), { target: { value: 'COMPLETED' } })
+    selectOption(screen.getByRole('combobox', { name: '按状态筛选' }), '已完成')
     expect(screen.getByText('支付接口检查')).toBeInTheDocument()
     expect(screen.queryByText('订单系统测试')).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('按状态筛选'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('按验证模式筛选'), { target: { value: 'READ_ONLY' } })
+    selectOption(screen.getByRole('combobox', { name: '按状态筛选' }), '全部状态')
+    selectOption(screen.getByRole('combobox', { name: '按验证模式筛选' }), '仅信息收集')
     expect(screen.getByText('订单系统测试')).toBeInTheDocument()
     expect(screen.queryByText('支付接口检查')).not.toBeInTheDocument()
   })
@@ -407,7 +409,7 @@ describe('EngagementsPage 列表工具栏与表格', () => {
     api.listEngagements.mockResolvedValue(items)
     renderPage()
     await screen.findByText('任务 01')
-    expect(screen.getByLabelText('每页条数')).toHaveValue('20')
+    expect(screen.getByRole('combobox', { name: '每页条数' })).toHaveTextContent('20 条/页')
     expect(screen.getByText('第 1-20 条 / 共 23 条')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '上一页' })).toBeDisabled()
     expect(screen.queryByText('任务 21')).not.toBeInTheDocument()
@@ -421,7 +423,7 @@ describe('EngagementsPage 列表工具栏与表格', () => {
     fireEvent.click(screen.getByRole('button', { name: '上一页' }))
     expect(await screen.findByText('任务 01')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('每页条数'), { target: { value: '10' } })
+    selectOption(screen.getByRole('combobox', { name: '每页条数' }), '10 条/页')
     expect(await screen.findByText('第 1-10 条 / 共 23 条')).toBeInTheDocument()
     expect(screen.getByText('任务 01')).toBeInTheDocument()
     expect(screen.queryByText('任务 11')).not.toBeInTheDocument()

@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { selectWithin } from '@/test/select'
+
 const api = vi.hoisted(() => ({
   listBuiltinTools: vi.fn(),
   updateBuiltinTool: vi.fn(),
@@ -151,9 +153,7 @@ describe('ToolsPage 工具与 MCP', () => {
     fireEvent.change(within(drawer).getByLabelText('Endpoint URL'), {
       target: { value: 'https://mcp.example.test/sse' },
     })
-    fireEvent.change(within(drawer).getByLabelText('传输协议'), {
-      target: { value: 'sse' },
-    })
+    selectWithin(drawer, '传输协议', 'SSE')
     fireEvent.change(within(drawer).getByLabelText('Token'), {
       target: { value: 'secret-token' },
     })

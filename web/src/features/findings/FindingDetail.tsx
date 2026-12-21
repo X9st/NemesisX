@@ -187,7 +187,7 @@ export function FindingDetail({ finding, onUpdated, onDeleted }: FindingDetailPr
             </span>
           ) : null}
         </div>
-        <h2 className="text-[20px] leading-snug font-semibold tracking-tight text-ink">
+        <h2 className="text-[18px] leading-snug font-semibold tracking-tight text-slate-900">
           {finding.title}
         </h2>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-subtle">
@@ -211,7 +211,7 @@ export function FindingDetail({ finding, onUpdated, onDeleted }: FindingDetailPr
             data-testid="finding-report"
             className="min-w-0 rounded-xl border border-line bg-panel p-5"
           >
-            <h3 className="text-[15px] font-semibold tracking-tight text-ink">漏洞报告</h3>
+            <h3 className="text-[13px] font-semibold tracking-tight text-ink">漏洞报告</h3>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-subtle">
               标准全中文五段式漏洞报告；代码块右上角可一键复制 Burp 原始请求包、curl 命令或验证脚本。
             </p>
@@ -219,14 +219,14 @@ export function FindingDetail({ finding, onUpdated, onDeleted }: FindingDetailPr
               <SanitizedMarkdown
                 markdown={buildFindingReportMarkdown(finding)}
                 copyableCode
-                className="text-[14px] leading-relaxed text-ink-muted"
+                className="text-[13px] leading-relaxed text-ink-muted"
                 emptyText="暂无漏洞报告（等待 AI 生成或人工填写）。"
               />
             </div>
           </section>
 
           <section className="rounded-xl border border-line bg-panel p-5">
-            <h3 className="flex items-center justify-between text-[15px] font-semibold tracking-tight text-ink">
+            <h3 className="flex items-center justify-between text-[13px] font-semibold tracking-tight text-ink">
               <span>复测历史</span>
               {history.length > 0 ? (
                 <span className="text-[13px] font-normal text-ink-subtle">
@@ -269,7 +269,7 @@ export function FindingDetail({ finding, onUpdated, onDeleted }: FindingDetailPr
         </div>
 
         <aside className="flex flex-col gap-4">
-          <section className="rounded-xl border border-line bg-panel p-4">
+          <section className="rounded-xl border border-line bg-panel p-5">
             <h3 className="text-[13px] font-semibold tracking-tight text-ink">处理状态</h3>
             {transitions.length === 0 ? (
               <p className="mt-2 text-[13px] text-ink-subtle">
@@ -298,7 +298,7 @@ export function FindingDetail({ finding, onUpdated, onDeleted }: FindingDetailPr
             ) : null}
           </section>
 
-          <section className="rounded-xl border border-line bg-panel p-4">
+          <section className="rounded-xl border border-line bg-panel p-5">
             <h3 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-tight text-ink">
               <RotateCcw className="size-3.5" aria-hidden="true" />
               漏洞复测

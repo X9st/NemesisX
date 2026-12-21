@@ -250,7 +250,7 @@ export function WorkspaceSection() {
       />
 
       {workspace ? (
-        <section className="rounded-xl border border-slate-200/80 bg-white p-4">
+        <section className="rounded-xl border border-slate-200/80 bg-white p-5">
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <dt className="text-[13px] text-slate-600">工作空间名称</dt>
@@ -300,7 +300,7 @@ export function WorkspaceSection() {
         />
       )}
 
-      <section className="rounded-xl border border-slate-200/80 bg-white p-4">
+      <section className="rounded-xl border border-slate-200/80 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-slate-900">工作空间列表</h3>

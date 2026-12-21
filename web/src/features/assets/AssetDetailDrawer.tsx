@@ -78,7 +78,7 @@ export function AssetDetailDrawer({
       {asset ? (
         <div className="flex flex-col gap-6">
           <section className="flex flex-col gap-4">
-            <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">资产信息</h3>
+            <h3 className="text-[13px] font-semibold tracking-tight text-slate-900">资产信息</h3>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               <MetaItem label="资产标识">
                 <span className="font-mono break-all text-[13px]">{asset.identifier}</span>
@@ -155,7 +155,7 @@ export function AssetDetailDrawer({
 
           <section className="flex flex-col gap-3 border-t border-slate-200/70 pt-5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[15px] font-semibold tracking-tight text-slate-900">关联漏洞</h3>
+              <h3 className="text-[13px] font-semibold tracking-tight text-slate-900">关联漏洞</h3>
               <span className="text-[12px] text-slate-600 tabular-nums">
                 {relatedFindings.length} 条
               </span>

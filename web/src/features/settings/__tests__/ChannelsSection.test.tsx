@@ -14,6 +14,7 @@ vi.mock('@/api/settings', () => api)
 
 import type { NotificationChannelOut } from '@/api/types'
 import { ChannelsSection } from '@/features/settings/ChannelsSection'
+import { selectOption } from '@/test/select'
 import { setAuthRole } from '@/test/fixtures'
 
 const channel: NotificationChannelOut = {
@@ -56,7 +57,7 @@ describe('ChannelsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: '新建通知渠道' }))
 
     fireEvent.change(screen.getByLabelText('渠道名称'), { target: { value: '飞书-新渠道' } })
-    fireEvent.change(screen.getByLabelText('渠道类型'), { target: { value: 'FEISHU' } })
+    selectOption(screen.getByRole('combobox', { name: '渠道类型' }), '飞书')
     fireEvent.change(screen.getByLabelText('Webhook URL'), {
       target: { value: 'https://open.feishu.cn/open-apis/bot/v2/hook/new' },
     })
@@ -112,7 +113,7 @@ describe('ChannelsSection', () => {
     renderSection()
     await screen.findByText('飞书-安全告警')
     fireEvent.click(screen.getByRole('button', { name: '新建通知渠道' }))
-    fireEvent.change(screen.getByLabelText('渠道类型'), { target: { value: 'EMAIL' } })
+    selectOption(screen.getByRole('combobox', { name: '渠道类型' }), '邮件（SMTP）')
     expect(screen.getByLabelText('SMTP 主机')).toBeInTheDocument()
     expect(screen.getByLabelText(/发件人/)).toBeInTheDocument()
     expect(screen.getByLabelText(/收件人/)).toBeInTheDocument()

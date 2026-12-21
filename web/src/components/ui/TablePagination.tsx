@@ -41,7 +41,7 @@ export function TablePagination({
             aria-label="每页条数"
             value={pageSize}
             onChange={(event) => onPageSizeChange(Number(event.target.value))}
-            className="h-8! w-auto! py-0! text-[13px]"
+            className="w-24! [&>button]:h-8! [&>button]:text-[12px]!"
           >
             {pageSizeOptions.map((size) => (
               <option key={size} value={size}>
