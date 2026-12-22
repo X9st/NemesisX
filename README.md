@@ -63,14 +63,14 @@ NemesisX 面向企业安全团队与授权渗透场景。系统由 **控制面�
 
 | 板块 | 能力 |
 | --- | --- |
-| **人机协同 Agent 编排** | Strategist / Operator / Verifier / Compactor / SideQuestion 五类角色协同，基于检查点状态机推进任务；支持预算刹车、停滞检测、分支回溯与人工指令注入 |
-| **安全 IDE 工作台** | 可折叠执行大纲、对话流与拓扑画布双视图、工具调用折叠卡片、底部任务指挥输入框、实时 HTTP 流量与重放、沙箱终端、节点详情与分支 Fork |
-| **多模型路由池** | 兼容 OpenAI / Anthropic / Gemini / Ollama，三档能力分级、失败重试、熔断降级、按角色权重选路与调用审计 |
+| **人机协同 Agent 编排** | Strategist / Operator / Verifier / Compactor / SideQuestion 五类角色协同，基于检查点状态机推进任务；支持 **Planner → Workers → Planner 多轮波次规划**、结构化目标与约束、任务级 ALLOW / DENY 范围规则、动态测绘入范围与规则变更自动唤醒、预算刹车、停滞检测、分支回溯与人工指令注入 |
+| **安全 IDE 工作台** | 可折叠执行大纲、对话流与拓扑画布双视图、工具调用折叠卡片、底部任务指挥输入框、实时 HTTP 流量与重放、沙箱终端、节点详情与分支 Fork；任务详情抽屉内置「目标与约束」管理面板 |
+| **多模型路由池** | 兼容 OpenAI / Anthropic / Gemini / Ollama，三档能力分级、失败重试、熔断降级、按角色权重选路与调用审计；统一解析各厂商 Prompt Cache 命中并全站按「入 · 缓 · 出」三段式展示 Token 用量 |
 | **经验记忆（RAG）** | 漏洞确认后自动脱敏提炼经验，pgvector 语义检索相似历史策略并注入规划阶段 |
 | **源码风险线索（SAST）** | Tree-sitter 解析 Python / Go / Java / TypeScript，提取路由、鉴权拓扑与危险 Sink，生成初始假设 |
 | **安全护栏网关** | Go 节点内置本地 MITM 网关：作用域强制、操作模式（只读 / 主动验证）、熔断限速、WAF 指纹识别与确定性拦截 |
 | **隔离执行沙箱** | Docker / Podman 驱动，代理强制指向安全护栏，CPU / 内存 / PID / 只读根文件系统 / TTL 限制 |
-| **外部扩展能力** | 技能库（4 套系统预置默认技能开箱即用，支持启停与复制为自定义；Markdown / ZIP 技能包导入，YAML Frontmatter 解析，任务级挂载并按结构注入规划/执行提示词，含调用次数与最近使用统计）；MCP 服务（Streamable HTTP / SSE，工具同步缓存、SSRF 白名单、`mcp.*` 动态工具桥接）；自定义沙箱工具（JSON Schema + argv 命令模板，READ_ONLY 模式下自动屏蔽主动型工具） |
+| **外部扩展能力** | 技能库（4 套系统预置默认技能升级为四阶段实战 SOP 并随启动平滑同步，支持启停与复制为自定义；Markdown / ZIP 技能包导入，YAML Frontmatter 解析，任务级挂载并按结构注入规划/执行提示词，含调用次数与最近使用统计）；MCP 服务（Streamable HTTP / SSE，工具同步缓存、SSRF 白名单、`mcp.*` 动态工具桥接）；自定义沙箱工具（JSON Schema + argv 命令模板，READ_ONLY 模式下自动屏蔽主动型工具） |
 | **0-Token 复测脚本** | 漏洞确认后编译为 NemesisX YAML 复测脚本并确定性回放，三态判定 `STILL_VULNERABLE` / `FIXED` / `INCONCLUSIVE`，必要时回退 AI 自适应验证 |
 | **证据与任务包** | 原始 HTTP 流量封装为证据胶囊存入 S3 / MinIO；支持脱敏 `.nmx` 任务包导出与跨工作空间恢复（SHA-256 清单、路径白名单、UUID 重映射） |
 | **实时事件流** | 内存 / NATS JetStream 事件总线，SSE 断点续传（`Last-Event-ID`），驱动工作台实时视图与通知自动广播 |
@@ -86,12 +86,15 @@ NemesisX 通过 **Skill 技能库、系统内置工具目录、MCP 服务与自�
 
 - **4 套开箱即用的系统预置技能**（`source_type=builtin`，工作空间创建时自动初始化，内置技能不可直接编辑/删除，支持启停与「复制为自定义」）：
 
-| 预置技能 | 适用场景 |
+| 预置技能 | 实战定位 |
 | --- | --- |
-| **Web 攻击面测绘与信息收集**（`web-recon-baseline`） | 只读模式下系统化开展子域、目录、指纹、JS 接口提取与资产结构化入库 |
-| **API 认证与越权专项排查**（`api-authz-audit`） | REST / GraphQL 接口的水平/垂直越权（IDOR/BOLA）、JWT 缺陷与未授权访问验证 |
-| **常见高危漏洞严谨验证**（`vuln-verify-workflow`） | SQLi、SSRF、命令注入、文件读取等漏洞的无害化 PoC 验证与证据留存 |
-| **源码风险线索复核**（`sast-triage-guide`） | 结合源码上下文研判 SAST 线索，构造最小复现请求并验证可达性 |
+| **Web 攻击面测绘与信息收集**（`web-recon-baseline`） | 第一波起手探测 SOP：基线指纹、公开 JS / SourceMap 接口与敏感端点提取（Swagger / Actuator / GraphQL 等）、线索分级分流、深度组合验证与止损收敛 |
+| **API 认证与越权专项排查**（`api-authz-audit`） | REST / GraphQL 接口认证与越权审计 SOP：角色基线矩阵、未授权访问、IDOR / BOLA、BFLA、JWT 与认证绕过验证、危害闭环与低价值去噪 |
+| **常见高危漏洞严谨验证**（`vuln-verify-workflow`） | SQL 注入、RCE、文件读写 / 上传、SSRF、SSTI、XXE、反序列化等高危漏洞的最小无害化验证 SOP、铁证标准与误报排除 |
+| **源码风险线索复核**（`sast-triage-guide`） | SAST 线索实战分诊 SOP：路由与鉴权上下文核对、Source → Sink 污点复核、可达性排除、运行态最小复现与误报收敛 |
+
+- **四阶段实战 SOP**：内置正文统一按「适用定位与边界 → 工具适配 → 阶段一 起手探测 → 阶段二 线索分流 → 阶段三 深度利用与组合拳 → 阶段四 止损收敛 → 真洞标准与低价值去噪 → 报告输出对齐」组织，对齐 `replay_http`、`execute_tool`（argv 数组）、MCP 工具协议与去重 / 安全网关约束；确认漏洞统一输出简体中文五段式报告，并附可复制的 Burp Suite Repeater 原始请求包、`curl` 命令或验证脚本。SOP 正文维护在 `app/domain/services/builtin_skill_docs/*.md`。
+- **平滑升级与自定义隔离**：应用启动与技能库访问时自动同步内置 Skill，仅原地升级 `builtin` 行的描述、正文与标签，保留原有 `id` 与启停状态，不会覆盖用户自定义或导入的技能（如 `src-hunt`）。
 
 - **外部导入与自定义**：支持上传 `.md`（解析 YAML Frontmatter 的 `name` / `description` / `tags`）或 `.zip` 技能包（提取根目录或一级目录下的 `SKILL.md` 及参考文件摘要，校验路径穿越、符号链接与解压大小），也可在抽屉内使用离线 Monaco Markdown 编辑器直接新建。
 - **任务注入与统计**：任务绑定的技能正文按结构化片段注入 Strategist / Operator 系统提示词，并在检查点元数据中留痕；技能库展示调用次数、最近使用时间，以及技能总数 / 已启用 / 累计调用 / 最近活跃 KPI 概览。
@@ -155,32 +158,36 @@ flowchart TB
 
 ### 一次任务如何跑起来
 
-1. **规划**：Strategist 读取检查点快照（目标、工作记忆、已执行动作、历史经验与可用工具），输出下一步行动意图。
-2. **执行**：Operator 把意图落地为具体工具调用；控制面通过 `RunnerSessionHub` 将命令经双向 gRPC 流下发至在线扫描节点。
-3. **护栏与证据**：节点侧 `SafetyGateway` 先校验作用域、操作模式、限速与熔断策略，再由沙箱或复测引擎执行；请求/响应原始报文压缩为证据胶囊，遥测与告警实时回传事件总线。
-4. **验证与收敛**：Verifier 判定观测是否构成漏洞并落库；Compactor 在上下文达到窗口阈值时压缩工作记忆；检查点持续发布，驱动工作台实时更新。
+1. **目标与约束登记**：主分支首次启动时 Planner 读取任务描述与范围备注，拆解为结构化目标（`engagement_goals`）与操作约束（`engagement_constraints`），派生任务级范围规则（`scope_rules`，ALLOW / DENY）并热同步至在线节点网关。
+2. **波次规划与派发**：Planner 按波次输出行动方向并派发 Worker 分支（`max_branches` 默认为 `0` 不设上限）；跨波次复用方向去重表，重复方向不会重复派发。
+3. **执行、护栏与动态范围**：Worker 分支由 Operator 落地为具体工具调用，经 `RunnerSessionHub` 通过双向 gRPC 流下发至在线扫描节点；节点侧 `SafetyGateway` 校验作用域、操作模式、限速与熔断策略后执行；开启 `auto_expand_scope` 时，工具 / HTTP 响应中发现的新主机经 DENY 范围规则与约束过滤后自动入范围、入库资产并热同步网关；请求 / 响应原始报文压缩为证据胶囊。
+4. **验证与证据**：Verifier 判定观测是否构成漏洞并落库；Compactor 在上下文达到窗口阈值时压缩工作记忆；检查点持续发布，驱动工作台实时更新。
+5. **波次复盘与收敛**：每波 Worker 跑完后 Planner 汇总本波阶段结论、新增线索 / 资产 / 凭证、确认或疑似漏洞与历史方向，结合待处理规划修订（`PLAN_REVISION`）决定派发下一波或收敛（方向重复、空派发、连续 2 波无产出等均会给出收敛依据）；已完成 / 暂停任务新增目标或变更核心约束时自动唤醒 Planner 复盘。
 
 ### 多智能体角色
 
 | 角色 | 默认模型档位 | 职责 | 输入 → 输出 |
 | --- | --- | --- | --- |
-| **Strategist**（规划者） | `TIER_1_REASONING` | 根据当前检查点状态决定下一步行动意图（继续探测、验证假设、收敛结论等） | 活动目标、工作记忆摘要、近期动作哈希、已发现端点、操作模式、剩余步数、历史经验、可用工具 → 结构化决策 JSON |
-| **Operator**（执行者） | `TIER_2_WORKHORSE` | 将 Strategist 给出的任务落地为一次具体工具调用 | 任务、目标、工作记忆摘要、鉴权上下文键名、可用工具 → 工具名与参数 JSON |
+| **Strategist / Planner**（规划者） | `TIER_1_REASONING` | 首轮通过 `planning_intake` 拆解结构化目标与约束；随后按轮输出行动意图，并在波次复盘中决定派发下一波方向或收敛结束 | 任务描述、结构化目标与约束、活动目标、工作记忆摘要、近期动作哈希、已发现端点、本波汇总与规划修订、历史经验、可用工具 → 结构化决策 JSON（`assign` / `dispatch` / `finalize`） |
+| **Operator**（执行者） | `TIER_2_WORKHORSE` | 将 Planner 给出的任务落地为一次具体工具调用，在 READ_ONLY / 主动验证模式与任务约束内选择工具与参数 | 任务、目标、工作记忆摘要、结构化约束与规则、鉴权上下文键名、可用工具 → 工具名与参数 JSON |
 | **Verifier**（验证者） | `TIER_1_REASONING` | 对工具执行观测进行判定，确认漏洞及严重级别 | 工具、目标 URL、状态码、拦截标记、证据 SHA-256、响应片段 → 判定结果 JSON，确认后写入漏洞并发布 `finding.confirmed` |
 | **Compactor**（压缩者） | `TIER_3_FAST` | 上下文占用达到窗口 70% 时压缩工作记忆 | 当前快照、上下文 token、窗口大小、占用比 → 精简后的工作记忆摘要 |
 | **SideQuestion**（AI 助手） | 按配置路由 | 回答操作者在工作台发起的旁路提问，只读上下文，不写检查点、不污染主分支 | 问题与当前任务上下文 → 回答文本 |
 
 ### 编排主循环与分支回溯
 
-- **状态快照**：每步将 `CheckpointStateSnapshot v1.0` 持久化到 `checkpoint_nodes`，节点类型包括 `PLAN`、`TOOL_CALL`、`FINDING_DISCOVERY`、`COMPACTION`、`HUMAN_INTERVENTION`，构成工作台「探索路径」的数据源。
+- **状态快照**：每步将 `CheckpointStateSnapshot v1.0` 持久化到 `checkpoint_nodes`，节点类型包括 `PLAN`、`TOOL_CALL`、`FINDING_DISCOVERY`、`COMPACTION`、`HUMAN_INTERVENTION`、`PLAN_REVISION`、`SAST_HYPOTHESIS`，构成工作台「探索路径」的数据源。
 - **工具下发**：内置工具包括 `replay_http`、`execute_playbook`、`execute_tool`、`search_assets`、`memory_search`，并支持 MCP 工具动态注册为 `mcp.<server>.<tool>`。
+- **多轮波次规划（Planner → Workers → Planner）**：主分支担任 Planner 派发探索分支作为 Worker，每波分支跑完后自动进入 Planner 复盘，注入本波汇总、新线索 / 资产 / 凭证、历史方向与待处理修订；支持跨波次方向去重、空派发拦截与连续 2 波无产出止损，并在计划节点与事件中给出收敛依据；`max_branches=0` 默认不限制分支数量。
+- **结构化目标、约束与范围规则**：`engagement_goals` 记录目标漏洞类、状态与证据摘要；`engagement_constraints` 以 ALLOW / DENY 管理范围、漏洞规则、配额、认证等操作约束并注入规划与执行提示词；任务级 `scope_rules` 支持 ALLOW / DENY 与 `MANUAL` / `DERIVED` / `AUTO` 来源，增删改实时热同步至在线 Runner 的 SafetyGateway。
+- **动态测绘范围与自动唤醒**：开启 `safety_policy.auto_expand_scope` 后，工具 / HTTP 响应中发现的新主机经 DENY 范围规则与约束过滤后自动写入范围规则与资产库并热同步网关；目标 / 约束变更写入 `PLAN_REVISION` 检查点，运行中任务在下一轮复盘优先读取，`COMPLETED` / `PAUSED` 任务则自动切回 `RUNNING` 进入 Planner 复盘并派发新波次。
 - **三重刹车**：归一化动作哈希连续 3 次无增量判定 `STALLED`；达到 `max_steps` / `max_tokens` 预算优雅收尾；全局取消广播 `cancel_task` 并落 `CANCELLED`。
 - **Fork 与干预**：任意检查点均可 Fork 出新分支，`POST /api/v1/engagements/{eid}/checkpoints/{cid}/fork` 与 `POST /api/v1/engagements/{eid}/interventions` 支持注入 `instruction_override` 与 `injected_headers`；分支写入资产与漏洞时使用 `INSERT ... ON CONFLICT DO UPDATE` 原子去重。
 - **任务启动后的配置锁**：任务一旦离开 `DRAFT` 状态，执行参数（目标描述、节点选择、步数/Token 预算等）全部锁定，仅允许修改任务名称与切换安全工作模式；修改其他配置返回 `409 Conflict`。
 
 ### 模型路由、记忆与 SAST
 
-- **模型路由池**：`ModelRouter` 统一封装四类供应商适配器，按角色档位与权重选路；429 / 5xx 做最多 2 次指数退避重试；连续 3 次失败标记 `DEGRADED` 并冷却 60 秒后切换备用端点；API Key 从凭证库解密注入；每次调用写入 `llm_invocation_logs`。工作空间可在「系统设置 → 模型路由」配置端点并探活。
+- **模型路由池**：`ModelRouter` 统一封装四类供应商适配器，按角色档位与权重选路；429 / 5xx 做最多 2 次指数退避重试；连续 3 次失败标记 `DEGRADED` 并冷却 60 秒后切换备用端点；API Key 从凭证库解密注入；每次调用写入 `llm_invocation_logs`。统一解析 OpenAI / DeepSeek / Anthropic / Gemini 的 Prompt Cache 命中 Token，并在任务列表、工作台顶栏、执行大纲与对话流按「入 · 缓 · 出」三段式展示。工作空间可在「系统设置 → 模型路由」配置端点并探活。
 - **经验记忆**：`MemoryDistiller` 对来源 URL、域名、IP、邮箱、凭证与长令牌脱敏后写入 `experience_memories`；`MemoryService` 使用 pgvector 余弦距离结合技术栈标签检索 Top-5（阈值 ≥ 0.78，仅限当前工作空间或全局经验）。
 - **源码分析**：`app/sast/` 基于 Tree-sitter 提取路由、鉴权拓扑与 SQL 注入 / 命令执行 / SSRF / 反序列化 Sink，标记 `source=SAST_EXTRACTED` 资产并注入 `SAST_HYPOTHESIS` 检查点；忽略 `.git`、`node_modules`、`vendor`，单文件 ≤ 1 MB，整库超时 120 秒。
 - **0-Token 复测闭环**：漏洞确认后自动编译 NemesisX YAML 复测脚本并确定性回放；`auto` 模式下若无可用脚本或结果为 `INCONCLUSIVE` / `ERROR`，则回放证据请求交由 Verifier 做 AI 自适应验证，两种路径均记录 `RetestRun` 并驱动漏洞状态流转。
@@ -299,7 +306,7 @@ NemesisX/
 │   │   ├── app/
 │   │   │   ├── api/                      # REST 路由、SSE、任务干预与删除清理
 │   │   │   ├── core/                     # 配置 / 密码与 JWT / AES-256-GCM / RBAC / 错误模型 / PKI
-│   │   │   ├── domain/                   # SQLAlchemy 模型 / Schemas / 业务服务 / 资产 DSL
+│   │   │   ├── domain/                   # SQLAlchemy 模型 / Schemas / 业务服务 / 资产 DSL / 内置 Skill SOP 文档
 │   │   │   ├── engine/                   # 多智能体编排 / LLM 路由 / 记忆 / 工具 / 复测 / 模型探活
 │   │   │   ├── events/  notify/  archive/  playbook/  sast/
 │   │   │   └── infra/                    # 数据库仓储、gRPC 服务、Runner Hub、证据存储
@@ -332,7 +339,7 @@ NemesisX/
 ## 主要 API 与契约
 
 - 统一响应信封 `{"data": ..., "meta": {"request_id": ..., "pagination": ...}}`；错误遵循 RFC 9457 `application/problem+json`；`X-Request-ID` 贯穿请求与日志。
-- 接口分组：`/auth`、`/workspaces`（成员、凭证、资产、漏洞、复测、脚本、扫描节点、模型路由、通知渠道、审计、总览、任务包恢复）、`/engagements`（创建/控制/检查点/Fork/干预/事件流/重放/归档/侧边提问/选择性删除）、`/findings`、`/playbooks`、`/runners`、`/llm-endpoints`、`/notification-channels`。
+- 接口分组：`/auth`、`/workspaces`（成员、凭证、资产、漏洞、复测、脚本、扫描节点、模型路由、通知渠道、审计、总览、任务包恢复）、`/engagements`（创建 / 控制 / 检查点 / Fork / 干预 / 事件流 / 重放 / 归档 / 侧边提问 / 选择性删除 / 目标与约束 / 范围规则 / 探索分支）、`/findings`、`/playbooks`、`/runners`、`/llm-endpoints`、`/notification-channels`。
 - 实时事件：`GET /api/v1/engagements/{eid}/events`（SSE，支持 `Last-Event-ID` 头或 `last_event_id` 查询参数续传，`max_events` 控制回放上界）。事件类型包括 `checkpoint.created`、`traffic.telemetry`、`tool.output.chunk`、`finding.discovered`、`finding.confirmed`、`gateway.alert`、`engagement.status`。
 
 契约生成：
@@ -404,6 +411,11 @@ cd web && npm run typecheck && npm run test
 | M5 / M6 | 通知自动广播、任务包恢复回写对象存储、Monaco 离线打包、全栈容器化与交互体验升级 | `b766442` |
 | M7 | 全模块 CRUD、渗透任务列表与全站表格规范、编辑配置锁定、工作台执行大纲 / 对话流 / 任务指挥输入框 | `25c2aeb` |
 | M8 | 任务选择性清理参数与专属删除确认弹窗（磨砂遮罩、深浅主题适配） | `0bdc578` |
+| M9 | 全站极简视觉统一、漏洞五段式报告标准、Token「入 · 缓 · 出」与 Prompt Cache 统计 | `78d4d6d` |
+| M10 | 多轮波次规划（Planner → Workers → Planner）、无限分支与止损收敛 | `ef78a62` |
+| M11 | 结构化目标与约束、任务级范围规则（含 DENY）与网关热同步 | `b6c4da7` |
+| M12 | 动态测绘入范围（`auto_expand_scope`）与规则变更自动唤醒规划 | `fa38276` |
+| M13 | 4 个内置 Skill 实战化四阶段 SOP 重写与启动平滑同步 | `a16a1f2` |
 
 ---
 
