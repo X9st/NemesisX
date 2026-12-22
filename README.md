@@ -44,7 +44,7 @@ NemesisX 面向企业安全团队与授权渗透场景。系统由 **控制面�
 
 <img src="docs/assets/workbench.png" alt="NemesisX 安全 IDE 工作台" width="100%" />
 
-<p align="center"><sub>安全 IDE 工作台 · 执行大纲 / 对话流 / 拓扑画布 / 任务指挥输入框 / 实时流量与节点详情</sub></p>
+<p align="center"><sub>安全 IDE 工作台 · 执行大纲 / 对话流 / 拓扑画布 / 任务指挥输入框 / 漏洞报告与节点详情</sub></p>
 
 <table>
   <tr>
@@ -52,7 +52,7 @@ NemesisX 面向企业安全团队与授权渗透场景。系统由 **控制面�
     <td width="50%"><img src="docs/assets/delete-dialog.png" alt="删除确认与关联数据清理" width="100%" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>渗透任务列表 · 统一工具栏、漏洞等级汇总与等宽图标操作列</sub></td>
+    <td align="center"><sub>渗透任务列表 · 单卡片工具栏、漏洞等级汇总、Token 三段式用量与图标操作列</sub></td>
     <td align="center"><sub>删除确认 · 磨砂遮罩与可选择的关联数据清理</sub></td>
   </tr>
 </table>
