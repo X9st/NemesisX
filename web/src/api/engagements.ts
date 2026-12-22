@@ -2,11 +2,20 @@ import { apiFetch, apiFetchRaw } from '@/api/http'
 import type {
   CheckpointOut,
   EngagementAttachmentOut,
+  EngagementConstraintCreate,
+  EngagementConstraintOut,
+  EngagementConstraintUpdate,
   EngagementControlRequest,
   EngagementCreate,
   EngagementDeleteOptions,
+  EngagementGoalCreate,
+  EngagementGoalOut,
+  EngagementGoalUpdate,
   EngagementInterventionRequest,
   EngagementOut,
+  EngagementScopeRuleCreate,
+  EngagementScopeRuleOut,
+  EngagementScopeRuleUpdate,
   EngagementUpdate,
   ExplorationBranchOut,
   ForkRequest,
@@ -73,6 +82,109 @@ export function listExplorationBranches(
   engagementId: string,
 ): Promise<ExplorationBranchOut[]> {
   return apiFetch<ExplorationBranchOut[]>(`/engagements/${engagementId}/branches`)
+}
+
+export function listEngagementGoals(engagementId: string): Promise<EngagementGoalOut[]> {
+  return apiFetch<EngagementGoalOut[]>(`/engagements/${engagementId}/goals`)
+}
+
+export function createEngagementGoal(
+  engagementId: string,
+  body: EngagementGoalCreate,
+): Promise<EngagementGoalOut> {
+  return apiFetch<EngagementGoalOut>(`/engagements/${engagementId}/goals`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function updateEngagementGoal(
+  engagementId: string,
+  goalId: string,
+  body: EngagementGoalUpdate,
+): Promise<EngagementGoalOut> {
+  return apiFetch<EngagementGoalOut>(`/engagements/${engagementId}/goals/${goalId}`, {
+    method: 'PATCH',
+    body,
+  })
+}
+
+export function deleteEngagementGoal(engagementId: string, goalId: string): Promise<void> {
+  return apiFetch<void>(`/engagements/${engagementId}/goals/${goalId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listEngagementConstraints(
+  engagementId: string,
+): Promise<EngagementConstraintOut[]> {
+  return apiFetch<EngagementConstraintOut[]>(`/engagements/${engagementId}/constraints`)
+}
+
+export function createEngagementConstraint(
+  engagementId: string,
+  body: EngagementConstraintCreate,
+): Promise<EngagementConstraintOut> {
+  return apiFetch<EngagementConstraintOut>(`/engagements/${engagementId}/constraints`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function updateEngagementConstraint(
+  engagementId: string,
+  constraintId: string,
+  body: EngagementConstraintUpdate,
+): Promise<EngagementConstraintOut> {
+  return apiFetch<EngagementConstraintOut>(
+    `/engagements/${engagementId}/constraints/${constraintId}`,
+    { method: 'PATCH', body },
+  )
+}
+
+export function deleteEngagementConstraint(
+  engagementId: string,
+  constraintId: string,
+): Promise<void> {
+  return apiFetch<void>(`/engagements/${engagementId}/constraints/${constraintId}`, {
+    method: 'DELETE',
+  })
+}
+
+export function listEngagementScopeRules(
+  engagementId: string,
+): Promise<EngagementScopeRuleOut[]> {
+  return apiFetch<EngagementScopeRuleOut[]>(`/engagements/${engagementId}/scope-rules`)
+}
+
+export function createEngagementScopeRule(
+  engagementId: string,
+  body: EngagementScopeRuleCreate,
+): Promise<EngagementScopeRuleOut> {
+  return apiFetch<EngagementScopeRuleOut>(`/engagements/${engagementId}/scope-rules`, {
+    method: 'POST',
+    body,
+  })
+}
+
+export function updateEngagementScopeRule(
+  engagementId: string,
+  ruleId: string,
+  body: EngagementScopeRuleUpdate,
+): Promise<EngagementScopeRuleOut> {
+  return apiFetch<EngagementScopeRuleOut>(
+    `/engagements/${engagementId}/scope-rules/${ruleId}`,
+    { method: 'PATCH', body },
+  )
+}
+
+export function deleteEngagementScopeRule(
+  engagementId: string,
+  ruleId: string,
+): Promise<void> {
+  return apiFetch<void>(`/engagements/${engagementId}/scope-rules/${ruleId}`, {
+    method: 'DELETE',
+  })
 }
 
 export function skipExplorationBranch(

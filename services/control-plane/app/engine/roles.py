@@ -100,6 +100,8 @@ class StrategistRole(_BaseRole):
         extra_note: str = "",
         skills_text: str = "",
         wave_context: str = "",
+        goals: list[dict[str, Any]] | None = None,
+        constraints: list[dict[str, Any]] | None = None,
     ) -> RoleCallResult:
         values: dict[str, Any] = {
             "active_goals": json.dumps(snapshot.active_goals, ensure_ascii=False),
@@ -117,6 +119,8 @@ class StrategistRole(_BaseRole):
             "skills": skills_text or "none",
             "tools": _tools_json(tools),
             "wave_context": wave_context or "none",
+            "structured_goals": json.dumps(goals or [], ensure_ascii=False),
+            "structured_constraints": json.dumps(constraints or [], ensure_ascii=False),
         }
         response = await self._call(
             values=values,
@@ -128,6 +132,41 @@ class StrategistRole(_BaseRole):
         if extra_note:
             payload.setdefault("note", extra_note)
         return RoleCallResult(payload=payload, response=response)
+
+    async def decompose(
+        self,
+        *,
+        engagement_name: str,
+        description: str,
+        note: str,
+        operation_mode: str,
+        workspace_id: uuid.UUID | None,
+        engagement_id: uuid.UUID | None,
+    ) -> RoleCallResult:
+        template = get_prompt("planning_intake")
+        prompt = template.render(
+            {
+                "engagement_name": engagement_name,
+                "description": description or "none",
+                "note": note or "none",
+                "operation_mode": operation_mode,
+            }
+        )
+        request = LLMRequest(
+            tier=self.tier,
+            role=self.invocation_role,
+            messages=[ChatMessage(role="system", content=prompt)],
+            temperature=0.0,
+            max_tokens=4096,
+            workspace_id=workspace_id,
+            engagement_id=engagement_id,
+            metadata={
+                "prompt_role": "planning_intake",
+                "prompt_version": template.version,
+            },
+        )
+        response = await self._router.complete(request)
+        return RoleCallResult(payload=parse_json_reply(response.content), response=response)
 
 
 class OperatorRole(_BaseRole):
@@ -147,6 +186,8 @@ class OperatorRole(_BaseRole):
         engagement_id: uuid.UUID | None,
         skills_text: str = "",
         rules_text: str = "",
+        goals: list[dict[str, Any]] | None = None,
+        constraints: list[dict[str, Any]] | None = None,
     ) -> RoleCallResult:
         values: dict[str, Any] = {
             "operation_mode": operation_mode,
@@ -160,6 +201,8 @@ class OperatorRole(_BaseRole):
             "auth_context_keys": ", ".join(sorted(snapshot.auth_context)) or "none",
             "skills": skills_text or "none",
             "tools": _tools_json(tools),
+            "structured_goals": json.dumps(goals or [], ensure_ascii=False),
+            "structured_constraints": json.dumps(constraints or [], ensure_ascii=False),
         }
         response = await self._call(
             values=values,

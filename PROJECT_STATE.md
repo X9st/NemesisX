@@ -182,3 +182,13 @@
 - 防空转：跨波次共用 `exploration_branches` 语义去重表，复盘派发方向全部重复/达到上限/空派发时直接收敛（`DUPLICATE_DIRECTIONS`/`BRANCH_LIMIT`/`EMPTY_DISPATCH`）；连续 2 个波次无新漏洞/线索/资产/凭证时强制 `NO_OUTPUT_SATURATION` 收敛；`engagement.status` 事件与复盘计划节点暴露 `wave_stats/new_clues/converged/convergence_reason`。
 - 前端：`CreateEngagementDialog`/`EditEngagementDrawer` 默认 `0`、提示「留空或填 0 表示不限制（由规划引擎自动研判收敛）」、校验 `>=0`；`PlannerStream` 按 `第 N 轮规划/复盘规划` 展示多轮卡片、本轮汇总新线索、带 `第 N 波` 标记与跳转链接的 Worker 列表，收敛节点展示「本轮规划结论：不新增方向（攻击面已收敛）」、收敛依据与判定依据。
 - 测试：新增 `tests/test_wave_planning.py`（多轮线索派发、重复派发收敛、连续无产出止损、Worker 禁止 dispatch、max_branches=0 与 schema 校验）；更新既有分支/自治/去重/探索测试；前端更新表单测试并新增 `PlannerStream.test.tsx`；`bash scripts/selfcheck.sh` 全绿（397 backend / 47 文件 246 frontend），`control-plane` 与 `web` 重建 healthy，迁移至 `0008_wave_planning`。
+
+## Phase 1：结构化目标与约束 + 任务级范围规则（含 DENY）
+
+- 数据模型：新增 `engagement_goals`（标题/漏洞类/状态 PENDING·IN_PROGRESS·ACHIEVED·BLOCKED/证据摘要）与 `engagement_constraints`（ALLOW·DENY / scope·vuln_rule·quota·auth·general / content / enabled）；`engagements` 增加 `scope_rules_initialized` 标记防止策略同步复活已删除规则；迁移 `0009_engagement_planning`。
+- 范围规则修复与 CRUD：`derive_scope_rules()` 支持子句切分与否定上下文识别（禁止/不要/不得/排除/除外等不再误生成 ALLOW）；`normalize_scope_rule` 校验并规范化域名通配（`.gov.cn`→`*.gov.cn`）、CIDR、URL 正则与端口范围；新增 `/engagements/{id}/scope-rules` GET/POST/PATCH/DELETE，增删改后提交并调用 `sync_engagement_policy_to_runners` 向在线 Runner 热同步 SafetyGateway 策略。
+- CRUD API：新增 `/engagements/{id}/goals` 与 `/engagements/{id}/constraints` 的 GET/POST/PATCH/DELETE，均带 RBAC 与审计；删除返回 `{id, deleted}`。
+- Planner 首轮拆解：新增 `planning_intake.v1` 模板与 `StrategistRole.decompose()`；主分支首次启动若尚无目标/约束则自动调用 Planner 拆解 `description + safety_policy.note` 持久化为 Goals/Constraints，失败时确定性回退；写入 `planning_intake` 计划检查点并输出「已登记 N 条操作约束、M 条最终目标」摘要（PlannerStream 识别为「规划引擎 · 目标与约束登记」）。
+- 结构化注入：`planning_service.load_planning_context` 每轮读取数据库 Goals（含状态）与启用 Constraints；`strategist.v5` / `operator.v4` 新增 `structured_goals` / `structured_constraints` 占位符；停用约束不注入且不再回退原始 note；子分支任务规则记忆同步改为启用约束文本。
+- 前端：任务详情抽屉新增「任务详情 | 目标与约束」分段切换；`EngagementPlanningPanel` 拆为 `PlanningGoalSection` / `PlanningConstraintSection` / `PlanningScopeSection` 三个区块，支持目标状态胶囊与漏洞类标签、允许/禁止微标、启停/行内编辑/删除、范围规则拦截/允许快捷新增与编辑删除；OpenAPI/TS 类型已重新生成。
+- 测试：新增 `tests/test_engagement_planning.py`（否定语境范围提取、Goals/Constraints CRUD、ScopeRule CRUD 与网关热同步、Planner 首轮拆解持久化与提示词注入、停用约束排除、回退登记）；新增 `EngagementPlanningPanel.test.tsx` 并扩展详情抽屉/PlannerStream 测试；`bash scripts/selfcheck.sh` 全绿（403 backend / 48 文件 252 frontend），`control-plane` 与 `web` 重建 healthy，迁移至 `0009_engagement_planning`。

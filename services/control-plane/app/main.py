@@ -29,6 +29,9 @@ from app.api.engagement_deletion import (
 from app.api.engagement_interventions import (
     engagement_router as intervention_engagement_router,
 )
+from app.api.engagement_planning import (
+    engagement_router as planning_engagement_router,
+)
 from app.api.engagements import engagement_router
 from app.api.engagements import workspace_router as workspace_engagements_router
 from app.api.events import router as events_router
@@ -180,6 +183,7 @@ def create_app(
         deletion_engagement_router,
         attachment_engagement_router,
         intervention_engagement_router,
+        planning_engagement_router,
         events_router,
         replay_router,
         workspace_findings_router,

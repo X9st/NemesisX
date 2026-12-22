@@ -7,8 +7,14 @@ const extensionsApi = vi.hoisted(() => ({
   listMcpServers: vi.fn(),
   listCustomTools: vi.fn(),
 }))
+const engagementApi = vi.hoisted(() => ({
+  listEngagementGoals: vi.fn(),
+  listEngagementConstraints: vi.fn(),
+  listEngagementScopeRules: vi.fn(),
+}))
 
 vi.mock('@/api/extensions', () => extensionsApi)
+vi.mock('@/api/engagements', () => engagementApi)
 
 import { EngagementDetailsDrawer } from '@/features/workbench/components/EngagementDetailsDrawer'
 import { makeEngagement } from '@/test/fixtures'
@@ -93,6 +99,9 @@ beforeEach(() => {
       updated_at: '2025-01-01T00:00:00Z',
     },
   ])
+  engagementApi.listEngagementGoals.mockResolvedValue([])
+  engagementApi.listEngagementConstraints.mockResolvedValue([])
+  engagementApi.listEngagementScopeRules.mockResolvedValue([])
 })
 
 describe('EngagementDetailsDrawer 任务详情抽屉', () => {
@@ -124,5 +133,17 @@ describe('EngagementDetailsDrawer 任务详情抽屉', () => {
     const { onEdit } = renderDrawer()
     fireEvent.click(screen.getByRole('button', { name: '编辑配置' }))
     expect(onEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it('可切换到「目标与约束」管理视图', async () => {
+    renderDrawer()
+    const drawer = screen.getByRole('dialog', { name: '任务详情与配置' })
+    fireEvent.click(within(drawer).getByRole('tab', { name: '目标与约束' }))
+
+    expect(await within(drawer).findByTestId('engagement-planning-panel')).toBeInTheDocument()
+    expect(within(drawer).getByText('目标管理')).toBeInTheDocument()
+    expect(within(drawer).getByText('操作约束')).toBeInTheDocument()
+    expect(within(drawer).getByText('任务级资产拦截 / 允许')).toBeInTheDocument()
+    expect(await within(drawer).findByText('尚未登记最终目标，可在上方快捷新增，或启动任务后由 Planner 自动拆解。')).toBeInTheDocument()
   })
 })

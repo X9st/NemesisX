@@ -69,6 +69,15 @@ from app.domain.schemas_ext import McpToolOut as McpToolOut
 from app.domain.schemas_ext import SkillCreate as SkillCreate
 from app.domain.schemas_ext import SkillOut as SkillOut
 from app.domain.schemas_ext import SkillUpdate as SkillUpdate
+from app.domain.schemas_planning import EngagementConstraintCreate as EngagementConstraintCreate  # noqa: E402
+from app.domain.schemas_planning import EngagementConstraintOut as EngagementConstraintOut
+from app.domain.schemas_planning import EngagementConstraintUpdate as EngagementConstraintUpdate
+from app.domain.schemas_planning import EngagementGoalCreate as EngagementGoalCreate
+from app.domain.schemas_planning import EngagementGoalOut as EngagementGoalOut
+from app.domain.schemas_planning import EngagementGoalUpdate as EngagementGoalUpdate
+from app.domain.schemas_planning import EngagementScopeRuleCreate as EngagementScopeRuleCreate
+from app.domain.schemas_planning import EngagementScopeRuleOut as EngagementScopeRuleOut
+from app.domain.schemas_planning import EngagementScopeRuleUpdate as EngagementScopeRuleUpdate
 
 
 class _ORMModel(BaseModel):

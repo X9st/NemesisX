@@ -252,14 +252,14 @@ async def test_safety_policy_note_and_deep_dive_rules_injected(
     assert "front-end JS bundles" in strategist_prompt
     assert "No duplicate requests" in strategist_prompt
     assert "Refuse empty conclusions" in strategist_prompt
-    assert router.requests_for("STRATEGIST")[0].metadata["prompt_version"] == "v4"
+    assert router.requests_for("STRATEGIST")[0].metadata["prompt_version"] == "v5"
 
     operator_prompt = router.requests_for("OPERATOR")[0].messages[0].content
     assert "Never call replay_http with the exact same URL" in operator_prompt
     assert "Attempted action hashes" in operator_prompt
     assert "task_rules (high-priority operator constraints" in operator_prompt
     assert note in operator_prompt
-    assert router.requests_for("OPERATOR")[0].metadata["prompt_version"] == "v3"
+    assert router.requests_for("OPERATOR")[0].metadata["prompt_version"] == "v4"
 
     engagement = await db_session.get(Engagement, engagement_id)
     assert engagement is not None
@@ -348,7 +348,7 @@ async def test_operator_prompt_renders_task_rules_none_when_note_absent(
 
     assert summary.status == "COMPLETED", summary.final_summary
     operator_request = router.requests_for("OPERATOR")[0]
-    assert operator_request.metadata["prompt_version"] == "v3"
+    assert operator_request.metadata["prompt_version"] == "v4"
     rules_lines = [
         line
         for line in operator_request.messages[0].content.splitlines()
@@ -401,7 +401,7 @@ async def test_child_branch_workers_and_snapshot_receive_task_rules(
     assert len(operator_requests) == 1
     child_request = operator_requests[0]
     child_prompt = child_request.messages[0].content
-    assert child_request.metadata["prompt_version"] == "v3"
+    assert child_request.metadata["prompt_version"] == "v4"
     assert "[探索方向] 订单接口越权验证" in child_prompt
     assert "测试账号 auditor / Demo#2026" in child_prompt
     assert "禁止提交订单" in child_prompt

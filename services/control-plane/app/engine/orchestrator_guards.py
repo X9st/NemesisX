@@ -10,6 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import CheckpointNodeType, EngagementStatus, ExplorationBranchStatus
 from app.domain.models.engagement import Engagement
+from app.domain.services.planning_service import (
+    PlanningContext,
+    build_fallback_intake,
+    load_planning_context,
+    normalize_intake_plan,
+    persist_intake_plan,
+    planning_intake_completed,
+)
 from app.engine.exploration import (
     CHILD_DISPATCH_FORBIDDEN_MESSAGE,
     DUPLICATE_HINT_FALLBACK,
@@ -117,6 +125,92 @@ def duplicate_message_for_claim(claim: FingerprintClaim, branch_name: str) -> st
 
 class OrchestratorGuardsMixin:
     _emit_status: Any
+    _strategist: Any
+    _add_usage: Any
+    _save_checkpoint: Any
+
+    async def _run_intake(
+        self,
+        session: AsyncSession,
+        engagement: Engagement,
+        snapshot: CheckpointStateSnapshot,
+        parent_id: uuid.UUID,
+        branch_name: str,
+    ) -> tuple[CheckpointStateSnapshot, uuid.UUID]:
+        """One-time Planner decomposition into structured goals/constraints."""
+        if branch_name != "main":
+            return snapshot, parent_id
+        if await planning_intake_completed(session, engagement.id):
+            return snapshot, parent_id
+        description = (engagement.description or "").strip()
+        note = ""
+        if isinstance(engagement.safety_policy, dict):
+            raw_note = engagement.safety_policy.get("note")
+            if isinstance(raw_note, str):
+                note = raw_note.strip()
+        try:
+            result = await self._strategist.decompose(
+                engagement_name=engagement.name,
+                description=description,
+                note=note,
+                operation_mode=engagement.operation_mode.value,
+                workspace_id=engagement.workspace_id,
+                engagement_id=engagement.id,
+            )
+            self._add_usage(snapshot, engagement, result.response)
+            usage = result.response.usage
+            snapshot.branch_token_usage -= usage.total_tokens
+            snapshot.branch_input_tokens -= usage.prompt_tokens
+            snapshot.branch_cached_tokens -= usage.cached_tokens
+            snapshot.branch_output_tokens -= usage.completion_tokens
+            plan = normalize_intake_plan(
+                result.payload if isinstance(result.payload, dict) else {}
+            )
+            if not plan.goals and not plan.constraints:
+                plan = build_fallback_intake(description, note)
+        except Exception:
+            plan = build_fallback_intake(description, note)
+        goals, constraints = await persist_intake_plan(
+            session, engagement_id=engagement.id, plan=plan
+        )
+        summary = f"已登记 {len(constraints)} 条操作约束、{len(goals)} 条最终目标"
+        payload = {
+            "planning_intake": True,
+            "summary": summary,
+            "used_fallback": plan.used_fallback,
+            "registered_goals": [
+                {
+                    "title": row.title,
+                    "vuln_class": row.vuln_class,
+                    "status": row.status.value,
+                }
+                for row in goals
+            ],
+            "registered_constraints": [
+                {
+                    "effect": row.effect.value,
+                    "category": row.category.value,
+                    "content": row.content,
+                }
+                for row in constraints
+            ],
+        }
+        new_parent = await self._save_checkpoint(
+            session,
+            engagement,
+            parent_id,
+            branch_name,
+            CheckpointNodeType.PLAN,
+            snapshot,
+            payload,
+        )
+        await session.commit()
+        return snapshot, new_parent
+
+    async def _planning_context(
+        self, session: AsyncSession, engagement_id: uuid.UUID
+    ) -> PlanningContext:
+        return await load_planning_context(session, engagement_id)
 
     async def _claim_replay_request(
         self,
@@ -163,7 +257,7 @@ class OrchestratorGuardsMixin:
         repeat_count: int = 0,
     ) -> RunSummary:
         """Pause a stalled child branch (or the legacy main-branch stall path)."""
-        parent_id = await self._save_checkpoint(  # type: ignore[attr-defined]
+        parent_id = await self._save_checkpoint(
             session,
             engagement,
             parent_id,
@@ -219,7 +313,7 @@ class OrchestratorGuardsMixin:
     ) -> tuple[RunSummary | None, uuid.UUID]:
         """Intercept dispatch on child branches and feed the constraint back."""
         append_feedback(snapshot, CHILD_DISPATCH_FORBIDDEN_MESSAGE)
-        new_parent = await self._save_checkpoint(  # type: ignore[attr-defined]
+        new_parent = await self._save_checkpoint(
             session,
             engagement,
             parent_id,

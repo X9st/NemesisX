@@ -446,15 +446,17 @@ async def create_exploration_branches(
     specs: list[BranchSpec],
     source: ExplorationBranchSource = ExplorationBranchSource.AUTO,
     wave: int = 1,
+    rules_text: str | None = None,
 ) -> list[CreatedBranch]:
     """Persist exploration branch rows and their root checkpoints."""
     created: list[CreatedBranch] = []
     prefix = "auto" if source is ExplorationBranchSource.AUTO else "branch"
-    rules = ""
-    if isinstance(engagement.safety_policy, dict):
-        raw_note = engagement.safety_policy.get("note")
-        if isinstance(raw_note, str):
-            rules = raw_note.strip()[:4000]
+    source_rules = (
+        rules_text
+        if rules_text is not None
+        else str((engagement.safety_policy or {}).get("note") or "")
+    )
+    rules = source_rules.strip()[:4000]
     seen: set[str] = set()
     for spec in specs:
         title = " ".join(str(spec.title).split())[:120]

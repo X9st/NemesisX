@@ -52,6 +52,33 @@ class OrchestratorQueueMixin:
     _save_checkpoint: Any
     _emit_checkpoint: Any
     _effective_limits: Any
+    _run_branch_once: Any
+    _planning_context: Any
+
+    async def run_engagement(self, engagement_id: uuid.UUID) -> RunSummary:
+        return await self.run_branch(engagement_id, branch_name="main")
+
+    async def run_branch(
+        self,
+        engagement_id: uuid.UUID,
+        *,
+        start_checkpoint_id: uuid.UUID | None = None,
+        branch_name: str | None = None,
+        instruction_override: str | None = None,
+    ) -> RunSummary:
+        """Run one branch, then drain queued exploration branches with concurrency."""
+        summary = cast(
+            RunSummary,
+            await self._run_branch_once(
+                engagement_id,
+                start_checkpoint_id=start_checkpoint_id,
+                branch_name=branch_name,
+                instruction_override=instruction_override,
+            ),
+        )
+        if summary.status == "COMPLETED" and summary.terminal_reason is None:
+            return await self._advance_after_run(engagement_id, summary, branch_name)
+        return summary
 
     def _effective_max_concurrency(self, engagement: Engagement | None) -> int:
         safety: dict[str, Any] = {}
@@ -107,7 +134,7 @@ class OrchestratorQueueMixin:
         async with semaphore:
             return cast(
                 RunSummary,
-                await self._run_branch_once(  # type: ignore[attr-defined]
+                await self._run_branch_once(
                     engagement_id,
                     start_checkpoint_id=root_id,
                     branch_name=branch_name,
@@ -269,6 +296,7 @@ class OrchestratorQueueMixin:
                 ),
                 operation_mode=mode,
             )
+            planning = await self._planning_context(session, engagement_id)
             try:
                 strategist = await self._strategist.decide(
                     snapshot=review_snapshot,
@@ -278,9 +306,11 @@ class OrchestratorQueueMixin:
                     experiences_text="",
                     workspace_id=engagement.workspace_id,
                     engagement_id=engagement.id,
-                    extra_note=raw_note,
+                    extra_note="",
                     skills_text=skills_text,
                     wave_context=context,
+                    goals=planning.goals,
+                    constraints=planning.constraints,
                 )
             except RoleOutputError as exc:
                 return await self._fail_wave_review(
@@ -449,6 +479,7 @@ class OrchestratorQueueMixin:
                 parent_checkpoint_id=node_id,
                 specs=branch_specs,
                 wave=next_round,
+                rules_text=planning.constraints_text,
             )
             for item in created:
                 await self._emit_checkpoint(engagement, item.checkpoint)

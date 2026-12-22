@@ -103,6 +103,31 @@ const branches = [
 ]
 
 describe('PlannerStream 多轮波次展示', () => {
+  it('展示 Planner 首轮目标与约束登记摘要', () => {
+    const intake = makeCheckpoint({
+      id: 'cp-intake',
+      node_type: 'PLAN',
+      branch_name: 'main',
+      created_at: '2025-01-01T00:00:00Z',
+      payload: {
+        planning_intake: true,
+        summary: '已登记 2 条操作约束、3 条最终目标',
+        registered_goals: [
+          { title: '测绘院校站点', vuln_class: null, status: 'PENDING' },
+        ],
+      },
+    })
+    render(
+      <PlannerStream
+        checkpoints={[intake]}
+        branches={[]}
+        onSelectBranch={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('规划引擎 · 目标与约束登记')).toBeInTheDocument()
+    expect(screen.getByText('已登记 2 条操作约束、3 条最终目标')).toBeInTheDocument()
+  })
+
   it('按波次展示第 N 轮规划/复盘规划、新线索、Worker 链接与收敛结论', () => {
     const onSelectBranch = vi.fn()
     render(

@@ -3559,6 +3559,726 @@
         }
       }
     },
+    "/api/v1/engagements/{engagement_id}/goals": {
+      "get": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "List Engagement Goals",
+        "operationId": "list_engagement_goals_api_v1_engagements__engagement_id__goals_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Engagement Goals Api V1 Engagements  Engagement Id  Goals Get",
+                  "$ref": "#/components/schemas/Envelope_list_EngagementGoalOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Create Engagement Goal",
+        "operationId": "create_engagement_goal_api_v1_engagements__engagement_id__goals_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementGoalCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Create Engagement Goal Api V1 Engagements  Engagement Id  Goals Post",
+                  "$ref": "#/components/schemas/Envelope_EngagementGoalOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engagements/{engagement_id}/goals/{goal_id}": {
+      "patch": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Update Engagement Goal",
+        "operationId": "update_engagement_goal_api_v1_engagements__engagement_id__goals__goal_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Goal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementGoalUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Engagement Goal Api V1 Engagements  Engagement Id  Goals  Goal Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_EngagementGoalOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Delete Engagement Goal",
+        "operationId": "delete_engagement_goal_api_v1_engagements__engagement_id__goals__goal_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Goal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Engagement Goal Api V1 Engagements  Engagement Id  Goals  Goal Id  Delete",
+                  "$ref": "#/components/schemas/Envelope_DeletedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engagements/{engagement_id}/constraints": {
+      "get": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "List Engagement Constraints",
+        "operationId": "list_engagement_constraints_api_v1_engagements__engagement_id__constraints_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Engagement Constraints Api V1 Engagements  Engagement Id  Constraints Get",
+                  "$ref": "#/components/schemas/Envelope_list_EngagementConstraintOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Create Engagement Constraint",
+        "operationId": "create_engagement_constraint_api_v1_engagements__engagement_id__constraints_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementConstraintCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Create Engagement Constraint Api V1 Engagements  Engagement Id  Constraints Post",
+                  "$ref": "#/components/schemas/Envelope_EngagementConstraintOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engagements/{engagement_id}/constraints/{constraint_id}": {
+      "patch": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Update Engagement Constraint",
+        "operationId": "update_engagement_constraint_api_v1_engagements__engagement_id__constraints__constraint_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "constraint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Constraint Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementConstraintUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Engagement Constraint Api V1 Engagements  Engagement Id  Constraints  Constraint Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_EngagementConstraintOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Delete Engagement Constraint",
+        "operationId": "delete_engagement_constraint_api_v1_engagements__engagement_id__constraints__constraint_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "constraint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Constraint Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Engagement Constraint Api V1 Engagements  Engagement Id  Constraints  Constraint Id  Delete",
+                  "$ref": "#/components/schemas/Envelope_DeletedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engagements/{engagement_id}/scope-rules": {
+      "get": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "List Engagement Scope Rules",
+        "operationId": "list_engagement_scope_rules_api_v1_engagements__engagement_id__scope_rules_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Engagement Scope Rules Api V1 Engagements  Engagement Id  Scope Rules Get",
+                  "$ref": "#/components/schemas/Envelope_list_EngagementScopeRuleOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Create Engagement Scope Rule",
+        "operationId": "create_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementScopeRuleCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Create Engagement Scope Rule Api V1 Engagements  Engagement Id  Scope Rules Post",
+                  "$ref": "#/components/schemas/Envelope_EngagementScopeRuleOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/engagements/{engagement_id}/scope-rules/{rule_id}": {
+      "patch": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Update Engagement Scope Rule",
+        "operationId": "update_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules__rule_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementScopeRuleUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Update Engagement Scope Rule Api V1 Engagements  Engagement Id  Scope Rules  Rule Id  Patch",
+                  "$ref": "#/components/schemas/Envelope_EngagementScopeRuleOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "engagements"
+        ],
+        "summary": "Delete Engagement Scope Rule",
+        "operationId": "delete_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules__rule_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "engagement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Engagement Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Rule Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Engagement Scope Rule Api V1 Engagements  Engagement Id  Scope Rules  Rule Id  Delete",
+                  "$ref": "#/components/schemas/Envelope_DeletedOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/engagements/{engagement_id}/events": {
       "get": {
         "tags": [
@@ -6146,6 +6866,25 @@
         ],
         "title": "CheckpointOut"
       },
+      "ConstraintCategory": {
+        "type": "string",
+        "enum": [
+          "scope",
+          "vuln_rule",
+          "quota",
+          "auth",
+          "general"
+        ],
+        "title": "ConstraintCategory"
+      },
+      "ConstraintEffect": {
+        "type": "string",
+        "enum": [
+          "ALLOW",
+          "DENY"
+        ],
+        "title": "ConstraintEffect"
+      },
       "CustomToolCreate": {
         "properties": {
           "name": {
@@ -6332,6 +7071,25 @@
         "type": "object",
         "title": "CustomToolUpdate"
       },
+      "DeletedOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DeletedOut"
+      },
       "DeliveryResult": {
         "properties": {
           "ok": {
@@ -6430,6 +7188,134 @@
         ],
         "title": "EngagementAttachmentOut",
         "description": "Metadata of a file uploaded to the workbench command input."
+      },
+      "EngagementConstraintCreate": {
+        "properties": {
+          "effect": {
+            "$ref": "#/components/schemas/ConstraintEffect",
+            "default": "ALLOW"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ConstraintCategory",
+            "default": "general"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "EngagementConstraintCreate"
+      },
+      "EngagementConstraintOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "engagement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Engagement Id"
+          },
+          "effect": {
+            "$ref": "#/components/schemas/ConstraintEffect"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ConstraintCategory"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engagement_id",
+          "effect",
+          "category",
+          "content",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EngagementConstraintOut"
+      },
+      "EngagementConstraintUpdate": {
+        "properties": {
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConstraintEffect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConstraintCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "title": "EngagementConstraintUpdate"
       },
       "EngagementControlRequest": {
         "properties": {
@@ -6597,6 +7483,167 @@
         "title": "EngagementDeleteOptions",
         "description": "Optional related-data cleanup switches for DELETE /engagements/{id}."
       },
+      "EngagementGoalCreate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "vuln_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuln Class"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoalStatus",
+            "default": "PENDING"
+          },
+          "evidence_summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "EngagementGoalCreate"
+      },
+      "EngagementGoalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "engagement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Engagement Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "vuln_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuln Class"
+          },
+          "status": {
+            "$ref": "#/components/schemas/GoalStatus"
+          },
+          "evidence_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Summary"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engagement_id",
+          "title",
+          "vuln_class",
+          "status",
+          "evidence_summary",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EngagementGoalOut"
+      },
+      "EngagementGoalUpdate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "vuln_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vuln Class"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoalStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Summary"
+          }
+        },
+        "type": "object",
+        "title": "EngagementGoalUpdate"
+      },
       "EngagementInterventionRequest": {
         "properties": {
           "instruction": {
@@ -6760,6 +7807,138 @@
           "updated_at"
         ],
         "title": "EngagementOut"
+      },
+      "EngagementScopeRuleCreate": {
+        "properties": {
+          "effect": {
+            "$ref": "#/components/schemas/ScopeRuleEffect",
+            "default": "ALLOW"
+          },
+          "match_type": {
+            "$ref": "#/components/schemas/ScopeMatchType",
+            "default": "DOMAIN_WILDCARD"
+          },
+          "pattern": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Pattern"
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Priority",
+            "default": 10
+          }
+        },
+        "type": "object",
+        "required": [
+          "pattern"
+        ],
+        "title": "EngagementScopeRuleCreate"
+      },
+      "EngagementScopeRuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "engagement_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Engagement Id"
+          },
+          "effect": {
+            "$ref": "#/components/schemas/ScopeRuleEffect"
+          },
+          "match_type": {
+            "$ref": "#/components/schemas/ScopeMatchType"
+          },
+          "pattern": {
+            "type": "string",
+            "title": "Pattern"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "engagement_id",
+          "effect",
+          "match_type",
+          "pattern",
+          "priority",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EngagementScopeRuleOut"
+      },
+      "EngagementScopeRuleUpdate": {
+        "properties": {
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeRuleEffect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "match_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeMatchType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pattern": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          }
+        },
+        "type": "object",
+        "title": "EngagementScopeRuleUpdate"
       },
       "EngagementStatus": {
         "type": "string",
@@ -7000,6 +8179,22 @@
         ],
         "title": "Envelope[CustomToolOut]"
       },
+      "Envelope_DeletedOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeletedOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[DeletedOut]"
+      },
       "Envelope_EngagementAttachmentOut_": {
         "properties": {
           "data": {
@@ -7016,6 +8211,38 @@
         ],
         "title": "Envelope[EngagementAttachmentOut]"
       },
+      "Envelope_EngagementConstraintOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EngagementConstraintOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[EngagementConstraintOut]"
+      },
+      "Envelope_EngagementGoalOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EngagementGoalOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[EngagementGoalOut]"
+      },
       "Envelope_EngagementOut_": {
         "properties": {
           "data": {
@@ -7031,6 +8258,22 @@
           "meta"
         ],
         "title": "Envelope[EngagementOut]"
+      },
+      "Envelope_EngagementScopeRuleOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EngagementScopeRuleOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[EngagementScopeRuleOut]"
       },
       "Envelope_ExplorationBranchOut_": {
         "properties": {
@@ -7500,6 +8743,46 @@
         ],
         "title": "Envelope[list[CustomToolOut]]"
       },
+      "Envelope_list_EngagementConstraintOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EngagementConstraintOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[list[EngagementConstraintOut]]"
+      },
+      "Envelope_list_EngagementGoalOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EngagementGoalOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[list[EngagementGoalOut]]"
+      },
       "Envelope_list_EngagementOut__": {
         "properties": {
           "data": {
@@ -7519,6 +8802,26 @@
           "meta"
         ],
         "title": "Envelope[list[EngagementOut]]"
+      },
+      "Envelope_list_EngagementScopeRuleOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EngagementScopeRuleOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/app__domain__schemas_crud__ResponseMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "Envelope[list[EngagementScopeRuleOut]]"
       },
       "Envelope_list_ExplorationBranchOut__": {
         "properties": {
@@ -8260,6 +9563,16 @@
           "checkpoint"
         ],
         "title": "ForkResponse"
+      },
+      "GoalStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "IN_PROGRESS",
+          "ACHIEVED",
+          "BLOCKED"
+        ],
+        "title": "GoalStatus"
       },
       "HTTPValidationError": {
         "properties": {
@@ -10149,6 +11462,24 @@
         },
         "type": "object",
         "title": "RunnerUpdate"
+      },
+      "ScopeMatchType": {
+        "type": "string",
+        "enum": [
+          "CIDR",
+          "DOMAIN_WILDCARD",
+          "URL_REGEX",
+          "PORT_RANGE"
+        ],
+        "title": "ScopeMatchType"
+      },
+      "ScopeRuleEffect": {
+        "type": "string",
+        "enum": [
+          "ALLOW",
+          "DENY"
+        ],
+        "title": "ScopeRuleEffect"
       },
       "SecretCreate": {
         "properties": {

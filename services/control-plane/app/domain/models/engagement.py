@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, Uuid, text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, Text, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +63,11 @@ class Engagement(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     terminal_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
     # Previous status preserved while the engagement is ARCHIVED (for unarchive).
     archived_from_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # True once scope rules were derived from the description or managed via CRUD;
+    # prevents policy sync from resurrecting explicitly deleted rules.
+    scope_rules_initialized: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     token_usage: Mapped[dict[str, Any]] = _jsonb_object()
     # Bound external extensions (resolved at creation; explicit lists).
     skill_ids: Mapped[list[str]] = mapped_column(

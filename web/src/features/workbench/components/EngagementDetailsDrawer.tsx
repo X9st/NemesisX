@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { PenLine } from 'lucide-react'
 
@@ -7,6 +7,8 @@ import type { EngagementOut } from '@/api/types'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { SlideDrawer } from '@/components/ui/SlideDrawer'
+import { Tabs } from '@/components/ui/Tabs'
+import { EngagementPlanningPanel } from '@/features/workbench/components/EngagementPlanningPanel'
 import { operationModeLabel } from '@/lib/labels'
 
 interface EngagementDetailsDrawerProps {
@@ -84,6 +86,12 @@ export function EngagementDetailsDrawer({
   onClose,
   onEdit,
 }: EngagementDetailsDrawerProps) {
+  const [tab, setTab] = useState<'details' | 'planning'>('details')
+  useEffect(() => {
+    if (!open) {
+      setTab('details')
+    }
+  }, [open])
   const workspaceId = engagement?.workspace_id ?? ''
   const enabled = open && Boolean(workspaceId)
   const skillsQuery = useQuery({
@@ -157,6 +165,18 @@ export function EngagementDetailsDrawer({
     >
       {!engagement ? null : (
         <div className="flex flex-col gap-4">
+          <Tabs
+            tabs={[
+              { id: 'details', label: '任务详情' },
+              { id: 'planning', label: '目标与约束' },
+            ]}
+            active={tab}
+            onChange={(id) => setTab(id === 'planning' ? 'planning' : 'details')}
+          />
+          {tab === 'planning' ? (
+            <EngagementPlanningPanel engagementId={engagement.id} />
+          ) : (
+          <div className="flex flex-col gap-4">
           <DetailSection title="任务描述与指令备注">
             <div className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-ink-subtle">任务描述</span>
@@ -297,6 +317,8 @@ export function EngagementDetailsDrawer({
               </div>
             </div>
           </DetailSection>
+          </div>
+          )}
         </div>
       )}
     </SlideDrawer>

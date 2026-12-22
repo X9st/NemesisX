@@ -689,6 +689,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/engagements/{engagement_id}/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Engagement Goals */
+        get: operations["list_engagement_goals_api_v1_engagements__engagement_id__goals_get"];
+        put?: never;
+        /** Create Engagement Goal */
+        post: operations["create_engagement_goal_api_v1_engagements__engagement_id__goals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engagements/{engagement_id}/goals/{goal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Engagement Goal */
+        delete: operations["delete_engagement_goal_api_v1_engagements__engagement_id__goals__goal_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Engagement Goal */
+        patch: operations["update_engagement_goal_api_v1_engagements__engagement_id__goals__goal_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/engagements/{engagement_id}/constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Engagement Constraints */
+        get: operations["list_engagement_constraints_api_v1_engagements__engagement_id__constraints_get"];
+        put?: never;
+        /** Create Engagement Constraint */
+        post: operations["create_engagement_constraint_api_v1_engagements__engagement_id__constraints_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engagements/{engagement_id}/constraints/{constraint_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Engagement Constraint */
+        delete: operations["delete_engagement_constraint_api_v1_engagements__engagement_id__constraints__constraint_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Engagement Constraint */
+        patch: operations["update_engagement_constraint_api_v1_engagements__engagement_id__constraints__constraint_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/engagements/{engagement_id}/scope-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Engagement Scope Rules */
+        get: operations["list_engagement_scope_rules_api_v1_engagements__engagement_id__scope_rules_get"];
+        put?: never;
+        /** Create Engagement Scope Rule */
+        post: operations["create_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/engagements/{engagement_id}/scope-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Engagement Scope Rule */
+        delete: operations["delete_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Engagement Scope Rule */
+        patch: operations["update_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules__rule_id__patch"];
+        trace?: never;
+    };
     "/api/v1/engagements/{engagement_id}/events": {
         parameters: {
             query?: never;
@@ -1364,6 +1472,16 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * ConstraintCategory
+         * @enum {string}
+         */
+        ConstraintCategory: "scope" | "vuln_rule" | "quota" | "auth" | "general";
+        /**
+         * ConstraintEffect
+         * @enum {string}
+         */
+        ConstraintEffect: "ALLOW" | "DENY";
         /** CustomToolCreate */
         CustomToolCreate: {
             /** Name */
@@ -1444,6 +1562,19 @@ export interface components {
             /** Is Enabled */
             is_enabled?: boolean | null;
         };
+        /** DeletedOut */
+        DeletedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Deleted
+             * @default true
+             */
+            deleted?: boolean;
+        };
         /** DeliveryResult */
         DeliveryResult: {
             /** Ok */
@@ -1485,6 +1616,58 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** EngagementConstraintCreate */
+        EngagementConstraintCreate: {
+            /** @default ALLOW */
+            effect?: components["schemas"]["ConstraintEffect"];
+            /** @default general */
+            category?: components["schemas"]["ConstraintCategory"];
+            /** Content */
+            content: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled?: boolean;
+        };
+        /** EngagementConstraintOut */
+        EngagementConstraintOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Engagement Id
+             * Format: uuid
+             */
+            engagement_id: string;
+            effect: components["schemas"]["ConstraintEffect"];
+            category: components["schemas"]["ConstraintCategory"];
+            /** Content */
+            content: string;
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** EngagementConstraintUpdate */
+        EngagementConstraintUpdate: {
+            effect?: components["schemas"]["ConstraintEffect"] | null;
+            category?: components["schemas"]["ConstraintCategory"] | null;
+            /** Content */
+            content?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
         };
         /** EngagementControlRequest */
         EngagementControlRequest: {
@@ -1554,6 +1737,57 @@ export interface components {
              */
             delete_llm_logs?: boolean;
         };
+        /** EngagementGoalCreate */
+        EngagementGoalCreate: {
+            /** Title */
+            title: string;
+            /** Vuln Class */
+            vuln_class?: string | null;
+            /** @default PENDING */
+            status?: components["schemas"]["GoalStatus"];
+            /** Evidence Summary */
+            evidence_summary?: string | null;
+        };
+        /** EngagementGoalOut */
+        EngagementGoalOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Engagement Id
+             * Format: uuid
+             */
+            engagement_id: string;
+            /** Title */
+            title: string;
+            /** Vuln Class */
+            vuln_class: string | null;
+            status: components["schemas"]["GoalStatus"];
+            /** Evidence Summary */
+            evidence_summary: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** EngagementGoalUpdate */
+        EngagementGoalUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Vuln Class */
+            vuln_class?: string | null;
+            status?: components["schemas"]["GoalStatus"] | null;
+            /** Evidence Summary */
+            evidence_summary?: string | null;
+        };
         /**
          * EngagementInterventionRequest
          * @description Operator instruction injected into the active branch / draft start.
@@ -1620,6 +1854,58 @@ export interface components {
              */
             updated_at: string;
         };
+        /** EngagementScopeRuleCreate */
+        EngagementScopeRuleCreate: {
+            /** @default ALLOW */
+            effect?: components["schemas"]["ScopeRuleEffect"];
+            /** @default DOMAIN_WILDCARD */
+            match_type?: components["schemas"]["ScopeMatchType"];
+            /** Pattern */
+            pattern: string;
+            /**
+             * Priority
+             * @default 10
+             */
+            priority?: number;
+        };
+        /** EngagementScopeRuleOut */
+        EngagementScopeRuleOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Engagement Id
+             * Format: uuid
+             */
+            engagement_id: string;
+            effect: components["schemas"]["ScopeRuleEffect"];
+            match_type: components["schemas"]["ScopeMatchType"];
+            /** Pattern */
+            pattern: string;
+            /** Priority */
+            priority: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** EngagementScopeRuleUpdate */
+        EngagementScopeRuleUpdate: {
+            effect?: components["schemas"]["ScopeRuleEffect"] | null;
+            match_type?: components["schemas"]["ScopeMatchType"] | null;
+            /** Pattern */
+            pattern?: string | null;
+            /** Priority */
+            priority?: number | null;
+        };
         /**
          * EngagementStatus
          * @enum {string}
@@ -1682,14 +1968,34 @@ export interface components {
             data: components["schemas"]["CustomToolOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[DeletedOut] */
+        Envelope_DeletedOut_: {
+            data: components["schemas"]["DeletedOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[EngagementAttachmentOut] */
         Envelope_EngagementAttachmentOut_: {
             data: components["schemas"]["EngagementAttachmentOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[EngagementConstraintOut] */
+        Envelope_EngagementConstraintOut_: {
+            data: components["schemas"]["EngagementConstraintOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[EngagementGoalOut] */
+        Envelope_EngagementGoalOut_: {
+            data: components["schemas"]["EngagementGoalOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[EngagementOut] */
         Envelope_EngagementOut_: {
             data: components["schemas"]["EngagementOut"];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[EngagementScopeRuleOut] */
+        Envelope_EngagementScopeRuleOut_: {
+            data: components["schemas"]["EngagementScopeRuleOut"];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[ExplorationBranchOut] */
@@ -1839,10 +2145,28 @@ export interface components {
             data: components["schemas"]["CustomToolOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
+        /** Envelope[list[EngagementConstraintOut]] */
+        Envelope_list_EngagementConstraintOut__: {
+            /** Data */
+            data: components["schemas"]["EngagementConstraintOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[list[EngagementGoalOut]] */
+        Envelope_list_EngagementGoalOut__: {
+            /** Data */
+            data: components["schemas"]["EngagementGoalOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
         /** Envelope[list[EngagementOut]] */
         Envelope_list_EngagementOut__: {
             /** Data */
             data: components["schemas"]["EngagementOut"][];
+            meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
+        };
+        /** Envelope[list[EngagementScopeRuleOut]] */
+        Envelope_list_EngagementScopeRuleOut__: {
+            /** Data */
+            data: components["schemas"]["EngagementScopeRuleOut"][];
             meta: components["schemas"]["app__domain__schemas_crud__ResponseMeta"];
         };
         /** Envelope[list[ExplorationBranchOut]] */
@@ -2127,6 +2451,11 @@ export interface components {
             parent_checkpoint_id: string;
             checkpoint: components["schemas"]["CheckpointOut"];
         };
+        /**
+         * GoalStatus
+         * @enum {string}
+         */
+        GoalStatus: "PENDING" | "IN_PROGRESS" | "ACHIEVED" | "BLOCKED";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2878,6 +3207,16 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /**
+         * ScopeMatchType
+         * @enum {string}
+         */
+        ScopeMatchType: "CIDR" | "DOMAIN_WILDCARD" | "URL_REGEX" | "PORT_RANGE";
+        /**
+         * ScopeRuleEffect
+         * @enum {string}
+         */
+        ScopeRuleEffect: "ALLOW" | "DENY";
         /** SecretCreate */
         SecretCreate: {
             /** Name */
@@ -5226,6 +5565,408 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_CheckpointOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_engagement_goals_api_v1_engagements__engagement_id__goals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_EngagementGoalOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_engagement_goal_api_v1_engagements__engagement_id__goals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementGoalCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementGoalOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_engagement_goal_api_v1_engagements__engagement_id__goals__goal_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                goal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_DeletedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_engagement_goal_api_v1_engagements__engagement_id__goals__goal_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                goal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementGoalUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementGoalOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_engagement_constraints_api_v1_engagements__engagement_id__constraints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_EngagementConstraintOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_engagement_constraint_api_v1_engagements__engagement_id__constraints_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementConstraintCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementConstraintOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_engagement_constraint_api_v1_engagements__engagement_id__constraints__constraint_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                constraint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_DeletedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_engagement_constraint_api_v1_engagements__engagement_id__constraints__constraint_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                constraint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementConstraintUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementConstraintOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_engagement_scope_rules_api_v1_engagements__engagement_id__scope_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_EngagementScopeRuleOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementScopeRuleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementScopeRuleOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_DeletedOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_engagement_scope_rule_api_v1_engagements__engagement_id__scope_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                engagement_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementScopeRuleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_EngagementScopeRuleOut_"];
                 };
             };
             /** @description Validation Error */

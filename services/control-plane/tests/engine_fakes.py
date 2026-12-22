@@ -29,6 +29,7 @@ class ScriptedRouter:
         }
         self.defaults: dict[str, Any] = {}
         self.requests: list[LLMRequest] = []
+        self.intake_requests: list[LLMRequest] = []
         self.usage_tokens = usage_tokens
 
     def push(self, role: str, *responses: Any) -> None:
@@ -50,8 +51,20 @@ class ScriptedRouter:
         return json.dumps(item, ensure_ascii=False)
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
-        self.requests.append(request)
-        content = self._next_for(request.role)
+        metadata = request.metadata if isinstance(request.metadata, dict) else {}
+        if metadata.get("prompt_role") == "planning_intake":
+            self.intake_requests.append(request)
+            queue = self.scripts.get("PLANNING_INTAKE")
+            if queue:
+                item = queue.popleft()
+            elif "PLANNING_INTAKE" in self.defaults:
+                item = self.defaults["PLANNING_INTAKE"]
+            else:
+                item = {"goals": [], "constraints": []}
+            content = item if isinstance(item, str) else json.dumps(item, ensure_ascii=False)
+        else:
+            self.requests.append(request)
+            content = self._next_for(request.role)
         return LLMResponse(
             content=content,
             endpoint_id="scripted",

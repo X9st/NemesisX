@@ -15,6 +15,7 @@ from app.domain.enums import (
     ExplorationBranchStatus,
 )
 from app.domain.models.engagement import CheckpointNode, Engagement
+from app.domain.services.planning_service import active_constraints_memory_text
 from app.engine.checkpoint_events import checkpoint_event_data
 from app.engine.exploration import (
     CHILD_DISPATCH_FORBIDDEN_MESSAGE,
@@ -421,6 +422,7 @@ class OrchestratorLifecycleMixin:
         )
         created_branches = []
         if branch_specs:
+            rules_text = await active_constraints_memory_text(session, engagement.id)
             created_branches = await create_exploration_branches(
                 session,
                 engagement=engagement,
@@ -428,6 +430,7 @@ class OrchestratorLifecycleMixin:
                 parent_checkpoint_id=parent_id,
                 specs=branch_specs,
                 wave=1,
+                rules_text=rules_text,
             )
             for item in created_branches:
                 await self._emit_checkpoint(engagement, item.checkpoint)

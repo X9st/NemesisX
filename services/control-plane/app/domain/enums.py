@@ -97,6 +97,26 @@ class ExplorationBranchStatus(StrEnum):
     CANCELLED = "CANCELLED"
 
 
+class GoalStatus(StrEnum):
+    PENDING = "PENDING"
+    IN_PROGRESS = "IN_PROGRESS"
+    ACHIEVED = "ACHIEVED"
+    BLOCKED = "BLOCKED"
+
+
+class ConstraintEffect(StrEnum):
+    ALLOW = "ALLOW"
+    DENY = "DENY"
+
+
+class ConstraintCategory(StrEnum):
+    SCOPE = "scope"
+    VULN_RULE = "vuln_rule"
+    QUOTA = "quota"
+    AUTH = "auth"
+    GENERAL = "general"
+
+
 class Severity(StrEnum):
     CRITICAL = "CRITICAL"
     HIGH = "HIGH"

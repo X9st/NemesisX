@@ -226,6 +226,7 @@ export function PlannerStream({
                 const isCompaction = checkpoint.node_type === 'COMPACTION'
                 const isRejected = payload.finalize_rejected === true
                 const isFinal = payload.finalized === true
+                const isIntake = payload.planning_intake === true
                 const planRound =
                   typeof payload.plan_round === 'number' &&
                   Number.isFinite(payload.plan_round) &&
@@ -264,21 +265,25 @@ export function PlannerStream({
                   ? '上下文整理 · 阶段摘要'
                   : isRejected
                     ? '规划引擎 · 自检拦截'
-                    : dispatchedTitles.length > 0
-                      ? '规划引擎 · 派发探索方向'
-                      : isFinal
-                        ? '规划引擎 · 最终结论'
-                        : '规划引擎 · 全局态势分析'
+                    : isIntake
+                      ? '规划引擎 · 目标与约束登记'
+                      : dispatchedTitles.length > 0
+                        ? '规划引擎 · 派发探索方向'
+                        : isFinal
+                          ? '规划引擎 · 最终结论'
+                          : '规划引擎 · 全局态势分析'
                 const title = waveHeading ?? legacyTitle
                 const recordKind = isCompaction
                   ? 'compaction'
                   : isRejected
                     ? 'rejected'
-                    : dispatchedTitles.length > 0
-                      ? 'dispatch'
-                      : isFinal || converged
-                        ? 'final'
-                        : 'analysis'
+                    : isIntake
+                      ? 'intake'
+                      : dispatchedTitles.length > 0
+                        ? 'dispatch'
+                        : isFinal || converged
+                          ? 'final'
+                          : 'analysis'
                 return (
                   <article
                     key={checkpoint.id}

@@ -129,7 +129,7 @@ async def test_full_flow_creates_checkpoints_finding_playbook_and_memory(
     assert roles == ["STRATEGIST", "OPERATOR", "VERIFIER", "STRATEGIST"]
     strategist_request = router.requests_for("STRATEGIST")[0]
     assert strategist_request.metadata["prompt_role"] == "strategist"
-    assert strategist_request.metadata["prompt_version"] == "v4"
+    assert strategist_request.metadata["prompt_version"] == "v5"
     assert "Fetch victim order detail" in router.requests_for("OPERATOR")[0].messages[0].content
     assert "13800000000" in router.requests_for("VERIFIER")[0].messages[0].content
 
@@ -153,17 +153,17 @@ async def test_full_flow_creates_checkpoints_finding_playbook_and_memory(
     )
     node_types = [node.node_type for node in nodes]
     assert node_types == [
-        CheckpointNodeType.PLAN,
-        CheckpointNodeType.TOOL_CALL,
-        CheckpointNodeType.FINDING_DISCOVERY,
+        CheckpointNodeType.PLAN, CheckpointNodeType.PLAN,
+        CheckpointNodeType.TOOL_CALL, CheckpointNodeType.FINDING_DISCOVERY,
         CheckpointNodeType.PLAN,
     ]
+    assert (nodes[1].payload or {}).get("planning_intake") is True
     assert all(node.branch_name == "main" for node in nodes)
     # Every node carries a valid CheckpointStateSnapshot.
     for node in nodes:
         snapshot = CheckpointStateSnapshot.model_validate(node.state_snapshot)
         assert snapshot.schema_version == "1.0"
-    tool_payload = nodes[1].payload or {}
+    tool_payload = nodes[2].payload or {}
     assert tool_payload["tool"] == "replay_http"
     assert tool_payload["result"]["status_code"] == 200
     assert len(tool_payload["action_hash"]) == 64

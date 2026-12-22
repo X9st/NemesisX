@@ -9,6 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import delete, select
 
 from app.domain.models.asset import ScopeRule
+from app.domain.models.engagement import Engagement
 from app.domain.services.scope_service import derive_scope_rules
 from app.engine.memory import HashEmbedder
 from app.engine.orchestrator import Orchestrator, OrchestratorConfig
@@ -87,7 +88,11 @@ async def test_engagement_creation_and_policy_sync_push_scope_rules(
     assert policy.safety_policy.max_qps == 3.5
     assert policy.policy_version > 0
 
-    # Existing engagements missing scope rules are healed on the next sync.
+    # Existing engagements missing scope rules are healed on the next sync
+    # only before scope rules were initialized/managed.
+    engagement = await db_session.get(Engagement, engagement_id)
+    assert engagement is not None
+    engagement.scope_rules_initialized = False
     await db_session.execute(delete(ScopeRule).where(ScopeRule.engagement_id == engagement_id))
     await db_session.commit()
     await gateway.sync_engagement_policy(

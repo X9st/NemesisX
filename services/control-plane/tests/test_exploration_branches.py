@@ -311,6 +311,17 @@ class ConcurrentBranchRouter:
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
         self.requests.append(request)
+        metadata = request.metadata if isinstance(request.metadata, dict) else {}
+        if metadata.get("prompt_role") == "planning_intake":
+            return LLMResponse(
+                content=json.dumps({"goals": [], "constraints": []}, ensure_ascii=False),
+                endpoint_id="concurrent",
+                provider="MOCK",
+                model="scripted",
+                usage=LLMUsage(prompt_tokens=5, completion_tokens=5),
+                latency_ms=1,
+                invocation_log_ids=[],
+            )
         if request.role == "STRATEGIST":
             task_key = asyncio.current_task()
             state = self.state.setdefault(task_key, {})

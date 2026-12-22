@@ -40,6 +40,7 @@ from app.domain.models.infra import (
     RunnerNode,
 )
 from app.domain.models.memory import ExperienceMemory
+from app.domain.models.planning import EngagementConstraint, EngagementGoal
 from app.domain.models.request_fingerprint import EngagementRequestFingerprint
 
 __all__ = [
@@ -51,6 +52,8 @@ __all__ = [
     "CustomTool",
     "Engagement",
     "EngagementAttachment",
+    "EngagementConstraint",
+    "EngagementGoal",
     "EngagementRequestFingerprint",
     "EvidenceCapsule",
     "ExperienceMemory",

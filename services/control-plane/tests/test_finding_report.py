@@ -51,7 +51,7 @@ def test_verifier_and_strategist_prompts_enforce_chinese_five_section_report() -
     assert "可运行脚本" in verifier.template or "runnable script" in verifier.template
 
     strategist = get_prompt("strategist")
-    assert strategist.version == "v4"
+    assert strategist.version == "v5"
     assert "Simplified Chinese" in strategist.template
     assert "五个" in strategist.template or "five-section" in strategist.template
     assert "漏洞报告" in strategist.template

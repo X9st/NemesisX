@@ -174,6 +174,7 @@ async def create_engagement(
     ctx.session.add(engagement)
     await ctx.session.flush()
     scope_rules = await ensure_engagement_scope_rules(ctx.session, engagement)
+    await ctx.session.refresh(engagement)
     await record_audit(
         ctx.session,
         workspace_id=ctx.workspace_id,

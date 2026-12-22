@@ -86,28 +86,6 @@ class Orchestrator(
         self._compactor = CompactorRole(router)
 
     # -- public entrypoints ----------------------------------------------
-    async def run_engagement(self, engagement_id: uuid.UUID) -> RunSummary:
-        return await self.run_branch(engagement_id, branch_name="main")
-
-    async def run_branch(
-        self,
-        engagement_id: uuid.UUID,
-        *,
-        start_checkpoint_id: uuid.UUID | None = None,
-        branch_name: str | None = None,
-        instruction_override: str | None = None,
-    ) -> RunSummary:
-        """Run one branch, then drain queued exploration branches with concurrency."""
-        summary = await self._run_branch_once(
-            engagement_id,
-            start_checkpoint_id=start_checkpoint_id,
-            branch_name=branch_name,
-            instruction_override=instruction_override,
-        )
-        if summary.status == "COMPLETED" and summary.terminal_reason is None:
-            return await self._advance_after_run(engagement_id, summary, branch_name)
-        return summary
-
     async def _run_branch_once(
         self,
         engagement_id: uuid.UUID,
@@ -138,6 +116,9 @@ class Orchestrator(
                 start_checkpoint_id=start_checkpoint_id,
                 branch_name=branch_name,
                 extensions_payload=extensions_meta,
+            )
+            snapshot, parent_id = await self._run_intake(
+                session, engagement, snapshot, parent_id, resolved_branch
             )
             raw_note = ""
             if isinstance(engagement.safety_policy, dict):
@@ -258,6 +239,12 @@ class Orchestrator(
                         operation_mode=mode,
                     )
                     tools = tool_registry.list_tools(mode)
+                    planning = await self._planning_context(session, engagement.id)
+                    prompt_instruction = build_effective_instruction(
+                        raw_note="" if planning.structured else raw_note,
+                        human_instruction=human_instruction,
+                        branch_name=resolved_branch,
+                    )
                     strategist = await self._strategist.decide(
                         snapshot=snapshot,
                         tools=tools,
@@ -268,8 +255,10 @@ class Orchestrator(
                         experiences_text=experiences_text,
                         workspace_id=engagement.workspace_id,
                         engagement_id=engagement.id,
-                        extra_note=effective_instruction,
+                        extra_note=prompt_instruction,
                         skills_text=strategist_skills,
+                        goals=planning.goals,
+                        constraints=planning.constraints,
                     )
                     self._add_usage(snapshot, engagement, strategist.response)
                     context_tokens += strategist.response.usage.total_tokens
@@ -355,7 +344,9 @@ class Orchestrator(
                         workspace_id=engagement.workspace_id,
                         engagement_id=engagement.id,
                         skills_text=operator_skills,
-                        rules_text=raw_note,
+                        rules_text=planning.constraints_summary,
+                        goals=planning.goals,
+                        constraints=planning.constraints,
                     )
                     self._add_usage(snapshot, engagement, operator.response)
                     context_tokens += operator.response.usage.total_tokens
