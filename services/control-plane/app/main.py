@@ -63,6 +63,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.middleware import RequestIDMiddleware
 from app.core.pki import get_pki
+from app.domain.services.builtin_skills import sync_builtin_skills_for_all_workspaces
 from app.domain.services.runner_token_service import ensure_auto_bootstrap_token
 from app.engine.runtime import EngineRuntime, build_engine_runtime
 from app.events import connect_event_bus
@@ -92,6 +93,12 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             logger.info("runner auto-bootstrap token is active")
         except Exception as exc:  # pragma: no cover - startup resilience
             logger.warning("failed to provision runner auto-bootstrap token: %s", exc)
+
+    try:
+        synced = await sync_builtin_skills_for_all_workspaces(engine.session_factory())
+        logger.info("built-in skills synchronized for %s workspace(s)", synced)
+    except Exception as exc:  # pragma: no cover - startup resilience
+        logger.warning("failed to synchronize built-in skills: %s", exc)
 
     bridge: NotificationBridge | None = None
     if settings.notification_auto_dispatch:

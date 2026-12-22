@@ -201,3 +201,10 @@
 - PLAN_REVISION 与自动唤醒：Goals/Constraints 增删改写入 `PLAN_REVISION` 检查点与 `engagement.plan_revision` 审计，payload 带修订摘要/详情；运行中任务仅落修订供下一轮波次复盘优先读取（`load_pending_plan_revisions` 注入波次上下文并免于饱和误收敛）；`COMPLETED`/`PAUSED` 任务新增/修改目标、启用或修改约束时自动切回 `RUNNING`，通过 `engine.start_wave_review` 直接进入 Planner 复盘审查并派发下一波 Workers（不使用 `cmd-*` 子分支）。
 - 前端：`PlannerStream` 识别 `PLAN_REVISION` 展示「规划引擎 · 目标与约束修订」；「目标与约束」面板新增极简提示与「自动扩展范围」开关；范围规则列表为 `AUTO` 规则显示 `自动` 微标并提供「转为拦截」快捷操作；目标/约束区域提示下一轮规划生效与自动唤醒。
 - 测试：新增 `tests/test_dynamic_scope_planning.py`（自动入范围+网关热同步、DENY 范围规则拦截、已完成任务新增目标自动唤醒并派发波次、暂停任务启用约束唤醒、运行中改写仅记录修订不唤醒）；前端扩展 `EngagementPlanningPanel.test.tsx`（自动微标/转为拦截/唤醒提示/自动扩展开关）；`bash scripts/selfcheck.sh` 全绿（408 backend / 48 文件 253 frontend），`control-plane` 与 `web` 重建 healthy，迁移至 `0010_dynamic_scope_plan_revision`。
+
+## 内置 Skill 实战化重写（四阶段波次 SOP）
+
+- 内置文档化：4 个核心内置 Skill 的正文从代码内嵌迁移为包内 Markdown 文档 `app/domain/services/builtin_skill_docs/{web-recon-baseline,vuln-verify-workflow,api-authz-audit,sast-triage-guide}.md`，由 `builtin_skills.py` 的 `load_builtin_skill_doc` 缓存读取；统一按「适用定位与边界 / 工具适配 / 阶段一起手探测 / 阶段二线索分流 / 阶段三深度利用与组合拳 / 阶段四止损收敛 / 真洞标准与低价值去噪 / 报告输出对齐」编写。
+- 实战能力升级：对齐当前执行链路工具协议（`replay_http`、`execute_tool` argv 数组 JSON、MCP `mcp.<server>.<tool>`、去重/安全网关约束）；吸收 ARTEX api-recon 技法（JS chunk/harvest、SourceMap、Swagger/Actuator/Druid 敏感端点、参数逆向与隐式参数、鉴权三道门、角色矩阵与权限树）；各 Skill 输出简体中文五段式报告并附可复制 Burp Repeater/curl/脚本与铁证标准。
+- 同步与平滑升级：`ensure_builtin_skills` 改为按内置定义匹配（名称 / key 标签）后原地更新 `description/content/tags`，保留原 `id` 与 `is_enabled` 启停状态；仅创建缺失项，绝不触碰用户 `manual`/`import_*` 的自定义 Skill（如 `src-hunt`）。新增启动同步 `sync_builtin_skills_for_all_workspaces` 并在 `main.lifespan` 调用，旧环境重启即平滑更新全部 workspace 内置 Skill；同步结束后释放启动循环连接池避免跨事件循环复用。
+- 测试：`tests/test_m6_builtin_skills.py` 新增 3 项（四阶段 SOP 内容与工具适配校验、既有内置行原地升级并保留启停状态且不覆盖自定义 `src-hunt`、启动同步跨 workspace 升级）；`bash scripts/selfcheck.sh` 全绿（411 backend / 48 文件 253 frontend），`control-plane` 容器重建 healthy，数据库既有内置 Skill 已更新为实战 SOP 且 `src-hunt` 保持原样。

@@ -8,7 +8,13 @@ from typing import Any
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.domain.enums import SkillSourceType
 from app.domain.models.audit import AuditLog
+from app.domain.models.extensions import Skill
+from app.domain.services.builtin_skills import (
+    BUILTIN_SKILLS_BY_KEY,
+    sync_builtin_skills_for_all_workspaces,
+)
 from app.engine.memory import HashEmbedder
 from app.engine.orchestrator import Orchestrator, OrchestratorConfig
 from app.engine.tools import build_default_tool_registry
@@ -246,3 +252,172 @@ async def test_skill_call_count_and_last_used_at_aggregation(client: AsyncClient
     ).json()["data"]
     assert all(item["call_count"] == 0 for item in other_skills)
     assert all(item["last_used_at"] is None for item in other_skills)
+
+
+SOP_MARKERS = (
+    "阶段一",
+    "阶段二",
+    "阶段三",
+    "阶段四",
+    "起手探测",
+    "线索分流",
+    "止损收敛",
+    "五段式",
+    "Burp",
+    "curl",
+    "replay_http",
+    "execute_tool",
+    "argv",
+    "报告输出对齐",
+)
+SOP_EXTRA_MARKERS: dict[str, tuple[str, ...]] = {
+    "web-recon-baseline": ("SourceMap", "Swagger", "低价值水洞", "JS"),
+    "api-authz-audit": ("IDOR", "BFLA", "角色矩阵", "JWT"),
+    "vuln-verify-workflow": ("SQL 注入", "SSRF", "XXE", "铁证"),
+    "sast-triage-guide": ("Sink", "污点", "误报"),
+}
+
+
+async def _builtin_rows(db_session: Any, workspace_id: str) -> list[Skill]:
+    return list(
+        (
+            await db_session.execute(
+                select(Skill).where(
+                    Skill.workspace_id == uuid.UUID(workspace_id),
+                    Skill.source_type == SkillSourceType.BUILTIN,
+                    Skill.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def test_builtin_skills_content_is_phased_practical_sop(client: AsyncClient) -> None:
+    token, ws_id = await _setup(client, "builtin-sop@example.com")
+    listed = (
+        await client.get(f"/api/v1/workspaces/{ws_id}/skills", headers=bearer(token))
+    ).json()["data"]
+    builtin = [item for item in listed if item["source_type"] == "builtin"]
+    assert len(builtin) == 4
+
+    by_key: dict[str, dict[str, Any]] = {}
+    for item in builtin:
+        keys = BUILTIN_KEYS & set(item["tags"])
+        assert len(keys) == 1, item["tags"]
+        key = next(iter(keys))
+        by_key[key] = item
+        assert "SOP" in item["description"], item["description"]
+        assert item["content"] == BUILTIN_SKILLS_BY_KEY[key].content
+        for marker in SOP_MARKERS:
+            assert marker in item["content"], (key, marker)
+        for marker in SOP_EXTRA_MARKERS[key]:
+            assert marker in item["content"], (key, marker)
+    assert set(by_key) == BUILTIN_KEYS
+
+
+async def test_builtin_skills_sync_upgrades_existing_and_keeps_custom(
+    client: AsyncClient, db_session: Any
+) -> None:
+    token, ws_id = await _setup(client, "builtin-sync@example.com")
+    custom_content = "CUSTOM_SRC_HUNT_MARKER 用户自建内容，不可被内置同步覆盖。"
+    custom = await client.post(
+        f"/api/v1/workspaces/{ws_id}/skills",
+        json={
+            "name": "src-hunt",
+            "description": "用户自定义 SRC 方法论",
+            "content": custom_content,
+            "tags": ["src-hunt", "自定义"],
+            "is_enabled": True,
+        },
+        headers=bearer(token),
+    )
+    assert custom.status_code == 201, custom.text
+    custom_id = custom.json()["data"]["id"]
+
+    rows = await _builtin_rows(db_session, ws_id)
+    assert len(rows) == 4
+    original_ids: dict[str, str] = {}
+    for row in rows:
+        key = next(iter(BUILTIN_KEYS & set(row.tags or [])))
+        original_ids[key] = str(row.id)
+        row.content = "LEGACY_BUILTIN_CONTENT"
+        row.description = "旧版描述"
+        row.tags = [key]
+    disabled_id = original_ids["web-recon-baseline"]
+    disabled_row = next(row for row in rows if str(row.id) == disabled_id)
+    disabled_row.is_enabled = False
+    await db_session.commit()
+    db_session.expire_all()
+
+    # Listing skills runs ensure_builtin_skills and upgrades builtin rows in place.
+    listed = (
+        await client.get(f"/api/v1/workspaces/{ws_id}/skills", headers=bearer(token))
+    ).json()["data"]
+    builtin_after = [item for item in listed if item["source_type"] == "builtin"]
+    assert len(builtin_after) == 4
+    by_key = {
+        next(iter(BUILTIN_KEYS & set(item["tags"]))): item for item in builtin_after
+    }
+    assert {key: item["id"] for key, item in by_key.items()} == original_ids
+    for key, item in by_key.items():
+        definition = BUILTIN_SKILLS_BY_KEY[key]
+        assert item["content"] == definition.content
+        assert item["description"] == definition.description
+        assert list(definition.tags) == item["tags"]
+    assert by_key["web-recon-baseline"]["is_enabled"] is False
+    assert by_key["api-authz-audit"]["is_enabled"] is True
+
+    custom_after = next(item for item in listed if item["id"] == custom_id)
+    assert custom_after["source_type"] == "manual"
+    assert custom_after["name"] == "src-hunt"
+    assert custom_after["description"] == "用户自定义 SRC 方法论"
+    assert custom_after["content"] == custom_content
+    assert custom_after["tags"] == ["src-hunt", "自定义"]
+    assert custom_after["is_enabled"] is True
+
+
+async def test_startup_sync_upgrades_builtin_skills(
+    client: AsyncClient, db_session: Any
+) -> None:
+    token, ws_id = await _setup(client, "builtin-startup@example.com")
+    custom = await client.post(
+        f"/api/v1/workspaces/{ws_id}/skills",
+        json={
+            "name": "src-hunt",
+            "description": "用户自定义",
+            "content": "CUSTOM_STARTUP_MARKER",
+            "tags": ["src-hunt"],
+            "is_enabled": True,
+        },
+        headers=bearer(token),
+    )
+    assert custom.status_code == 201, custom.text
+
+    rows = await _builtin_rows(db_session, ws_id)
+    stale_row = next(row for row in rows if "sast-triage-guide" in (row.tags or []))
+    stale_id = str(stale_row.id)
+    stale_row.content = "STALE_BEFORE_RESTART"
+    stale_row.is_enabled = False
+    await db_session.commit()
+    db_session.expire_all()
+
+    processed = await sync_builtin_skills_for_all_workspaces(get_sessionmaker())
+    assert processed >= 1
+
+    db_session.expire_all()
+    refreshed = {str(row.id): row for row in await _builtin_rows(db_session, ws_id)}
+    assert set(refreshed) == {str(row.id) for row in rows}
+    upgraded = refreshed[stale_id]
+    assert upgraded.content == BUILTIN_SKILLS_BY_KEY["sast-triage-guide"].content
+    assert upgraded.is_enabled is False
+    assert upgraded.description == BUILTIN_SKILLS_BY_KEY["sast-triage-guide"].description
+
+    custom_row = await db_session.scalar(
+        select(Skill).where(Skill.id == uuid.UUID(custom.json()["data"]["id"]))
+    )
+    assert custom_row is not None
+    assert custom_row.source_type is SkillSourceType.MANUAL
+    assert custom_row.content == "CUSTOM_STARTUP_MARKER"
+    assert custom_row.is_enabled is True
