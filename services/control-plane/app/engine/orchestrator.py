@@ -105,7 +105,7 @@ class Orchestrator(
             instruction_override=instruction_override,
         )
         if summary.status == "COMPLETED" and summary.terminal_reason is None:
-            return await self._drain_exploration_branches(engagement_id, summary)
+            return await self._advance_after_run(engagement_id, summary, branch_name)
         return summary
 
     async def _run_branch_once(

@@ -25,6 +25,36 @@ _BLOCKER_RE = re.compile(
     r"not available|requires?\s+(login|auth|credential)|blocked",
     re.IGNORECASE,
 )
+_UNEXPLORED_CLUE_RE = re.compile(
+    r"(apiurl|base_?url|window\.[a-z_]*config|\.js\b|<script\b|swagger|openapi|"
+    r"graphql|/admin\b|/login\b|前端\s*js|js\s*bundle|api\s*路由)",
+    re.IGNORECASE,
+)
+FINALIZE_SELF_CHECK_NOTE = (
+    "[系统自检] 当前仅执行 {steps}/{max_steps} 步，且上下文仍存在未探索的攻击面线索"
+    "（如 apiURL、前端 JS、API 端点）。结束前必须确认：已拉取并解析全部前端 JS 提取 API 路由、"
+    "已探测全部已发现 API 端点与鉴权机制、已覆盖授权允许的越权/未授权/注入测试面。"
+    "请继续分配任务深入测试，不要仅凭首页结果交卷。"
+)
+
+
+def needs_finalize_self_check(
+    snapshot: Any,
+    *,
+    max_steps: int | None,
+    steps_this_run: int,
+    final_summary: str,
+) -> bool:
+    """Return True when the planner tries to finalize with obvious clues left."""
+    historical_steps = int(getattr(snapshot, "step_count", 0) or 0)
+    if steps_this_run <= 0 and historical_steps <= 0:
+        return False
+    if steps_this_run > 8 and (max_steps is None or steps_this_run > int(max_steps * 0.5)):
+        return False
+    blob = (
+        f"{getattr(snapshot, 'working_memory_summary', '') or ''}\n{final_summary or ''}"
+    ).lower()
+    return bool(_UNEXPLORED_CLUE_RE.search(blob))
 
 CHILD_BRANCH_CONSTRAINT = (
     "【子探索分支约束】当前分支为子探索分支，禁止调用 dispatch 或继续派发子方向；"

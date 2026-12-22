@@ -102,11 +102,11 @@ class EngagementUpdate(BaseModel):
             raise ValueError("safety_policy.max_concurrency must be an integer between 1 and 5")
         raw_branches = value.get("max_branches")
         if raw_branches is not None and (
-            isinstance(raw_branches, bool)
-            or not isinstance(raw_branches, int)
-            or not 1 <= raw_branches <= 12
+            isinstance(raw_branches, bool) or not isinstance(raw_branches, int) or raw_branches < 0
         ):
-            raise ValueError("safety_policy.max_branches must be an integer between 1 and 12")
+            raise ValueError(
+                "safety_policy.max_branches must be a non-negative integer (0 = unlimited)"
+            )
         note = value.get("note")
         if note is not None and (not isinstance(note, str) or len(note) > 4000):
             raise ValueError("safety_policy.note must be a string up to 4000 characters")

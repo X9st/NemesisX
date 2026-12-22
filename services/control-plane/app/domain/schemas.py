@@ -308,11 +308,11 @@ class EngagementCreate(BaseModel):
             raise ValueError("safety_policy.max_concurrency must be an integer between 1 and 5")
         raw_branches = value.get("max_branches")
         if raw_branches is not None and (
-            isinstance(raw_branches, bool)
-            or not isinstance(raw_branches, int)
-            or not 1 <= raw_branches <= 12
+            isinstance(raw_branches, bool) or not isinstance(raw_branches, int) or raw_branches < 0
         ):
-            raise ValueError("safety_policy.max_branches must be an integer between 1 and 12")
+            raise ValueError(
+                "safety_policy.max_branches must be a non-negative integer (0 = unlimited)"
+            )
         return value
 
 
@@ -370,6 +370,7 @@ class ExplorationBranchOut(_ORMModel):
     source: ExplorationBranchSource
     status: ExplorationBranchStatus
     priority: int
+    wave: int = 1
     steps: int = 0
     summary: str | None = None
     created_at: datetime

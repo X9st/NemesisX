@@ -56,6 +56,10 @@ class ExplorationBranch(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     priority: Mapped[int] = mapped_column(
         Integer, nullable=False, default=100, server_default=text("100")
     )
+    # Planner wave that dispatched this branch (1 = initial planning round).
+    wave: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
     root_checkpoint_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("checkpoint_nodes.id", ondelete="SET NULL"), nullable=True
     )

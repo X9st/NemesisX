@@ -88,6 +88,81 @@ function ClueSection({ clues }: { clues: readonly DiscoveredClue[] }) {
   )
 }
 
+interface WaveDispatchDetail {
+  title: string
+  branchName: string
+  objective: string
+  wave: number | null
+}
+
+const CONVERGENCE_REASON_LABEL: Record<string, string> = {
+  PLANNER_FINALIZE: '规划引擎判定目标攻击面已充分覆盖，无新增高价值方向',
+  NO_OUTPUT_SATURATION: '连续 2 个波次无新增漏洞、线索、资产或凭证，攻击面已饱和',
+  DUPLICATE_DIRECTIONS: '本轮派发方向全部与历史探索语义重复',
+  BRANCH_LIMIT: '已达到任务级探索分支上限',
+  EMPTY_DISPATCH: '本轮未产出有效新方向',
+}
+
+function readWaveClues(value: unknown): DiscoveredClue[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value
+    .map((item) => readRecord(item))
+    .filter((item): item is Record<string, unknown> => item !== null)
+    .map((item) => ({
+      kind: readString(item, ['kind']) ?? '',
+      value: readString(item, ['value']) ?? '',
+    }))
+    .filter((item) => item.kind.length > 0 && item.value.length > 0)
+}
+
+function readWaveDispatches(value: unknown): WaveDispatchDetail[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value
+    .map((item) => readRecord(item))
+    .filter((item): item is Record<string, unknown> => item !== null)
+    .map((item) => {
+      const rawWave = item.wave
+      return {
+        title: readString(item, ['title']) ?? '',
+        branchName: readString(item, ['branch_name']) ?? '',
+        objective: readString(item, ['objective', 'task']) ?? '',
+        wave:
+          typeof rawWave === 'number' && Number.isFinite(rawWave) ? rawWave : null,
+      }
+    })
+    .filter((item) => item.title.length > 0)
+}
+
+function WaveClueSection({ clues }: { clues: readonly DiscoveredClue[] }) {
+  return (
+    <div
+      data-testid="planner-wave-clues"
+      className="mt-2 rounded-md border border-slate-200/80 bg-white px-3 py-2"
+    >
+      <div className="flex items-center gap-1.5 text-[12px] text-slate-600">
+        <Compass className="size-3.5 text-slate-500" aria-hidden="true" />
+        <span className="font-medium text-slate-800">本轮汇总新线索</span>
+        <span className="ml-auto tabular-nums">{clues.length}</span>
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {clues.map((clue) => (
+          <span
+            key={`${clue.kind}:${clue.value}`}
+            title={`${clue.kind}: ${clue.value}`}
+            className="max-w-full truncate rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[12px] text-slate-800"
+          >
+            {clue.kind} · {clue.value}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function PlannerStream({
   checkpoints,
   branches,
@@ -110,6 +185,13 @@ export function PlannerStream({
     const map = new Map<string, ExplorationBranchOut>()
     for (const branch of branches) {
       map.set(branch.title, branch)
+    }
+    return map
+  }, [branches])
+  const branchByName = useMemo(() => {
+    const map = new Map<string, ExplorationBranchOut>()
+    for (const branch of branches) {
+      map.set(branch.branch_name, branch)
     }
     return map
   }, [branches])
@@ -144,10 +226,25 @@ export function PlannerStream({
                 const isCompaction = checkpoint.node_type === 'COMPACTION'
                 const isRejected = payload.finalize_rejected === true
                 const isFinal = payload.finalized === true
+                const planRound =
+                  typeof payload.plan_round === 'number' &&
+                  Number.isFinite(payload.plan_round) &&
+                  payload.plan_round > 0
+                    ? payload.plan_round
+                    : null
+                const isWaveReview = payload.wave_review === true
+                const converged = payload.converged === true
+                const convergenceReason = readString(payload, ['convergence_reason']) ?? ''
+                const waveClues = readWaveClues(payload.new_clues)
+                const dispatchDetails = readWaveDispatches(payload.dispatched_details)
                 const dispatchedRaw = payload.dispatched_branches
-                const dispatchedTitles = Array.isArray(dispatchedRaw)
+                const plannedTitles = Array.isArray(dispatchedRaw)
                   ? dispatchedRaw.filter((item): item is string => typeof item === 'string')
                   : []
+                const dispatchedTitles =
+                  dispatchDetails.length > 0
+                    ? dispatchDetails.map((item) => item.title)
+                    : plannedTitles
                 const decisionBranches = Array.isArray(decision.branches)
                   ? decision.branches
                       .map((item) => readRecord(item))
@@ -159,7 +256,11 @@ export function PlannerStream({
                   readString(payload, ['summary']) ??
                   decisionReason ??
                   markdown
-                const title = isCompaction
+                const waveHeading =
+                  planRound !== null
+                    ? `第 ${planRound} 轮${isWaveReview ? '复盘规划' : '规划'}`
+                    : null
+                const legacyTitle = isCompaction
                   ? '上下文整理 · 阶段摘要'
                   : isRejected
                     ? '规划引擎 · 自检拦截'
@@ -168,21 +269,21 @@ export function PlannerStream({
                       : isFinal
                         ? '规划引擎 · 最终结论'
                         : '规划引擎 · 全局态势分析'
+                const title = waveHeading ?? legacyTitle
+                const recordKind = isCompaction
+                  ? 'compaction'
+                  : isRejected
+                    ? 'rejected'
+                    : dispatchedTitles.length > 0
+                      ? 'dispatch'
+                      : isFinal || converged
+                        ? 'final'
+                        : 'analysis'
                 return (
                   <article
                     key={checkpoint.id}
                     data-testid="planner-record"
-                    data-record-kind={
-                      isCompaction
-                        ? 'compaction'
-                        : isRejected
-                          ? 'rejected'
-                          : dispatchedTitles.length > 0
-                            ? 'dispatch'
-                            : isFinal
-                              ? 'final'
-                              : 'analysis'
-                    }
+                    data-record-kind={recordKind}
                     className={cn(
                       'conversation-summary-card rounded-lg px-4 py-3 text-sm leading-relaxed text-slate-800',
                       summaryCardClass(),
@@ -193,7 +294,20 @@ export function PlannerStream({
                         {isCompaction ? compactorMeta.label : meta.label}
                       </span>
                       <span className="font-semibold text-slate-900">{title}</span>
-                      {isFinal && !isRejected ? (
+                      {waveHeading ? (
+                        <span
+                          data-testid="planner-round-badge"
+                          className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[12px] font-medium text-slate-700"
+                        >
+                          {converged
+                            ? '已收敛'
+                            : dispatchedTitles.length > 0
+                              ? `派发 ${dispatchedTitles.length} 个方向`
+                              : isWaveReview
+                                ? '复盘规划'
+                                : '规划'}
+                        </span>
+                      ) : isFinal && !isRejected ? (
                         <span className="rounded bg-slate-200/70 px-1.5 py-0.5 text-[12px] font-medium text-slate-700">
                           最终结论
                         </span>
@@ -219,7 +333,32 @@ export function PlannerStream({
                       </p>
                     ) : null}
 
-                    {summary ? (
+                    {converged ? (
+                      <div
+                        data-testid="planner-converged"
+                        className="rounded-md border border-slate-200 bg-white px-3 py-2"
+                      >
+                        <p className="text-[13px] font-medium text-slate-900">
+                          本轮规划结论：不新增方向（攻击面已收敛）
+                        </p>
+                        {convergenceReason ? (
+                          <p className="mt-1 text-[12px] leading-relaxed text-slate-600">
+                            收敛依据：
+                            {CONVERGENCE_REASON_LABEL[convergenceReason] ?? convergenceReason}
+                          </p>
+                        ) : null}
+                        {summary ? (
+                          <div className="mt-1 text-[12px] leading-relaxed text-slate-700">
+                            <span className="font-medium text-slate-800">判定依据：</span>
+                            <SanitizedMarkdown
+                              markdown={summary}
+                              emptyText="该规划节点没有记录摘要。"
+                              className="text-[12px] leading-relaxed"
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : summary ? (
                       <SanitizedMarkdown
                         markdown={summary}
                         emptyText="该规划节点没有记录摘要。"
@@ -227,7 +366,9 @@ export function PlannerStream({
                       />
                     ) : null}
 
-                    {decisionReason && decisionReason !== summary ? (
+                    {waveClues.length > 0 ? <WaveClueSection clues={waveClues} /> : null}
+
+                    {decisionReason && decisionReason !== summary && !converged ? (
                       <p className="mt-1 text-[12px] leading-relaxed text-slate-700">
                         决策理由：{decisionReason}
                       </p>
@@ -237,15 +378,29 @@ export function PlannerStream({
                       <div className="mt-3 flex flex-col gap-2 border-t border-slate-200/80 pt-2.5">
                         <div className="flex items-center gap-1.5 text-[12px] text-slate-600">
                           <ListTree className="size-3.5" aria-hidden="true" />
-                          <span>目标拆解（{dispatchedTitles.length} 个探索方向）</span>
+                          <span>
+                            {planRound !== null
+                              ? `第 ${dispatchDetails[0]?.wave ?? planRound} 波 Workers（${dispatchedTitles.length} 个探索方向）`
+                              : `目标拆解（${dispatchedTitles.length} 个探索方向）`}
+                          </span>
                         </div>
                         {dispatchedTitles.map((branchTitle) => {
-                          const branch = branchByTitle.get(branchTitle)
+                          const detail = dispatchDetails.find(
+                            (item) => item.title === branchTitle,
+                          )
+                          const branch =
+                            (detail?.branchName
+                              ? branchByName.get(detail.branchName)
+                              : undefined) ?? branchByTitle.get(branchTitle)
                           const planned = decisionBranches.find(
                             (item) => readString(item, ['title']) === branchTitle,
                           )
                           const objective =
-                            branch?.objective ?? readString(planned ?? null, ['objective', 'task']) ?? ''
+                            detail?.objective ||
+                            branch?.objective ||
+                            readString(planned ?? null, ['objective', 'task']) ||
+                            ''
+                          const branchName = branch?.branch_name ?? detail?.branchName ?? ''
                           return (
                             <div
                               key={branchTitle}
@@ -255,6 +410,11 @@ export function PlannerStream({
                                 <span className="text-[13px] font-medium text-slate-900">
                                   {branchTitle}
                                 </span>
+                                {detail?.wave ? (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px] text-slate-700">
+                                    第 {detail.wave} 波
+                                  </span>
+                                ) : null}
                                 {branch ? (
                                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px] text-slate-700">
                                     {BRANCH_STATUS_LABEL[branch.status] ?? branch.status}
@@ -271,12 +431,12 @@ export function PlannerStream({
                                   阶段结论：{branch.summary}
                                 </p>
                               ) : null}
-                              {branch ? (
+                              {branchName ? (
                                 <button
                                   type="button"
                                   data-testid="planner-branch-link"
                                   aria-label={`进入分支 ${branchTitle}`}
-                                  onClick={() => onSelectBranch(branch.branch_name)}
+                                  onClick={() => onSelectBranch(branchName)}
                                   className="mt-1.5 inline-flex items-center gap-1 rounded text-[12px] font-medium text-slate-900 transition-colors duration-150 hover:text-slate-900 hover:underline"
                                 >
                                   进入分支探索

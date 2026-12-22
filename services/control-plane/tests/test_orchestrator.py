@@ -129,7 +129,7 @@ async def test_full_flow_creates_checkpoints_finding_playbook_and_memory(
     assert roles == ["STRATEGIST", "OPERATOR", "VERIFIER", "STRATEGIST"]
     strategist_request = router.requests_for("STRATEGIST")[0]
     assert strategist_request.metadata["prompt_role"] == "strategist"
-    assert strategist_request.metadata["prompt_version"] == "v3"
+    assert strategist_request.metadata["prompt_version"] == "v4"
     assert "Fetch victim order detail" in router.requests_for("OPERATOR")[0].messages[0].content
     assert "13800000000" in router.requests_for("VERIFIER")[0].messages[0].content
 

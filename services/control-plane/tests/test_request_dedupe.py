@@ -92,6 +92,7 @@ async def test_cross_branch_dedupe_blocks_siblings_but_allows_auth_diff(
         _dispatch("finalize", summary="users done"),
         _dispatch("assign", task="Fetch data with cookie", goal="pay"),
         _dispatch("finalize", summary="pay done"),
+        _dispatch("finalize", summary="复盘收敛：并发方向已覆盖，无新增高价值方向。"),
     )
     base_args = {"method": "GET", "url": target_url}
     router.push(

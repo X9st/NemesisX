@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from typing import Any
 
@@ -21,6 +20,7 @@ from app.engine.exploration import (
     CHILD_DISPATCH_FORBIDDEN_MESSAGE,
     CHILD_ZERO_TOOL_FEEDBACK,
     BranchSpec,
+    assign_branch_names,
     cancel_pending_branches,
     count_auto_branches,
     create_exploration_branches,
@@ -32,7 +32,12 @@ from app.engine.exploration import (
 )
 from app.engine.fork_service import snapshot_from_node
 from app.engine.llm_router import LLMResponse
-from app.engine.orchestrator_guards import append_feedback, has_explicit_blocker
+from app.engine.orchestrator_guards import (
+    FINALIZE_SELF_CHECK_NOTE,
+    append_feedback,
+    has_explicit_blocker,
+    needs_finalize_self_check,
+)
 from app.engine.orchestrator_types import OrchestratorConfig, RunSummary
 from app.engine.runner_bridge import RunnerGateway
 from app.engine.state import (
@@ -40,42 +45,12 @@ from app.engine.state import (
     CheckpointStateSnapshot,
     apply_resume_context,
 )
+from app.engine.wave_planning import snapshot_clue_preview
 from app.events import (
     EVENT_CHECKPOINT_CREATED,
     EVENT_ENGAGEMENT_STATUS,
     EventBus,
 )
-
-_UNEXPLORED_CLUE_RE = re.compile(
-    r"(apiurl|base_?url|window\.[a-z_]*config|\.js\b|<script\b|swagger|openapi|"
-    r"graphql|/admin\b|/login\b|前端\s*js|js\s*bundle|api\s*路由)",
-    re.IGNORECASE,
-)
-_FINALIZE_SELF_CHECK_NOTE = (
-    "[系统自检] 当前仅执行 {steps}/{max_steps} 步，且上下文仍存在未探索的攻击面线索"
-    "（如 apiURL、前端 JS、API 端点）。结束前必须确认：已拉取并解析全部前端 JS 提取 API 路由、"
-    "已探测全部已发现 API 端点与鉴权机制、已覆盖授权允许的越权/未授权/注入测试面。"
-    "请继续分配任务深入测试，不要仅凭首页结果交卷。"
-)
-
-
-def _needs_finalize_self_check(
-    snapshot: Any,
-    *,
-    max_steps: int | None,
-    steps_this_run: int,
-    final_summary: str,
-) -> bool:
-    """Return True when the planner tries to finalize with obvious clues left."""
-    historical_steps = int(getattr(snapshot, "step_count", 0) or 0)
-    if steps_this_run <= 0 and historical_steps <= 0:
-        return False
-    if steps_this_run > 8 and (max_steps is None or steps_this_run > int(max_steps * 0.5)):
-        return False
-    blob = (
-        f"{getattr(snapshot, 'working_memory_summary', '') or ''}\n{final_summary or ''}"
-    ).lower()
-    return bool(_UNEXPLORED_CLUE_RE.search(blob))
 
 
 class OrchestratorLifecycleMixin:
@@ -325,14 +300,14 @@ class OrchestratorLifecycleMixin:
         if (
             action == "finalize"
             and not guard_used
-            and _needs_finalize_self_check(
+            and needs_finalize_self_check(
                 snapshot,
                 max_steps=max_steps,
                 steps_this_run=run_steps,
                 final_summary=final_summary,
             )
         ):
-            reminder = _FINALIZE_SELF_CHECK_NOTE.format(
+            reminder = FINALIZE_SELF_CHECK_NOTE.format(
                 steps=run_steps, max_steps=max_steps or "∞"
             )
             memory = snapshot.working_memory_summary or ""
@@ -404,9 +379,20 @@ class OrchestratorLifecycleMixin:
                 f"初始测绘完成，自动派发 {len(branch_specs)} 个探索方向："
                 + "、".join(spec.title for spec in branch_specs)
             )
+        if branch_specs:
+            assign_branch_names(branch_specs)
         if final_summary:
             snapshot.working_memory_summary = final_summary[:4000]
         branch_titles = [spec.title for spec in branch_specs]
+        dispatched_details = [
+            {
+                "title": spec.title,
+                "branch_name": spec.branch_name,
+                "objective": spec.objective,
+                "wave": 1,
+            }
+            for spec in branch_specs
+        ]
         plan_payload: dict[str, Any] = {
             "finalized": True,
             "summary": final_summary,
@@ -414,6 +400,16 @@ class OrchestratorLifecycleMixin:
         }
         if branch_titles:
             plan_payload["dispatched_branches"] = branch_titles
+        if branch_name == "main":
+            plan_payload.update(
+                {
+                    "wave": 1,
+                    "plan_round": 1,
+                    "wave_review": False,
+                    "new_clues": snapshot_clue_preview(evidence_snapshot),
+                    "dispatched_details": dispatched_details,
+                }
+            )
         parent_id = await self._save_checkpoint(
             session,
             engagement,
@@ -431,6 +427,7 @@ class OrchestratorLifecycleMixin:
                 source_snapshot=evidence_snapshot,
                 parent_checkpoint_id=parent_id,
                 specs=branch_specs,
+                wave=1,
             )
             for item in created_branches:
                 await self._emit_checkpoint(engagement, item.checkpoint)
@@ -448,6 +445,13 @@ class OrchestratorLifecycleMixin:
         summary.final_summary = final_summary
         summary.steps_executed = snapshot.step_count
         summary.final_checkpoint_id = str(parent_id)
+        if branch_name != "main":
+            # Worker branches never finalize the engagement; the Planner wave
+            # review decides whether to dispatch another wave or converge.
+            engagement.status = EngagementStatus.RUNNING
+            engagement.terminal_reason = None
+            await session.commit()
+            return summary
         if has_pending:
             engagement.status = EngagementStatus.RUNNING
             engagement.terminal_reason = None

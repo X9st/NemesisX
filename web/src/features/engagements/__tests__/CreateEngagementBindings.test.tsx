@@ -170,6 +170,9 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
       target: { value: 'https://shop.example.com' },
     })
     expect(within(dialog).getAllByText('留空或填 0 表示不限制').length).toBeGreaterThanOrEqual(2)
+    expect(
+      within(dialog).getByText('留空或填 0 表示不限制（由规划引擎自动研判收敛）'),
+    ).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Token 预算'), { target: { value: '0' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '创建任务' }))
@@ -180,7 +183,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     expect(body.safety_policy.token_budget).toBe(0)
     expect(body.safety_policy.max_steps).toBe(0)
     expect(body.safety_policy.max_concurrency).toBe(3)
-    expect(body.safety_policy.max_branches).toBe(8)
+    expect(body.safety_policy.max_branches).toBe(0)
     expect(body.safety_policy).not.toHaveProperty('max_tokens')
     unmount()
 
@@ -202,7 +205,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     expect(secondBody.safety_policy.token_budget).toBe(0)
     expect(secondBody.safety_policy.max_steps).toBe(0)
     expect(secondBody.safety_policy.max_concurrency).toBe(3)
-    expect(secondBody.safety_policy.max_branches).toBe(8)
+    expect(secondBody.safety_policy.max_branches).toBe(0)
   })
 
   it('最大步数默认提交 0，支持调整 1~5 的最大并发分支数并校验非法值', async () => {
@@ -217,13 +220,13 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     })
     expect(within(dialog).getAllByText('留空或填 0 表示不限制').length).toBeGreaterThanOrEqual(2)
     expect(within(dialog).getByLabelText('最大并发分支数')).toHaveValue(3)
-    expect(within(dialog).getByLabelText('最大探索分支数')).toHaveValue(8)
+    expect(within(dialog).getByLabelText('最大探索分支数')).toHaveValue(0)
     fireEvent.change(within(dialog).getByLabelText('最大步数'), { target: { value: '0' } })
     fireEvent.change(within(dialog).getByLabelText('最大并发分支数'), {
       target: { value: '5' },
     })
     fireEvent.change(within(dialog).getByLabelText('最大探索分支数'), {
-      target: { value: '12' },
+      target: { value: '20' },
     })
     fireEvent.click(within(dialog).getByRole('button', { name: '创建任务' }))
     await waitFor(() => expect(engagementsApi.createEngagement).toHaveBeenCalledTimes(1))
@@ -232,7 +235,7 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
     }
     expect(body.safety_policy.max_steps).toBe(0)
     expect(body.safety_policy.max_concurrency).toBe(5)
-    expect(body.safety_policy.max_branches).toBe(12)
+    expect(body.safety_policy.max_branches).toBe(20)
     unmount()
 
     engagementsApi.createEngagement.mockClear()
@@ -257,11 +260,11 @@ describe('CreateEngagementDialog 技能与工具挂载', () => {
       target: { value: '3' },
     })
     fireEvent.change(within(secondDialog).getByLabelText('最大探索分支数'), {
-      target: { value: '13' },
+      target: { value: '-1' },
     })
     fireEvent.click(within(secondDialog).getByRole('button', { name: '创建任务' }))
     expect(
-      await screen.findByText('最大探索分支数必须为 1~12 的整数'),
+      await screen.findByText('最大探索分支数必须为不小于 0 的整数（留空或填 0 表示不限制）'),
     ).toBeInTheDocument()
     expect(engagementsApi.createEngagement).not.toHaveBeenCalled()
   })

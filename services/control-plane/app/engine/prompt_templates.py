@@ -17,7 +17,7 @@ _TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 _PLACEHOLDER_RE = re.compile(r"\{\{\s*([A-Za-z0-9_.]+)\s*\}\}")
 
 ACTIVE_VERSIONS: dict[str, str] = {
-    "strategist": "v3",
+    "strategist": "v4",
     "operator": "v3",
     "verifier": "v2",
     "compactor": "v1",

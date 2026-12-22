@@ -20,8 +20,7 @@ from app.domain.models.engagement import CheckpointNode, Engagement
 from app.domain.models.exploration import ExplorationBranch
 from app.engine.state import CheckpointStateSnapshot
 
-MAX_BRANCHES_DEFAULT = 8
-MAX_BRANCHES_HARD = 12
+MAX_BRANCHES_DEFAULT = 0
 MAX_BRANCH_MEMORY_CHARS = 3000
 
 CHILD_DISPATCH_FORBIDDEN_MESSAGE = (
@@ -107,6 +106,7 @@ class BranchSpec:
     title: str
     objective: str
     priority: int = 100
+    branch_name: str = ""
 
 
 @dataclass(slots=True)
@@ -330,6 +330,7 @@ def build_child_snapshot(
 def effective_max_branches(
     engagement: Engagement | None, default: int = MAX_BRANCHES_DEFAULT
 ) -> int:
+    """Return the task-level branch cap; ``0`` means unlimited."""
     safety: dict[str, Any] = {}
     if engagement is not None and isinstance(engagement.safety_policy, dict):
         safety = engagement.safety_policy
@@ -340,7 +341,7 @@ def effective_max_branches(
             parsed = int(raw)
         except ValueError:
             parsed = default
-    return max(1, min(MAX_BRANCHES_HARD, parsed))
+    return max(0, parsed)
 
 
 def has_websocket_tool(tools: list[Any]) -> bool:
@@ -371,7 +372,7 @@ async def prepare_branch_specs(
     existing: list[tuple[str, str]] = [
         (str(title or ""), str(objective or "")) for title, objective in existing_rows
     ]
-    if len(existing) >= max_branches:
+    if max_branches > 0 and len(existing) >= max_branches:
         return [], BRANCH_LIMIT_FEEDBACK.format(limit=max_branches)
     unique: list[BranchSpec] = []
     seen = list(existing)
@@ -389,9 +390,17 @@ async def prepare_branch_specs(
         unique.append(BranchSpec(title=title, objective=objective, priority=spec.priority))
     if not unique:
         return [], BRANCH_DUPLICATE_FEEDBACK
-    if len(existing) + len(unique) > max_branches:
+    if max_branches > 0 and len(existing) + len(unique) > max_branches:
         return [], BRANCH_LIMIT_FEEDBACK.format(limit=max_branches)
     return unique, None
+
+
+def assign_branch_names(specs: list[BranchSpec], *, prefix: str = "auto") -> list[BranchSpec]:
+    """Pre-assign branch names so dispatch payloads can link to them."""
+    for spec in specs:
+        if not spec.branch_name:
+            spec.branch_name = f"{prefix}-{uuid.uuid4().hex[:8]}"
+    return specs
 
 
 def parse_dispatch_specs(raw: Any) -> list[BranchSpec]:
@@ -436,6 +445,7 @@ async def create_exploration_branches(
     parent_checkpoint_id: uuid.UUID | None,
     specs: list[BranchSpec],
     source: ExplorationBranchSource = ExplorationBranchSource.AUTO,
+    wave: int = 1,
 ) -> list[CreatedBranch]:
     """Persist exploration branch rows and their root checkpoints."""
     created: list[CreatedBranch] = []
@@ -446,13 +456,13 @@ async def create_exploration_branches(
         if isinstance(raw_note, str):
             rules = raw_note.strip()[:4000]
     seen: set[str] = set()
-    for spec in specs[:6]:
+    for spec in specs:
         title = " ".join(str(spec.title).split())[:120]
         if not title or title in seen:
             continue
         seen.add(title)
         objective = " ".join(str(spec.objective or title).split())[:2000]
-        branch_name = f"{prefix}-{uuid.uuid4().hex[:8]}"
+        branch_name = spec.branch_name or f"{prefix}-{uuid.uuid4().hex[:8]}"
         branch_snapshot = build_child_snapshot(
             source_snapshot, title, objective, rules=rules
         )
@@ -468,6 +478,7 @@ async def create_exploration_branches(
                 "branch_title": title,
                 "branch_source": source.value,
                 "objective": objective,
+                "wave": wave,
             },
         )
         session.add(checkpoint)
@@ -481,6 +492,7 @@ async def create_exploration_branches(
             status=ExplorationBranchStatus.PENDING,
             priority=max(0, int(spec.priority)),
             root_checkpoint_id=checkpoint.id,
+            wave=max(1, int(wave)),
         )
         session.add(branch)
         await session.flush()

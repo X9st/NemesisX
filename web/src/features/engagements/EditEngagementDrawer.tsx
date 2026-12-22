@@ -67,10 +67,10 @@ function parseOptionalStepLimit(text: string): number | undefined | null {
 function parseBranchLimit(text: string): number | null {
   const trimmed = text.trim()
   if (!trimmed) {
-    return 8
+    return 0
   }
   const value = Number(trimmed)
-  if (!Number.isInteger(value) || value < 1 || value > 12) {
+  if (!Number.isInteger(value) || value < 0) {
     return null
   }
   return value
@@ -125,7 +125,7 @@ export function EditEngagementDrawer({
   const [maxSteps, setMaxSteps] = useState('')
   const [maxTokens, setMaxTokens] = useState('')
   const [maxConcurrency, setMaxConcurrency] = useState('3')
-  const [maxBranches, setMaxBranches] = useState('8')
+  const [maxBranches, setMaxBranches] = useState('0')
   const [runnerRows, setRunnerRows] = useState<KeyValueRow[]>([createKeyValueRow()])
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -149,7 +149,7 @@ export function EditEngagementDrawer({
     setMaxSteps(numberToInput(safety.max_steps))
     setMaxTokens(numberToInput(safety.token_budget ?? safety.max_tokens))
     setMaxConcurrency(String(safety.max_concurrency ?? 3))
-    setMaxBranches(String(safety.max_branches ?? 8))
+    setMaxBranches(numberToInput(safety.max_branches ?? 0))
     const entries = Object.entries(engagement.runner_selector ?? {})
     setRunnerRows(
       entries.length > 0
@@ -226,7 +226,7 @@ export function EditEngagementDrawer({
       return
     }
     if (branchLimit === null) {
-      setError('最大探索分支数必须为 1~12 的整数')
+      setError('最大探索分支数必须为不小于 0 的整数（留空或填 0 表示不限制）')
       return
     }
     const safetyPolicy: Record<string, unknown> = {
@@ -241,7 +241,6 @@ export function EditEngagementDrawer({
     safetyPolicy.max_steps = steps ?? 0
     safetyPolicy.token_budget = tokens
     safetyPolicy.max_concurrency = concurrency
-    safetyPolicy.max_branches = branchLimit
     safetyPolicy.max_branches = branchLimit
     if (note.trim()) {
       safetyPolicy.note = note.trim()
@@ -445,16 +444,15 @@ export function EditEngagementDrawer({
               <Field
                 label="最大探索分支数"
                 htmlFor="edit-engagement-max-branches"
-                hint="任务级探索分支硬上限（1~12，默认 8）"
+                hint="留空或填 0 表示不限制（由规划引擎自动研判收敛）"
               >
                 <Input
                   id="edit-engagement-max-branches"
                   type="number"
-                  min={1}
-                  max={12}
+                  min={0}
                   value={maxBranches}
                   onChange={(event) => setMaxBranches(event.target.value)}
-                  placeholder="默认 8"
+                  placeholder="留空或 0（不限制）"
                 />
               </Field>
             </div>

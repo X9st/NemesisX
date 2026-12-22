@@ -7814,6 +7814,11 @@
             "type": "integer",
             "title": "Priority"
           },
+          "wave": {
+            "type": "integer",
+            "title": "Wave",
+            "default": 1
+          },
           "steps": {
             "type": "integer",
             "title": "Steps",

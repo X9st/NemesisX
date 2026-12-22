@@ -99,6 +99,7 @@ class StrategistRole(_BaseRole):
         engagement_id: uuid.UUID | None,
         extra_note: str = "",
         skills_text: str = "",
+        wave_context: str = "",
     ) -> RoleCallResult:
         values: dict[str, Any] = {
             "active_goals": json.dumps(snapshot.active_goals, ensure_ascii=False),
@@ -115,6 +116,7 @@ class StrategistRole(_BaseRole):
             "experiences": experiences_text or "none",
             "skills": skills_text or "none",
             "tools": _tools_json(tools),
+            "wave_context": wave_context or "none",
         }
         response = await self._call(
             values=values,

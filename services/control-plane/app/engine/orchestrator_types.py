@@ -13,8 +13,8 @@ class OrchestratorConfig:
     max_tokens: int = 0
     # Controlled concurrency for planner-dispatched exploration branches (1..5).
     max_concurrency: int = 3
-    # Hard cap on exploration branches per engagement (1..12, default 8).
-    max_branches: int = 8
+    # Hard cap on exploration branches per engagement (0 = unlimited).
+    max_branches: int = 0
     context_window_tokens: int = 128_000
     compact_threshold: float = 0.70
     step_timeout_seconds: float = 120.0

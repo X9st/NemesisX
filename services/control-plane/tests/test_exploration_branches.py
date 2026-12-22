@@ -132,6 +132,7 @@ async def test_planner_auto_dispatches_and_runs_exploration_branches(
             "summary": "后台接口分支完成",
             "blocked_reason": "匿名基线已确认需登录凭证后继续",
         },
+        {"action": "finalize", "summary": "复盘收敛：攻击面已充分覆盖，无新增高价值方向。"},
     )
     router.push(
         "OPERATOR",
@@ -148,8 +149,8 @@ async def test_planner_auto_dispatches_and_runs_exploration_branches(
 
     assert summary.status == "COMPLETED", summary.final_summary
     assert summary.terminal_reason is None
-    assert summary.final_summary == "后台接口分支完成"
-    assert len(router.requests_for("STRATEGIST")) == 5
+    assert summary.final_summary == "复盘收敛：攻击面已充分覆盖，无新增高价值方向。"
+    assert len(router.requests_for("STRATEGIST")) == 6
 
     branches = await _branches(db_session, engagement_id)
     titles = [branch.title for branch in branches]
@@ -174,9 +175,24 @@ async def test_planner_auto_dispatches_and_runs_exploration_branches(
         if node.branch_name == "main"
         and node.node_type is CheckpointNodeType.PLAN
         and (node.payload or {}).get("finalized") is True
+        and (node.payload or {}).get("wave_review") is not True
     ]
     assert len(main_finalize) == 1
     assert (main_finalize[0].payload or {})["dispatched_branches"] == titles
+    assert (main_finalize[0].payload or {})["plan_round"] == 1
+    reviews = [
+        node
+        for node in nodes
+        if node.branch_name == "main"
+        and node.node_type is CheckpointNodeType.PLAN
+        and (node.payload or {}).get("wave_review") is True
+    ]
+    assert len(reviews) == 1
+    review_payload = reviews[0].payload or {}
+    assert review_payload["plan_round"] == 2
+    assert review_payload["converged"] is True
+    assert review_payload["convergence_reason"] == "PLANNER_FINALIZE"
+    assert review_payload["wave_stats"]["has_output"] is False
     branch_finalizes = [
         node
         for node in nodes
@@ -246,13 +262,14 @@ async def test_planner_dispatch_action_creates_titled_branches(
             "summary": "后台方向完成",
             "blocked_reason": "需要登录凭证后继续测试",
         },
+        {"action": "finalize", "summary": "复盘收敛：两个方向已完成。"},
     )
     orchestrator = _orchestrator(router, FakeGateway())
 
     summary = await orchestrator.run_engagement(engagement_id)
 
     assert summary.status == "COMPLETED", summary.final_summary
-    assert summary.final_summary == "后台方向完成"
+    assert summary.final_summary == "复盘收敛：两个方向已完成。"
     branches = await _branches(db_session, engagement_id)
     assert [branch.title for branch in branches] == [
         "前端 JS 路由提取",
@@ -297,7 +314,16 @@ class ConcurrentBranchRouter:
         if request.role == "STRATEGIST":
             task_key = asyncio.current_task()
             state = self.state.setdefault(task_key, {})
-            if not self.dispatched:
+            prompt = request.messages[0].content if request.messages else ""
+            if "波次复盘输入" in prompt:
+                content = json.dumps(
+                    {
+                        "action": "finalize",
+                        "summary": "复盘收敛：并发分支全部结束，无新增高价值方向。",
+                    },
+                    ensure_ascii=False,
+                )
+            elif not self.dispatched:
                 self.dispatched = True
                 content = json.dumps(
                     {

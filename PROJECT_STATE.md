@@ -173,3 +173,12 @@
 - 前端统一：`lib/format.ts` 新增 `tokenUsageParts`（`formatTokenUsage` 输出 `入 184.3K · 缓 60K · 出 1.2M`，`formatCompactNumber` 支持 K/M/B）；新增共享组件 `TokenUsage`（`whitespace-nowrap tabular-nums`，标签与 `·` 为 `text-slate-500`，数字 `text-slate-900 font-medium`）。
 - 展示覆盖：任务列表表头 `Token 用量` 精简为 `Token`（列宽 220px，表格 min-w 1190px）；工作台顶栏「任务战果」、左侧执行大纲（标题下独立 Token 行）、对话流 meta 栏、仪表盘最近任务列表统一替换为三段式；移除旧的 `compactTokenCount`。
 - 测试：后端新增 `tests/test_cached_tokens.py`（9 项：各厂商缓存字段解析/缺失归零/审计透传/`_add_usage` 累加/检查点事件 payload/脱敏保留）；前端新增 `format.test.ts` 与 `TokenUsage.test.tsx`，更新任务列表/顶栏/大纲/对话流断言；`bash scripts/selfcheck.sh` 全绿（41 测试文件 / 209 项），`control-plane` 与 `web` 已重建 healthy。
+
+## 多轮波次规划（Planner → Workers → Planner）+ 无限分支防呆
+
+- 放开分支上限：`safety_policy.max_branches` 默认 `0`（不限制），校验改为 `>= 0`（`schemas.py` / `schemas_crud.py`）；`effective_max_branches` 返回 `max(0, parsed)` 不再裁剪到 1~12；`prepare_branch_specs` 仅 `max_branches>0` 时执行上限拦截；移除 dispatch 6/12 条隐性截断与 `MAX_BRANCHES_HARD`。
+- 波次数据：`exploration_branches` 新增 `wave` 列（迁移 `0008_wave_planning`），`ExplorationBranchOut` 返回 `wave`；根检查点与计划 payload 写入 `wave/plan_round/dispatched_details`。
+- 多轮闭环：`OrchestratorQueueMixin._run_wave_loop` 在每波 `PENDING/RUNNING` 分支跑完后调用 `_review_wave`，由 `wave_planning.py` 汇总本波阶段结论、新增线索/资产接口/凭证字段、确认与疑似漏洞及历史方向清单，注入 `strategist.v4` 的 `wave_context` 触发 Planner 复盘（`dispatch` 或 `finalize`）；Worker 分支仍禁止 `dispatch`，子分支收尾不再直接置任务 `COMPLETED`。
+- 防空转：跨波次共用 `exploration_branches` 语义去重表，复盘派发方向全部重复/达到上限/空派发时直接收敛（`DUPLICATE_DIRECTIONS`/`BRANCH_LIMIT`/`EMPTY_DISPATCH`）；连续 2 个波次无新漏洞/线索/资产/凭证时强制 `NO_OUTPUT_SATURATION` 收敛；`engagement.status` 事件与复盘计划节点暴露 `wave_stats/new_clues/converged/convergence_reason`。
+- 前端：`CreateEngagementDialog`/`EditEngagementDrawer` 默认 `0`、提示「留空或填 0 表示不限制（由规划引擎自动研判收敛）」、校验 `>=0`；`PlannerStream` 按 `第 N 轮规划/复盘规划` 展示多轮卡片、本轮汇总新线索、带 `第 N 波` 标记与跳转链接的 Worker 列表，收敛节点展示「本轮规划结论：不新增方向（攻击面已收敛）」、收敛依据与判定依据。
+- 测试：新增 `tests/test_wave_planning.py`（多轮线索派发、重复派发收敛、连续无产出止损、Worker 禁止 dispatch、max_branches=0 与 schema 校验）；更新既有分支/自治/去重/探索测试；前端更新表单测试并新增 `PlannerStream.test.tsx`；`bash scripts/selfcheck.sh` 全绿（397 backend / 47 文件 246 frontend），`control-plane` 与 `web` 重建 healthy，迁移至 `0008_wave_planning`。

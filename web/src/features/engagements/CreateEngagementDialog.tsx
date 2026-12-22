@@ -71,10 +71,10 @@ function parseOptionalStepLimit(text: string): number | undefined | null {
 function parseBranchLimit(text: string): number | null {
   const trimmed = text.trim()
   if (!trimmed) {
-    return 8
+    return 0
   }
   const value = Number(trimmed)
-  if (!Number.isInteger(value) || value < 1 || value > 12) {
+  if (!Number.isInteger(value) || value < 0) {
     return null
   }
   return value
@@ -120,7 +120,7 @@ export function CreateEngagementDialog({
   const [maxSteps, setMaxSteps] = useState('')
   const [maxTokens, setMaxTokens] = useState('')
   const [maxConcurrency, setMaxConcurrency] = useState('3')
-  const [maxBranches, setMaxBranches] = useState('8')
+  const [maxBranches, setMaxBranches] = useState('0')
   const [runnerRows, setRunnerRows] = useState<KeyValueRow[]>([createKeyValueRow()])
   const [bindingsTouched, setBindingsTouched] = useState(false)
   const [skillIds, setSkillIds] = useState<string[]>([])
@@ -259,6 +259,7 @@ export function CreateEngagementDialog({
     setNote('')
     setMaxSteps('')
     setMaxTokens('')
+    setMaxBranches('0')
     setRunnerRows([createKeyValueRow()])
     setBindingsTouched(false)
     setSkillIds([])
@@ -306,7 +307,7 @@ export function CreateEngagementDialog({
       return
     }
     if (branchLimit === null) {
-      setError('最大探索分支数必须为 1~12 的整数')
+      setError('最大探索分支数必须为不小于 0 的整数（留空或填 0 表示不限制）')
       return
     }
     const safetyPolicy: Record<string, unknown> = {}
@@ -510,16 +511,15 @@ export function CreateEngagementDialog({
               <Field
                 label="最大探索分支数"
                 htmlFor="engagement-max-branches"
-                hint="任务级探索分支硬上限（1~12，默认 8）"
+                hint="留空或填 0 表示不限制（由规划引擎自动研判收敛）"
               >
                 <Input
                   id="engagement-max-branches"
                   type="number"
-                  min={1}
-                  max={12}
+                  min={0}
                   value={maxBranches}
                   onChange={(event) => setMaxBranches(event.target.value)}
-                  placeholder="默认 8"
+                  placeholder="留空或 0（不限制）"
                 />
               </Field>
             </div>

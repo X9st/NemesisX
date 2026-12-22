@@ -1946,6 +1946,11 @@ export interface components {
             /** Priority */
             priority: number;
             /**
+             * Wave
+             * @default 1
+             */
+            wave?: number;
+            /**
              * Steps
              * @default 0
              */

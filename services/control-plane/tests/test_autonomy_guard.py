@@ -161,6 +161,7 @@ async def test_finalize_guard_nudges_once_when_clues_remain(
             "summary": "后台接口鉴权排查完成",
             "blocked_reason": "匿名接口需登录凭证后继续",
         },
+        {"action": "finalize", "summary": "复盘收敛：攻击面已充分覆盖，无新增高价值方向。"},
     )
     router.push(
         "OPERATOR",
@@ -191,6 +192,7 @@ async def test_finalize_guard_nudges_once_when_clues_remain(
         "STRATEGIST",
         "STRATEGIST",
         "STRATEGIST",
+        "STRATEGIST",
     ]
     assert len(gateway.replay_calls) == 2
     assert gateway.replay_calls[1]["url"].endswith("/assets/app.js")
@@ -206,7 +208,7 @@ async def test_finalize_guard_nudges_once_when_clues_remain(
     assert "app.js" in rejected_memory
     nudge_prompt = router.requests_for("STRATEGIST")[2].messages[0].content
     assert "[系统自检]" in nudge_prompt
-    assert summary.final_summary == "后台接口鉴权排查完成"
+    assert summary.final_summary == "复盘收敛：攻击面已充分覆盖，无新增高价值方向。"
 
 
 async def test_safety_policy_note_and_deep_dive_rules_injected(
@@ -250,7 +252,7 @@ async def test_safety_policy_note_and_deep_dive_rules_injected(
     assert "front-end JS bundles" in strategist_prompt
     assert "No duplicate requests" in strategist_prompt
     assert "Refuse empty conclusions" in strategist_prompt
-    assert router.requests_for("STRATEGIST")[0].metadata["prompt_version"] == "v3"
+    assert router.requests_for("STRATEGIST")[0].metadata["prompt_version"] == "v4"
 
     operator_prompt = router.requests_for("OPERATOR")[0].messages[0].content
     assert "Never call replay_http with the exact same URL" in operator_prompt
@@ -369,13 +371,12 @@ async def test_child_branch_workers_and_snapshot_receive_task_rules(
     router = ScriptedRouter(usage_tokens=5)
     router.push(
         "STRATEGIST",
-        {
-            "action": "dispatch",
-            "summary": "派发订单方向",
-            "branches": [{"title": "订单接口越权验证", "objective": "验证订单接口越权"}],
-        },
+        {"action": "dispatch", "summary": "派发订单方向", "branches": [
+            {"title": "订单接口越权验证", "objective": "验证订单接口越权"}
+        ]},
         {"action": "assign", "task": "探测订单接口", "goal": "订单越权"},
         {"action": "finalize", "summary": "订单分支完成", "blocked_reason": "需要登录凭证"},
+        {"action": "finalize", "summary": "复盘收敛：订单接口已完成基线检查，无新增高价值方向。"},
     )
     router.push(
         "OPERATOR",

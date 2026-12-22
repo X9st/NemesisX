@@ -116,6 +116,7 @@ async def test_child_branch_dispatch_is_rejected_with_feedback_not_finalize(
         },
         {"action": "finalize", "summary": "分支一完成", "blocked_reason": "需要登录凭证"},
         {"action": "finalize", "summary": "分支二完成", "blocked_reason": "需要登录凭证"},
+        {"action": "finalize", "summary": "复盘收敛：两个方向已完成，无新增高价值线索。"},
     )
     orchestrator = _orchestrator(router, FakeGateway())
 
@@ -206,6 +207,7 @@ async def test_dispatch_semantic_dedupe_keeps_one_per_topic_bucket(
             {"action": "finalize", "summary": f"完成：{title}", "blocked_reason": "需要登录凭证"}
             for title in titles
         ],
+        {"action": "finalize", "summary": "复盘收敛：已探索方向全部覆盖。"},
     )
     orchestrator = _orchestrator(router, FakeGateway())
 
@@ -255,6 +257,7 @@ async def test_child_branch_context_is_isolated_and_compact(
         },
         {"action": "finalize", "summary": "JS 分支完成", "blocked_reason": "需要登录凭证"},
         {"action": "finalize", "summary": "WS 分支完成", "blocked_reason": "需要登录凭证"},
+        {"action": "finalize", "summary": "复盘收敛：线索方向已完成。"},
     )
     router.push(
         "OPERATOR",
@@ -313,6 +316,7 @@ async def test_zero_tool_finalize_requires_tool_or_explicit_blocked_reason(
         {"action": "assign", "task": "Probe order endpoint", "goal": "订单接口"},
         {"action": "finalize", "summary": "订单方向完成", "blocked_reason": "无可用登录凭证"},
         {"action": "finalize", "summary": "用户方向完成", "blocked_reason": "需要登录凭证"},
+        {"action": "finalize", "summary": "复盘收敛：无新增高价值方向。"},
     )
     router.push(
         "OPERATOR",
@@ -365,6 +369,7 @@ async def test_stalled_child_branch_is_paused_without_killing_other_branches(
         {"action": "assign", "task": "重复探测", "goal": "循环"},
         {"action": "assign", "task": "重复探测", "goal": "循环"},
         {"action": "finalize", "summary": "正常分支完成", "blocked_reason": "当前需要登录凭证"},
+        {"action": "finalize", "summary": "复盘收敛：两个方向结束后无新增线索。"},
     )
     duplicate_call = {
         "tool": "replay_http",
