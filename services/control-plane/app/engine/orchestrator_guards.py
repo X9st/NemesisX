@@ -18,6 +18,11 @@ from app.domain.services.planning_service import (
     persist_intake_plan,
     planning_intake_completed,
 )
+from app.domain.services.scope_service import (
+    auto_expand_scope_hosts,
+    extract_candidate_hosts,
+    infer_auto_expand_scope,
+)
 from app.engine.exploration import (
     CHILD_DISPATCH_FORBIDDEN_MESSAGE,
     DUPLICATE_HINT_FALLBACK,
@@ -128,6 +133,7 @@ class OrchestratorGuardsMixin:
     _strategist: Any
     _add_usage: Any
     _save_checkpoint: Any
+    _gateway: Any
 
     async def _run_intake(
         self,
@@ -170,6 +176,13 @@ class OrchestratorGuardsMixin:
                 plan = build_fallback_intake(description, note)
         except Exception:
             plan = build_fallback_intake(description, note)
+        auto_expand = plan.auto_expand_scope
+        if auto_expand is None:
+            auto_expand = infer_auto_expand_scope(description, note)
+        if auto_expand:
+            safety = dict(engagement.safety_policy or {})
+            safety["auto_expand_scope"] = True
+            engagement.safety_policy = safety
         goals, constraints = await persist_intake_plan(
             session, engagement_id=engagement.id, plan=plan
         )
@@ -178,6 +191,7 @@ class OrchestratorGuardsMixin:
             "planning_intake": True,
             "summary": summary,
             "used_fallback": plan.used_fallback,
+            "auto_expand_scope": bool(auto_expand),
             "registered_goals": [
                 {
                     "title": row.title,
@@ -211,6 +225,49 @@ class OrchestratorGuardsMixin:
         self, session: AsyncSession, engagement_id: uuid.UUID
     ) -> PlanningContext:
         return await load_planning_context(session, engagement_id)
+
+    async def _auto_expand_scope(
+        self,
+        session: AsyncSession,
+        engagement: Engagement,
+        snapshot: CheckpointStateSnapshot,
+        result: dict[str, Any],
+    ) -> bool:
+        """Auto-add newly discovered hosts after scope/constraint filtering."""
+        parts = [
+            str(result.get("body") or ""),
+            str(result.get("url") or ""),
+            str(result.get("error") or ""),
+        ]
+        candidates = extract_candidate_hosts("\n".join(parts))
+        if not candidates:
+            return False
+        expanded = await auto_expand_scope_hosts(session, engagement, candidates)
+        if expanded.added_hosts:
+            existing = set(snapshot.discovered_endpoint_ids)
+            for asset_id in expanded.added_asset_ids:
+                if str(asset_id) not in existing:
+                    snapshot.discovered_endpoint_ids.append(str(asset_id))
+                    existing.add(str(asset_id))
+            existing_clues = {
+                (str(item.get("kind")), str(item.get("value")))
+                for item in snapshot.discovered_clues
+                if isinstance(item, dict)
+            }
+            for host in expanded.added_hosts:
+                if ("host", host) not in existing_clues:
+                    snapshot.discovered_clues.append({"kind": "host", "value": host})
+                    existing_clues.add(("host", host))
+        return bool(expanded.added_rules)
+
+    async def _sync_policy_to_all_runners(self, engagement_id: uuid.UUID) -> None:
+        sync_all = getattr(self._gateway, "sync_policy_to_all_runners", None)
+        if not callable(sync_all):
+            return
+        try:
+            await sync_all(engagement_id=str(engagement_id))
+        except Exception:
+            return
 
     async def _claim_replay_request(
         self,

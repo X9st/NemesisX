@@ -322,6 +322,9 @@ class EngagementCreate(BaseModel):
             raise ValueError(
                 "safety_policy.max_branches must be a non-negative integer (0 = unlimited)"
             )
+        auto_expand = value.get("auto_expand_scope")
+        if auto_expand is not None and not isinstance(auto_expand, bool):
+            raise ValueError("safety_policy.auto_expand_scope must be a boolean")
         return value
 
 

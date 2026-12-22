@@ -192,3 +192,12 @@
 - 结构化注入：`planning_service.load_planning_context` 每轮读取数据库 Goals（含状态）与启用 Constraints；`strategist.v5` / `operator.v4` 新增 `structured_goals` / `structured_constraints` 占位符；停用约束不注入且不再回退原始 note；子分支任务规则记忆同步改为启用约束文本。
 - 前端：任务详情抽屉新增「任务详情 | 目标与约束」分段切换；`EngagementPlanningPanel` 拆为 `PlanningGoalSection` / `PlanningConstraintSection` / `PlanningScopeSection` 三个区块，支持目标状态胶囊与漏洞类标签、允许/禁止微标、启停/行内编辑/删除、范围规则拦截/允许快捷新增与编辑删除；OpenAPI/TS 类型已重新生成。
 - 测试：新增 `tests/test_engagement_planning.py`（否定语境范围提取、Goals/Constraints CRUD、ScopeRule CRUD 与网关热同步、Planner 首轮拆解持久化与提示词注入、停用约束排除、回退登记）；新增 `EngagementPlanningPanel.test.tsx` 并扩展详情抽屉/PlannerStream 测试；`bash scripts/selfcheck.sh` 全绿（403 backend / 48 文件 252 frontend），`control-plane` 与 `web` 重建 healthy，迁移至 `0009_engagement_planning`。
+
+## Phase 2：动态测绘入范围 + 规则变更自动唤醒规划
+
+- 数据与配置：`safety_policy.auto_expand_scope` 布尔开关（默认 false）及校验/热更新白名单；新增 `ScopeRuleSource`（MANUAL/DERIVED/AUTO）与 `scope_rules.source` 列（迁移 `0010_dynamic_scope_plan_revision`）；`CheckpointNodeType` 新增 `PLAN_REVISION`。
+- 动态范围闭环：`scope_service` 新增候选主机提取（过滤文件后缀假域名）、`DENY` 范围规则匹配、`engagement_constraints` 显式域名/语义关键词（医院/企业/政府）拦截与 `auto_expand_scope_hosts`；命中拦截则跳过，否则写入 AUTO 范围规则与资产库并返回新增资产；Orchestrator 在工具观测后自动调用，提交后经 `sync_policy_to_all_runners` / `_sync_policy_to_all_runners` 热同步 SafetyGateway。
+- Planner 首轮拆解：`planning_intake.v1` 支持输出 `auto_expand_scope`，无固定域名的厂商/关键字测绘任务可自动开启；回退逻辑按测绘关键词推断。
+- PLAN_REVISION 与自动唤醒：Goals/Constraints 增删改写入 `PLAN_REVISION` 检查点与 `engagement.plan_revision` 审计，payload 带修订摘要/详情；运行中任务仅落修订供下一轮波次复盘优先读取（`load_pending_plan_revisions` 注入波次上下文并免于饱和误收敛）；`COMPLETED`/`PAUSED` 任务新增/修改目标、启用或修改约束时自动切回 `RUNNING`，通过 `engine.start_wave_review` 直接进入 Planner 复盘审查并派发下一波 Workers（不使用 `cmd-*` 子分支）。
+- 前端：`PlannerStream` 识别 `PLAN_REVISION` 展示「规划引擎 · 目标与约束修订」；「目标与约束」面板新增极简提示与「自动扩展范围」开关；范围规则列表为 `AUTO` 规则显示 `自动` 微标并提供「转为拦截」快捷操作；目标/约束区域提示下一轮规划生效与自动唤醒。
+- 测试：新增 `tests/test_dynamic_scope_planning.py`（自动入范围+网关热同步、DENY 范围规则拦截、已完成任务新增目标自动唤醒并派发波次、暂停任务启用约束唤醒、运行中改写仅记录修订不唤醒）；前端扩展 `EngagementPlanningPanel.test.tsx`（自动微标/转为拦截/唤醒提示/自动扩展开关）；`bash scripts/selfcheck.sh` 全绿（408 backend / 48 文件 253 frontend），`control-plane` 与 `web` 重建 healthy，迁移至 `0010_dynamic_scope_plan_revision`。

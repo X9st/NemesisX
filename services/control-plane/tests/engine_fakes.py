@@ -97,6 +97,7 @@ class FakeGateway:
         self.tool_calls: list[dict[str, Any]] = []
         self.cancel_engagement_calls: list[tuple[str, str]] = []
         self.cancel_task_calls: list[tuple[str, str, str]] = []
+        self.sync_policy_calls: list[str] = []
         self.playbook_verdict = "STILL_VULNERABLE"
         self.replay_default_body = '{"data":{"owner_phone":"13800000000"}}'
         self.replay_responder: Callable[..., Any] | None = None
@@ -196,6 +197,10 @@ class FakeGateway:
 
     async def cancel_engagement(self, engagement_id: str, reason: str = "cancelled") -> int:
         self.cancel_engagement_calls.append((engagement_id, reason))
+        return 1
+
+    async def sync_policy_to_all_runners(self, *, engagement_id: str) -> int:
+        self.sync_policy_calls.append(engagement_id)
         return 1
 
 

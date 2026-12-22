@@ -68,6 +68,11 @@ class EngineRuntime:
         key = f"{engagement_id}:main:{uuid.uuid4().hex[:6]}"
         return self._spawn(key, orchestrator.run_branch(engagement_id, branch_name="main"))
 
+    def start_wave_review(self, engagement_id: uuid.UUID) -> asyncio.Task[RunSummary]:
+        orchestrator = self.make_orchestrator()
+        key = f"{engagement_id}:main:review:{uuid.uuid4().hex[:6]}"
+        return self._spawn(key, orchestrator.run_wave_review(engagement_id))
+
     def start_branch(
         self,
         engagement_id: uuid.UUID,

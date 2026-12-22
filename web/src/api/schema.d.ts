@@ -1440,7 +1440,7 @@ export interface components {
          * CheckpointNodeType
          * @enum {string}
          */
-        CheckpointNodeType: "PLAN" | "TOOL_CALL" | "SAST_HYPOTHESIS" | "COMPACTION" | "HUMAN_INTERVENTION" | "FINDING_DISCOVERY";
+        CheckpointNodeType: "PLAN" | "TOOL_CALL" | "SAST_HYPOTHESIS" | "COMPACTION" | "HUMAN_INTERVENTION" | "FINDING_DISCOVERY" | "PLAN_REVISION";
         /** CheckpointOut */
         CheckpointOut: {
             /**
@@ -1886,6 +1886,8 @@ export interface components {
             pattern: string;
             /** Priority */
             priority: number;
+            /** @default MANUAL */
+            source?: components["schemas"]["ScopeRuleSource"];
             /**
              * Created At
              * Format: date-time
@@ -3217,6 +3219,11 @@ export interface components {
          * @enum {string}
          */
         ScopeRuleEffect: "ALLOW" | "DENY";
+        /**
+         * ScopeRuleSource
+         * @enum {string}
+         */
+        ScopeRuleSource: "MANUAL" | "DERIVED" | "AUTO";
         /** SecretCreate */
         SecretCreate: {
             /** Name */

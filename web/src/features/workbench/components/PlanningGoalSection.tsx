@@ -96,7 +96,7 @@ export function PlanningGoalSection({ engagementId }: PlanningGoalSectionProps) 
         <div className="flex flex-col gap-0.5">
           <h3 className="text-[13px] font-semibold tracking-wide text-slate-900">目标管理</h3>
           <p className="text-[12px] leading-relaxed text-slate-600">
-            最终目标会按状态结构化注入 Planner 与 Worker 提示词。
+            最终目标会按状态结构化注入 Planner 与 Worker 提示词；新增或修改将在下一轮规划生效。
           </p>
         </div>
         <span className="shrink-0 text-[12px] text-slate-600 tabular-nums">

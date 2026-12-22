@@ -25,6 +25,7 @@ from app.domain.enums import (
     AssetType,
     ScopeMatchType,
     ScopeRuleEffect,
+    ScopeRuleSource,
 )
 from app.domain.models.base import (
     Base,
@@ -108,4 +109,10 @@ class ScopeRule(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     pattern: Mapped[str] = mapped_column(Text, nullable=False)
     priority: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default=text("0")
+    )
+    source: Mapped[ScopeRuleSource] = mapped_column(
+        enum_type(ScopeRuleSource, 16),
+        nullable=False,
+        default=ScopeRuleSource.MANUAL,
+        server_default=text("'MANUAL'"),
     )

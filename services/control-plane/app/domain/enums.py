@@ -57,6 +57,12 @@ class ScopeMatchType(StrEnum):
     PORT_RANGE = "PORT_RANGE"
 
 
+class ScopeRuleSource(StrEnum):
+    MANUAL = "MANUAL"
+    DERIVED = "DERIVED"
+    AUTO = "AUTO"
+
+
 class EngagementStatus(StrEnum):
     DRAFT = "DRAFT"
     QUEUED = "QUEUED"
@@ -81,6 +87,7 @@ class CheckpointNodeType(StrEnum):
     COMPACTION = "COMPACTION"
     HUMAN_INTERVENTION = "HUMAN_INTERVENTION"
     FINDING_DISCOVERY = "FINDING_DISCOVERY"
+    PLAN_REVISION = "PLAN_REVISION"
 
 
 class ExplorationBranchSource(StrEnum):

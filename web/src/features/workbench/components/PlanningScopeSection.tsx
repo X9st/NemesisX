@@ -74,6 +74,15 @@ export function PlanningScopeSection({ engagementId }: PlanningScopeSectionProps
     },
     onError: (err) => toast.error(errorMessage(err, '更新范围规则失败')),
   })
+  const convertMutation = useMutation({
+    mutationFn: (ruleId: string) =>
+      updateEngagementScopeRule(engagementId, ruleId, { effect: 'DENY' }),
+    onSuccess: () => {
+      toast.success('已转为拦截规则并生效')
+      void refresh()
+    },
+    onError: (err) => toast.error(errorMessage(err, '转为拦截规则失败')),
+  })
   const removeMutation = useMutation({
     mutationFn: (ruleId: string) => deleteEngagementScopeRule(engagementId, ruleId),
     onSuccess: () => {
@@ -252,6 +261,7 @@ export function PlanningScopeSection({ engagementId }: PlanningScopeSectionProps
                       <Badge tone={rule.effect === 'DENY' ? 'danger' : 'ok'}>
                         {scopeEffectLabel(rule.effect)}
                       </Badge>
+                      {rule.source === 'AUTO' ? <Badge tone="accent">自动</Badge> : null}
                       <Badge tone="neutral">{MATCH_TYPE_LABEL[rule.match_type]}</Badge>
                       <span
                         className="min-w-0 break-all font-mono text-[12px] text-slate-900"
@@ -261,6 +271,18 @@ export function PlanningScopeSection({ engagementId }: PlanningScopeSectionProps
                       </span>
                     </div>
                     <div className="flex shrink-0 items-center gap-0.5">
+                      {rule.source === 'AUTO' && rule.effect === 'ALLOW' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[12px]"
+                          aria-label={`转为拦截 ${rule.pattern}`}
+                          disabled={convertMutation.isPending}
+                          onClick={() => convertMutation.mutate(rule.id)}
+                        >
+                          转为拦截
+                        </Button>
+                      ) : null}
                       <IconButton
                         icon={Pencil}
                         label={`编辑范围规则 ${rule.pattern}`}

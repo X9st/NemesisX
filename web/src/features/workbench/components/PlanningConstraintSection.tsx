@@ -103,7 +103,7 @@ export function PlanningConstraintSection({ engagementId }: PlanningConstraintSe
         <div className="flex flex-col gap-0.5">
           <h3 className="text-[13px] font-semibold tracking-wide text-slate-900">操作约束</h3>
           <p className="text-[12px] leading-relaxed text-slate-600">
-            仅已启用的允许 / 禁止约束会注入 Planner 与 Worker 提示词。
+            仅已启用的允许 / 禁止约束会注入 Planner 与 Worker 提示词；修改或启用将在下一轮规划生效。
           </p>
         </div>
         <span className="shrink-0 text-[12px] text-slate-600 tabular-nums">

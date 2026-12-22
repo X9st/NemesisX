@@ -61,7 +61,7 @@ _EXECUTION_LOCKED_FIELDS = (
     "custom_tool_ids",
 )
 _BINDING_FIELDS = {"skill_ids", "mcp_server_ids", "custom_tool_ids"}
-_TOKEN_BUDGET_KEYS = frozenset({"token_budget", "max_tokens"})
+_TOKEN_BUDGET_KEYS = frozenset({"token_budget", "max_tokens", "auto_expand_scope"})
 _BUDGET_EXHAUSTED_REASONS = frozenset({"TOKEN_BUDGET_EXCEEDED", "TOKEN_BUDGET_EXHAUSTED"})
 _EXECUTION_LOCKED_MESSAGE = "任务已启动，执行配置已锁定，仅支持修改任务名称"
 

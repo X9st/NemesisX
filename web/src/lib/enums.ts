@@ -47,6 +47,7 @@ export const CHECKPOINT_NODE_TYPES = [
   'COMPACTION',
   'HUMAN_INTERVENTION',
   'FINDING_DISCOVERY',
+  'PLAN_REVISION',
 ] as const
 export type CheckpointNodeType = (typeof CHECKPOINT_NODE_TYPES)[number]
 

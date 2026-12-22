@@ -261,6 +261,18 @@ class HubRunnerGateway:
         if not await self._hub.send_command(runner_id, command):
             raise RunnerUnavailableError(f"runner {runner_id} went offline")
 
+    async def sync_policy_to_all_runners(self, *, engagement_id: str) -> int:
+        pushed = 0
+        for runner_id in list(self._hub.online_runners()):
+            try:
+                await self.sync_engagement_policy(
+                    engagement_id=engagement_id, runner_id=runner_id
+                )
+                pushed += 1
+            except Exception:
+                continue
+        return pushed
+
     async def _pick_runner(self, runner_selector: dict[str, str] | None) -> str:
         online = self._hub.online_runners()
         if not online:

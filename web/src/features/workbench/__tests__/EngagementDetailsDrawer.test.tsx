@@ -11,6 +11,7 @@ const engagementApi = vi.hoisted(() => ({
   listEngagementGoals: vi.fn(),
   listEngagementConstraints: vi.fn(),
   listEngagementScopeRules: vi.fn(),
+  updateEngagement: vi.fn(),
 }))
 
 vi.mock('@/api/extensions', () => extensionsApi)

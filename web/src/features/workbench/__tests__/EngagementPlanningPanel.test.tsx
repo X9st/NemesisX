@@ -15,6 +15,7 @@ const engagementApi = vi.hoisted(() => ({
   createEngagementScopeRule: vi.fn(),
   updateEngagementScopeRule: vi.fn(),
   deleteEngagementScopeRule: vi.fn(),
+  updateEngagement: vi.fn(),
 }))
 const toastMock = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -24,6 +25,7 @@ vi.mock('@/api/engagements', () => engagementApi)
 vi.mock('@/stores/toastStore', () => toastMock)
 
 import { EngagementPlanningPanel } from '@/features/workbench/components/EngagementPlanningPanel'
+import { makeEngagement } from '@/test/fixtures'
 
 const goals = [
   {
@@ -87,6 +89,7 @@ const scopeRules = [
     match_type: 'DOMAIN_WILDCARD',
     pattern: '*.gov.cn',
     priority: 50,
+    source: 'MANUAL',
     created_at: '2025-01-01T00:00:00Z',
     updated_at: '2025-01-01T00:00:00Z',
   },
@@ -97,10 +100,18 @@ const scopeRules = [
     match_type: 'DOMAIN_WILDCARD',
     pattern: '*.example.edu.cn',
     priority: 10,
+    source: 'AUTO',
     created_at: '2025-01-01T00:00:01Z',
     updated_at: '2025-01-01T00:00:01Z',
   },
 ]
+
+const engagement = makeEngagement({
+  id: 'eng-1',
+  workspace_id: 'ws-1',
+  name: '院校测绘任务',
+  safety_policy: { auto_expand_scope: false },
+})
 
 function renderPanel() {
   const queryClient = new QueryClient({
@@ -108,7 +119,7 @@ function renderPanel() {
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <EngagementPlanningPanel engagementId="eng-1" />
+      <EngagementPlanningPanel engagementId="eng-1" engagement={engagement} />
     </QueryClientProvider>,
   )
 }
@@ -127,6 +138,7 @@ beforeEach(() => {
   engagementApi.createEngagementScopeRule.mockResolvedValue(scopeRules[0])
   engagementApi.updateEngagementScopeRule.mockResolvedValue(scopeRules[0])
   engagementApi.deleteEngagementScopeRule.mockResolvedValue({ id: 's1', deleted: true })
+  engagementApi.updateEngagement.mockResolvedValue(engagement)
 })
 
 describe('EngagementPlanningPanel 目标与约束面板', () => {
@@ -137,6 +149,9 @@ describe('EngagementPlanningPanel 目标与约束面板', () => {
     expect(within(panel).getByText('目标管理')).toBeInTheDocument()
     expect(within(panel).getByText('操作约束')).toBeInTheDocument()
     expect(within(panel).getByText('任务级资产拦截 / 允许')).toBeInTheDocument()
+    expect(within(panel).getByTestId('planning-revision-hint')).toHaveTextContent(
+      '新增或修改将在下一轮规划生效；已完成任务新增目标将自动唤醒',
+    )
 
     const goalRows = await screen.findAllByTestId('goal-row')
     expect(goalRows).toHaveLength(3)
@@ -156,8 +171,24 @@ describe('EngagementPlanningPanel 目标与约束面板', () => {
     const scopeRows = screen.getAllByTestId('scope-rule-row')
     expect(within(scopeRows[0]).getByText('拦截')).toBeInTheDocument()
     expect(within(scopeRows[0]).getByText('*.gov.cn')).toBeInTheDocument()
+    expect(within(scopeRows[0]).queryByText('自动')).not.toBeInTheDocument()
     expect(within(scopeRows[1]).getByText('允许')).toBeInTheDocument()
+    expect(within(scopeRows[1]).getByText('自动')).toBeInTheDocument()
     expect(within(scopeRows[1]).getByText('*.example.edu.cn')).toBeInTheDocument()
+  })
+
+  it('支持开启自动扩展测绘范围并在提示中说明规划生效/唤醒规则', async () => {
+    renderPanel()
+    const toggle = await screen.findByRole('switch', { name: '自动扩展范围' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByText(/已完成任务新增目标将自动唤醒/)).toBeInTheDocument()
+    expect(screen.getAllByText(/新增或修改将在下一轮规划生效/).length).toBeGreaterThan(0)
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(engagementApi.updateEngagement).toHaveBeenCalledWith('eng-1', {
+        safety_policy: expect.objectContaining({ auto_expand_scope: true }),
+      }),
+    )
   })
 
   it('支持目标快捷新增、行内编辑、删除', async () => {
@@ -278,6 +309,13 @@ describe('EngagementPlanningPanel 目标与约束面板', () => {
         effect: 'DENY',
         match_type: 'DOMAIN_WILDCARD',
         pattern: '*.gov.cn.test',
+      }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '转为拦截 *.example.edu.cn' }))
+    await waitFor(() =>
+      expect(engagementApi.updateEngagementScopeRule).toHaveBeenCalledWith('eng-1', 's2', {
+        effect: 'DENY',
       }),
     )
 

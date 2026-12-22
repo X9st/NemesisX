@@ -13,6 +13,7 @@ from app.domain.enums import (
     GoalStatus,
     ScopeMatchType,
     ScopeRuleEffect,
+    ScopeRuleSource,
 )
 
 
@@ -143,5 +144,6 @@ class EngagementScopeRuleOut(_ORMModel):
     match_type: ScopeMatchType
     pattern: str
     priority: int
+    source: ScopeRuleSource = ScopeRuleSource.MANUAL
     created_at: datetime
     updated_at: datetime

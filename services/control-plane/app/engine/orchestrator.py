@@ -437,6 +437,9 @@ class Orchestrator(
                     duration_ms = max(0, int((time.monotonic() - tool_started) * 1000))
                     clues_before = len(snapshot.discovered_clues)
                     self._record_observation(snapshot, tool_name, arguments, result)
+                    auto_expanded = await self._auto_expand_scope(
+                        session, engagement, snapshot, result
+                    )
                     new_clues = snapshot.discovered_clues[clues_before:]
                     snapshot.step_count += 1
                     run_steps += 1
@@ -557,6 +560,8 @@ class Orchestrator(
                         )
 
                     await session.commit()
+                    if auto_expanded:
+                        await self._sync_policy_to_all_runners(engagement.id)
             except asyncio.CancelledError:
                 await asyncio.shield(self._finalize_cancel(engagement_id, resolved_branch, summary))
                 return summary

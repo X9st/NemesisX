@@ -16,10 +16,10 @@ from app.api.deps import (
     require_engagement_permission,
 )
 from app.core.envelope import envelope
-from app.core.errors import NotFoundError, UnprocessableError
+from app.core.errors import NotFoundError
 from app.core.rbac import Permission
 from app.core.request_context import get_request_id
-from app.domain.models.asset import ScopeRule
+from app.domain.enums import EngagementStatus, GoalStatus
 from app.domain.models.planning import EngagementConstraint, EngagementGoal
 from app.domain.schemas import (
     EngagementConstraintCreate,
@@ -28,16 +28,12 @@ from app.domain.schemas import (
     EngagementGoalCreate,
     EngagementGoalOut,
     EngagementGoalUpdate,
-    EngagementScopeRuleCreate,
-    EngagementScopeRuleOut,
-    EngagementScopeRuleUpdate,
     Envelope,
 )
 from app.domain.services.audit_service import record_audit
-from app.domain.services.scope_service import (
-    normalize_scope_rule,
-    sync_engagement_policy_to_runners,
-)
+from app.domain.services.planning_service import create_plan_revision
+from app.engine.checkpoint_events import checkpoint_event_data
+from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS
 
 engagement_router = APIRouter(prefix="/engagements", tags=["engagements"])
 
@@ -78,37 +74,78 @@ async def _get_constraint(
     return row
 
 
-async def _get_scope_rule(ctx: EngagementContext, rule_id: uuid.UUID) -> ScopeRule:
-    row = await ctx.session.scalar(
-        select(ScopeRule).where(
-            ScopeRule.id == rule_id,
-            ScopeRule.engagement_id == ctx.engagement.id,
-        )
-    )
-    if row is None:
-        raise NotFoundError("范围规则不存在")
-    return row
-
-
-def _scope_rule_payload(row: ScopeRule) -> dict[str, Any]:
-    return EngagementScopeRuleOut(
-        id=row.id,
-        engagement_id=row.engagement_id,
-        effect=row.rule_effect,
-        match_type=row.match_type,
-        pattern=row.pattern,
-        priority=int(row.priority or 0),
-        created_at=row.created_at,
-        updated_at=row.updated_at,
-    ).model_dump(mode="json")
-
-
 def _goal_payload(row: EngagementGoal) -> dict[str, Any]:
     return EngagementGoalOut.model_validate(row).model_dump(mode="json")
 
 
 def _constraint_payload(row: EngagementConstraint) -> dict[str, Any]:
     return EngagementConstraintOut.model_validate(row).model_dump(mode="json")
+
+
+async def _register_plan_revision(
+    ctx: EngagementContext,
+    request: Request,
+    *,
+    revision_type: str,
+    resource: str,
+    action: str,
+    summary: str,
+    detail: dict[str, Any],
+    wake: bool,
+) -> None:
+    """Persist a PLAN_REVISION checkpoint and optionally wake Planner review."""
+    node, payload = await create_plan_revision(
+        ctx.session,
+        engagement_id=ctx.engagement.id,
+        revision={
+            "revision_type": revision_type,
+            "resource": resource,
+            "action": action,
+            "summary": summary,
+            "detail": detail,
+        },
+        actor_user_id=ctx.user.id,
+    )
+    await record_audit(
+        ctx.session,
+        workspace_id=ctx.engagement.workspace_id,
+        actor_user_id=ctx.user.id,
+        actor_ip=get_client_ip(request),
+        action="engagement.plan_revision",
+        resource_type="plan_revision",
+        resource_id=str(node.id),
+        after={"summary": summary, "revision_type": revision_type, "detail": detail},
+    )
+    engine = get_engine(request)
+    wake_target = wake and ctx.engagement.status in {
+        EngagementStatus.COMPLETED,
+        EngagementStatus.PAUSED,
+    }
+    if wake_target:
+        ctx.engagement.status = EngagementStatus.RUNNING
+        ctx.engagement.terminal_reason = None
+    await ctx.session.commit()
+    await engine.events.publish(
+        ctx.engagement.id,
+        EVENT_CHECKPOINT_CREATED,
+        checkpoint_event_data(node),
+        workspace_id=ctx.engagement.workspace_id,
+    )
+    if wake_target:
+        await engine.events.publish(
+            ctx.engagement.id,
+            EVENT_ENGAGEMENT_STATUS,
+            {
+                "status": ctx.engagement.status.value,
+                "terminal_reason": ctx.engagement.terminal_reason,
+                "branch": "main",
+                "operation_mode": ctx.engagement.operation_mode.value,
+            },
+            workspace_id=ctx.engagement.workspace_id,
+        )
+        starter = getattr(engine, "start_wave_review", None)
+        if callable(starter):
+            starter(ctx.engagement.id)
 
 
 # ---------------------------------------------------------------------------
@@ -172,6 +209,16 @@ async def create_engagement_goal(
         resource_id=str(row.id),
         after=_goal_payload(row),
     )
+    await _register_plan_revision(
+        ctx,
+        request,
+        revision_type="goal.created",
+        resource="goal",
+        action="created",
+        summary=f"新增目标：{row.title}",
+        detail={"goal": _goal_payload(row)},
+        wake=True,
+    )
     return envelope(_goal_payload(row), get_request_id(request))
 
 
@@ -208,7 +255,33 @@ async def update_engagement_goal(
         before=before,
         after=_goal_payload(row),
     )
-    return envelope(_goal_payload(row), get_request_id(request))
+    after = _goal_payload(row)
+    core_changed = before["title"] != after["title"] or before["vuln_class"] != after["vuln_class"]
+    active_status = after["status"] != before["status"] and after["status"] in {
+        GoalStatus.PENDING.value,
+        GoalStatus.IN_PROGRESS.value,
+        GoalStatus.BLOCKED.value,
+    }
+    change_note = (
+        f"{before['title']} → {after['title']}"
+        if before["title"] != after["title"]
+        else (
+            f"状态 {before['status']} → {after['status']}"
+            if before["status"] != after["status"]
+            else "更新目标"
+        )
+    )
+    await _register_plan_revision(
+        ctx,
+        request,
+        revision_type="goal.updated",
+        resource="goal",
+        action="updated",
+        summary=f"修改目标：{change_note}",
+        detail={"before": before, "after": after},
+        wake=core_changed or active_status,
+    )
+    return envelope(after, get_request_id(request))
 
 
 @engagement_router.delete(
@@ -235,6 +308,16 @@ async def delete_engagement_goal(
         resource_type="engagement_goal",
         resource_id=str(row.id),
         before=before,
+    )
+    await _register_plan_revision(
+        ctx,
+        request,
+        revision_type="goal.deleted",
+        resource="goal",
+        action="deleted",
+        summary=f"删除目标：{before['title']}",
+        detail={"goal": before},
+        wake=False,
     )
     return envelope(
         DeletedOut(id=row.id).model_dump(mode="json"), get_request_id(request)
@@ -305,6 +388,16 @@ async def create_engagement_constraint(
         resource_id=str(row.id),
         after=_constraint_payload(row),
     )
+    await _register_plan_revision(
+        ctx,
+        request,
+        revision_type="constraint.created",
+        resource="constraint",
+        action="created",
+        summary=f"新增约束：[{row.effect.value}][{row.category.value}] {row.content}",
+        detail={"constraint": _constraint_payload(row)},
+        wake=bool(row.enabled),
+    )
     return envelope(_constraint_payload(row), get_request_id(request))
 
 
@@ -339,7 +432,25 @@ async def update_engagement_constraint(
         before=before,
         after=_constraint_payload(row),
     )
-    return envelope(_constraint_payload(row), get_request_id(request))
+    after = _constraint_payload(row)
+    material = (
+        before["effect"] != after["effect"]
+        or before["category"] != after["category"]
+        or before["content"] != after["content"]
+        or (not before["enabled"] and after["enabled"])
+    )
+    label = "启用约束" if not before["enabled"] and after["enabled"] else "修改约束"
+    await _register_plan_revision(
+        ctx,
+        request,
+        revision_type="constraint.updated",
+        resource="constraint",
+        action="updated",
+        summary=f"{label}：[{after['effect']}][{after['category']}] {after['content']}",
+        detail={"before": before, "after": after},
+        wake=bool(after["enabled"]) and material,
+    )
+    return envelope(after, get_request_id(request))
 
 
 @engagement_router.delete(
@@ -367,174 +478,16 @@ async def delete_engagement_constraint(
         resource_id=str(row.id),
         before=before,
     )
-    return envelope(
-        DeletedOut(id=row.id).model_dump(mode="json"), get_request_id(request)
+    await _register_plan_revision(
+        ctx,
+        request,
+        revision_type="constraint.deleted",
+        resource="constraint",
+        action="deleted",
+        summary=f"删除约束：{before['content']}",
+        detail={"constraint": before},
+        wake=False,
     )
-
-
-# ---------------------------------------------------------------------------
-# Scope rules (ALLOW / DENY, hot-synced to SafetyGateway)
-# ---------------------------------------------------------------------------
-async def _sync_scope_policy(request: Request, engagement_id: uuid.UUID) -> int:
-    engine = get_engine(request)
-    return await sync_engagement_policy_to_runners(engine, engagement_id)
-
-
-@engagement_router.get(
-    "/{engagement_id}/scope-rules",
-    responses={200: {"model": Envelope[list[EngagementScopeRuleOut]]}},
-)
-async def list_engagement_scope_rules(
-    engagement_id: uuid.UUID,
-    request: Request,
-    ctx: EngagementContext = _READ,
-) -> dict[str, Any]:
-    del engagement_id
-    rows = (
-        (
-            await ctx.session.execute(
-                select(ScopeRule)
-                .where(ScopeRule.engagement_id == ctx.engagement.id)
-                .order_by(ScopeRule.priority.desc(), ScopeRule.created_at.asc())
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return envelope(
-        [_scope_rule_payload(row) for row in rows],
-        get_request_id(request),
-    )
-
-
-@engagement_router.post(
-    "/{engagement_id}/scope-rules",
-    status_code=status.HTTP_201_CREATED,
-    responses={201: {"model": Envelope[EngagementScopeRuleOut]}},
-)
-async def create_engagement_scope_rule(
-    engagement_id: uuid.UUID,
-    payload: EngagementScopeRuleCreate,
-    request: Request,
-    ctx: EngagementContext = _WRITE,
-) -> dict[str, Any]:
-    del engagement_id
-    try:
-        spec = normalize_scope_rule(
-            effect=payload.effect,
-            match_type=payload.match_type,
-            pattern=payload.pattern,
-            priority=payload.priority,
-        )
-    except ValueError as exc:
-        raise UnprocessableError(str(exc)) from exc
-    row = ScopeRule(
-        engagement_id=ctx.engagement.id,
-        rule_effect=spec.effect,
-        match_type=spec.match_type,
-        pattern=spec.pattern,
-        priority=spec.priority,
-    )
-    ctx.engagement.scope_rules_initialized = True
-    ctx.session.add(row)
-    await ctx.session.flush()
-    await record_audit(
-        ctx.session,
-        workspace_id=ctx.engagement.workspace_id,
-        actor_user_id=ctx.user.id,
-        actor_ip=get_client_ip(request),
-        action="engagement.scope_rule.created",
-        resource_type="scope_rule",
-        resource_id=str(row.id),
-        after=_scope_rule_payload(row),
-    )
-    await ctx.session.commit()
-    await _sync_scope_policy(request, ctx.engagement.id)
-    return envelope(_scope_rule_payload(row), get_request_id(request))
-
-
-@engagement_router.patch(
-    "/{engagement_id}/scope-rules/{rule_id}",
-    responses={200: {"model": Envelope[EngagementScopeRuleOut]}},
-)
-async def update_engagement_scope_rule(
-    engagement_id: uuid.UUID,
-    rule_id: uuid.UUID,
-    payload: EngagementScopeRuleUpdate,
-    request: Request,
-    ctx: EngagementContext = _WRITE,
-) -> dict[str, Any]:
-    del engagement_id
-    row = await _get_scope_rule(ctx, rule_id)
-    before = _scope_rule_payload(row)
-    changes = payload.model_dump(exclude_unset=True)
-    effect = changes.get("effect") or row.rule_effect
-    match_type = changes.get("match_type") or row.match_type
-    pattern = changes.get("pattern") if "pattern" in changes else row.pattern
-    raw_priority = changes.get("priority")
-    priority = (
-        raw_priority if isinstance(raw_priority, int) else int(row.priority or 0)
-    )
-    try:
-        spec = normalize_scope_rule(
-            effect=effect,
-            match_type=match_type,
-            pattern=str(pattern or ""),
-            priority=priority,
-        )
-    except ValueError as exc:
-        raise UnprocessableError(str(exc)) from exc
-    row.rule_effect = spec.effect
-    row.match_type = spec.match_type
-    row.pattern = spec.pattern
-    row.priority = spec.priority
-    ctx.engagement.scope_rules_initialized = True
-    await ctx.session.flush()
-    await ctx.session.refresh(row)
-    await record_audit(
-        ctx.session,
-        workspace_id=ctx.engagement.workspace_id,
-        actor_user_id=ctx.user.id,
-        actor_ip=get_client_ip(request),
-        action="engagement.scope_rule.updated",
-        resource_type="scope_rule",
-        resource_id=str(row.id),
-        before=before,
-        after=_scope_rule_payload(row),
-    )
-    await ctx.session.commit()
-    await _sync_scope_policy(request, ctx.engagement.id)
-    return envelope(_scope_rule_payload(row), get_request_id(request))
-
-
-@engagement_router.delete(
-    "/{engagement_id}/scope-rules/{rule_id}",
-    responses={200: {"model": Envelope[DeletedOut]}},
-)
-async def delete_engagement_scope_rule(
-    engagement_id: uuid.UUID,
-    rule_id: uuid.UUID,
-    request: Request,
-    ctx: EngagementContext = _WRITE,
-) -> dict[str, Any]:
-    del engagement_id
-    row = await _get_scope_rule(ctx, rule_id)
-    before = _scope_rule_payload(row)
-    ctx.engagement.scope_rules_initialized = True
-    await ctx.session.delete(row)
-    await ctx.session.flush()
-    await record_audit(
-        ctx.session,
-        workspace_id=ctx.engagement.workspace_id,
-        actor_user_id=ctx.user.id,
-        actor_ip=get_client_ip(request),
-        action="engagement.scope_rule.deleted",
-        resource_type="scope_rule",
-        resource_id=str(row.id),
-        before=before,
-    )
-    await ctx.session.commit()
-    await _sync_scope_policy(request, ctx.engagement.id)
     return envelope(
         DeletedOut(id=row.id).model_dump(mode="json"), get_request_id(request)
     )

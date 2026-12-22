@@ -11,12 +11,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.enums import (
+    CheckpointNodeType,
     ConstraintCategory,
     ConstraintEffect,
     GoalStatus,
 )
 from app.domain.models.engagement import CheckpointNode
 from app.domain.models.planning import EngagementConstraint, EngagementGoal
+from app.domain.services.scope_service import infer_auto_expand_scope
 
 _SCOPE_HINT_RE = re.compile(r"域名|主机|测绘|范围|资产|站点|子域|端口|IP\b", re.IGNORECASE)
 _QUOTA_HINT_RE = re.compile(r"最多|上限|不超过|配额|数量|收录.{0,8}\d+|最多收录|个以内")
@@ -65,6 +67,7 @@ class IntakePlan:
     goals: list[GoalDraft] = field(default_factory=list)
     constraints: list[ConstraintDraft] = field(default_factory=list)
     used_fallback: bool = False
+    auto_expand_scope: bool | None = None
 
 
 def _clean_optional(value: Any, max_len: int) -> str | None:
@@ -97,6 +100,9 @@ def classify_constraint_category(content: str) -> ConstraintCategory:
 def normalize_intake_plan(payload: dict[str, Any]) -> IntakePlan:
     """Validate the planner intake JSON into bounded goal/constraint drafts."""
     plan = IntakePlan()
+    raw_auto_expand = payload.get("auto_expand_scope")
+    if isinstance(raw_auto_expand, bool):
+        plan.auto_expand_scope = raw_auto_expand
     seen_goals: set[str] = set()
     raw_goals = payload.get("goals")
     if isinstance(raw_goals, list):
@@ -148,6 +154,7 @@ def normalize_intake_plan(payload: dict[str, Any]) -> IntakePlan:
 def build_fallback_intake(description: str | None, note: str | None) -> IntakePlan:
     """Deterministic fallback when the planner returns no structured entries."""
     plan = IntakePlan(used_fallback=True)
+    plan.auto_expand_scope = infer_auto_expand_scope(description, note)
     desc = (description or "").strip()
     if desc:
         lines = [line.strip(" -•\t") for line in desc.splitlines() if line.strip()]
@@ -316,3 +323,83 @@ async def active_constraints_memory_text(
 ) -> str:
     context = await load_planning_context(session, engagement_id)
     return context.constraints_text
+
+
+async def create_plan_revision(
+    session: AsyncSession,
+    *,
+    engagement_id: uuid.UUID,
+    revision: dict[str, Any],
+    actor_user_id: uuid.UUID | None = None,
+) -> tuple[CheckpointNode, dict[str, Any]]:
+    """Persist a PLAN_REVISION checkpoint for the next Planner review round."""
+    latest = await session.scalar(
+        select(CheckpointNode)
+        .where(
+            CheckpointNode.engagement_id == engagement_id,
+            CheckpointNode.branch_name == "main",
+        )
+        .order_by(CheckpointNode.created_at.desc(), CheckpointNode.id.desc())
+        .limit(1)
+    )
+    snapshot = (
+        dict(latest.state_snapshot)
+        if latest is not None and isinstance(latest.state_snapshot, dict)
+        else {}
+    )
+    payload = {"plan_revision": True, **revision}
+    if actor_user_id is not None:
+        payload["actor_user_id"] = str(actor_user_id)
+    node = CheckpointNode(
+        engagement_id=engagement_id,
+        parent_id=latest.id if latest is not None else None,
+        branch_name="main",
+        node_type=CheckpointNodeType.PLAN_REVISION,
+        state_snapshot=snapshot,
+        payload=payload,
+    )
+    session.add(node)
+    await session.flush()
+    return node, payload
+
+
+async def load_pending_plan_revisions(
+    session: AsyncSession,
+    engagement_id: uuid.UUID,
+    *,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """Plan revisions written after the latest regular PLAN checkpoint."""
+    nodes = list(
+        (
+            await session.execute(
+                select(CheckpointNode)
+                .where(
+                    CheckpointNode.engagement_id == engagement_id,
+                    CheckpointNode.branch_name == "main",
+                    CheckpointNode.node_type.in_(
+                        [CheckpointNodeType.PLAN, CheckpointNodeType.PLAN_REVISION]
+                    ),
+                )
+                .order_by(CheckpointNode.created_at.asc(), CheckpointNode.id.asc())
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    baseline: tuple[Any, str] | None = None
+    pending: list[dict[str, Any]] = []
+    for node in nodes:
+        marker = (node.created_at, str(node.id))
+        if node.node_type is CheckpointNodeType.PLAN:
+            baseline = marker
+            continue
+        if baseline is not None and marker <= baseline:
+            continue
+        payload = dict(node.payload) if isinstance(node.payload, dict) else {}
+        payload.setdefault("id", str(node.id))
+        if node.created_at is not None:
+            payload.setdefault("created_at", node.created_at.isoformat())
+        pending.append(payload)
+    return pending[-limit:]

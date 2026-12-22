@@ -362,6 +362,7 @@ def build_wave_review_context(
     *,
     idle_streak: int,
     saturated: bool,
+    revisions: list[dict[str, Any]] | None = None,
 ) -> str:
     """Compose the Chinese wave-review briefing for the planner round."""
     lines = [
@@ -370,8 +371,18 @@ def build_wave_review_context(
             f"请执行第 {summary.wave + 1} 轮复盘规划。"
         ),
         "",
-        f"本波分支结论（{len(summary.branches)} 个）：",
     ]
+    if revisions:
+        lines.append(
+            "【最高优先级：规划修订】用户最近修改了任务目标或操作约束，"
+            "本轮复盘规划必须先读取最新 structured_goals / structured_constraints，"
+            "并优先围绕以下修订重新研判与派发："
+        )
+        for item in revisions[-10:]:
+            raw_summary = item.get("summary") or item.get("revision_type") or "修订"
+            lines.append(f"- {_truncate(str(raw_summary), 300)}")
+        lines.append("")
+    lines.append(f"本波分支结论（{len(summary.branches)} 个）：")
     if summary.branches:
         for item in summary.branches:
             conclusion = _truncate(str(item.get("summary") or ""), 360) or "无阶段结论"

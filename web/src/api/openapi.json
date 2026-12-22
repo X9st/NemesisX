@@ -6802,7 +6802,8 @@
           "SAST_HYPOTHESIS",
           "COMPACTION",
           "HUMAN_INTERVENTION",
-          "FINDING_DISCOVERY"
+          "FINDING_DISCOVERY",
+          "PLAN_REVISION"
         ],
         "title": "CheckpointNodeType"
       },
@@ -7863,6 +7864,10 @@
           "priority": {
             "type": "integer",
             "title": "Priority"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScopeRuleSource",
+            "default": "MANUAL"
           },
           "created_at": {
             "type": "string",
@@ -11480,6 +11485,15 @@
           "DENY"
         ],
         "title": "ScopeRuleEffect"
+      },
+      "ScopeRuleSource": {
+        "type": "string",
+        "enum": [
+          "MANUAL",
+          "DERIVED",
+          "AUTO"
+        ],
+        "title": "ScopeRuleSource"
       },
       "SecretCreate": {
         "properties": {

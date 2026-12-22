@@ -174,7 +174,7 @@ export function EngagementDetailsDrawer({
             onChange={(id) => setTab(id === 'planning' ? 'planning' : 'details')}
           />
           {tab === 'planning' ? (
-            <EngagementPlanningPanel engagementId={engagement.id} />
+            <EngagementPlanningPanel engagementId={engagement.id} engagement={engagement} />
           ) : (
           <div className="flex flex-col gap-4">
           <DetailSection title="任务描述与指令备注">

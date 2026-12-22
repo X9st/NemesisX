@@ -15,6 +15,7 @@ from app.domain.enums import (
 )
 from app.domain.models.engagement import CheckpointNode, Engagement
 from app.domain.models.exploration import ExplorationBranch
+from app.domain.services.planning_service import load_pending_plan_revisions
 from app.engine.exploration import (
     BRANCH_DUPLICATE_FEEDBACK,
     BranchSpec,
@@ -216,6 +217,44 @@ class OrchestratorQueueMixin:
             )
             return int(value or 0)
 
+    async def run_wave_review(self, engagement_id: uuid.UUID) -> RunSummary:
+        """Wake a completed/paused task directly into Planner wave review."""
+        async with self._session_factory() as session:
+            engagement = await session.get(Engagement, engagement_id)
+            if engagement is None:
+                return RunSummary(
+                    engagement_id=str(engagement_id),
+                    branch_name="main",
+                    status="FAILED",
+                    terminal_reason="ENGAGEMENT_NOT_FOUND",
+                )
+            if engagement.status in {
+                EngagementStatus.CANCELLED,
+                EngagementStatus.FAILED,
+                EngagementStatus.ARCHIVED,
+            }:
+                return RunSummary(
+                    engagement_id=str(engagement_id),
+                    branch_name="main",
+                    status="COMPLETED",
+                )
+            if engagement.status is not EngagementStatus.RUNNING:
+                engagement.status = EngagementStatus.RUNNING
+                engagement.terminal_reason = None
+                await session.commit()
+        wave = max(1, await self._latest_wave(engagement_id))
+        reviewed = await self._review_wave(engagement_id, wave)
+        if reviewed is None:
+            return RunSummary(
+                engagement_id=str(engagement_id),
+                branch_name="main",
+                status="COMPLETED",
+            )
+        converged, summary = reviewed
+        if converged:
+            return summary
+        return await self._run_wave_loop(engagement_id, summary)
+
     async def _run_wave_loop(
         self, engagement_id: uuid.UUID, initial: RunSummary
     ) -> RunSummary:
@@ -253,14 +292,19 @@ class OrchestratorQueueMixin:
                 return None
             wave_summary = await summarize_wave(session, engagement, completed_wave)
             directions = await list_explored_directions(session, engagement_id)
+            revisions = await load_pending_plan_revisions(session, engagement_id)
             previous_idle = await trailing_idle_waves(session, engagement_id)
-            idle_streak = 0 if wave_summary.has_output else previous_idle + 1
-            saturated = idle_streak >= NO_OUTPUT_WAVE_LIMIT
+            if wave_summary.has_output or revisions:
+                idle_streak = 0
+            else:
+                idle_streak = previous_idle + 1
+            saturated = idle_streak >= NO_OUTPUT_WAVE_LIMIT and not revisions
             context = build_wave_review_context(
                 wave_summary,
                 directions,
                 idle_streak=idle_streak,
                 saturated=saturated,
+                revisions=revisions,
             )
             review_snapshot = build_review_snapshot(
                 await load_main_snapshot(session, engagement_id), wave_summary, context
@@ -403,6 +447,7 @@ class OrchestratorQueueMixin:
                     "dispatched_branches": [],
                     "dispatched_details": [],
                     "idle_wave_streak": idle_streak,
+                    "revisions_applied": len(revisions),
                 }
                 node_id = await self._save_checkpoint(
                     session,
@@ -462,6 +507,7 @@ class OrchestratorQueueMixin:
                     for spec in branch_specs
                 ],
                 "idle_wave_streak": idle_streak,
+                "revisions_applied": len(revisions),
             }
             node_id = await self._save_checkpoint(
                 session,

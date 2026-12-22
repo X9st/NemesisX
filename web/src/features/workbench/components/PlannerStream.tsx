@@ -176,7 +176,9 @@ export function PlannerStream({
         checkpoints.filter(
           (item) =>
             item.branch_name === 'main' &&
-            (item.node_type === 'PLAN' || item.node_type === 'COMPACTION'),
+            (item.node_type === 'PLAN' ||
+              item.node_type === 'COMPACTION' ||
+              item.node_type === 'PLAN_REVISION'),
         ),
       ),
     [checkpoints],
@@ -227,6 +229,7 @@ export function PlannerStream({
                 const isRejected = payload.finalize_rejected === true
                 const isFinal = payload.finalized === true
                 const isIntake = payload.planning_intake === true
+                const isPlanRevision = checkpoint.node_type === 'PLAN_REVISION'
                 const planRound =
                   typeof payload.plan_round === 'number' &&
                   Number.isFinite(payload.plan_round) &&
@@ -263,11 +266,13 @@ export function PlannerStream({
                     : null
                 const legacyTitle = isCompaction
                   ? '上下文整理 · 阶段摘要'
-                  : isRejected
-                    ? '规划引擎 · 自检拦截'
-                    : isIntake
-                      ? '规划引擎 · 目标与约束登记'
-                      : dispatchedTitles.length > 0
+                  : isPlanRevision
+                    ? '规划引擎 · 目标与约束修订'
+                    : isRejected
+                      ? '规划引擎 · 自检拦截'
+                      : isIntake
+                        ? '规划引擎 · 目标与约束登记'
+                        : dispatchedTitles.length > 0
                         ? '规划引擎 · 派发探索方向'
                         : isFinal
                           ? '规划引擎 · 最终结论'
@@ -275,11 +280,13 @@ export function PlannerStream({
                 const title = waveHeading ?? legacyTitle
                 const recordKind = isCompaction
                   ? 'compaction'
-                  : isRejected
-                    ? 'rejected'
-                    : isIntake
-                      ? 'intake'
-                      : dispatchedTitles.length > 0
+                  : isPlanRevision
+                    ? 'plan_revision'
+                    : isRejected
+                      ? 'rejected'
+                      : isIntake
+                        ? 'intake'
+                        : dispatchedTitles.length > 0
                         ? 'dispatch'
                         : isFinal || converged
                           ? 'final'

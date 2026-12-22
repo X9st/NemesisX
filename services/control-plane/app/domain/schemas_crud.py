@@ -107,6 +107,9 @@ class EngagementUpdate(BaseModel):
             raise ValueError(
                 "safety_policy.max_branches must be a non-negative integer (0 = unlimited)"
             )
+        auto_expand = value.get("auto_expand_scope")
+        if auto_expand is not None and not isinstance(auto_expand, bool):
+            raise ValueError("safety_policy.auto_expand_scope must be a boolean")
         note = value.get("note")
         if note is not None and (not isinstance(note, str) or len(note) > 4000):
             raise ValueError("safety_policy.note must be a string up to 4000 characters")
