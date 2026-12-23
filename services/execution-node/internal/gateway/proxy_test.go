@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -17,7 +18,7 @@ func TestProxyPlainHTTPForwardsAndCapturesEvidence(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"ok":true,"path":"` + r.URL.Path + `"}`))
 	})
-	if err := env.gw.SyncPolicy(allowLocalPolicy("eng-http")); err != nil {
+	if err := env.syncPolicy(allowLocalPolicy("eng-http")); err != nil {
 		t.Fatalf("sync policy: %v", err)
 	}
 
@@ -78,7 +79,7 @@ func TestProxyBlocksOutOfScopeHostWith403(t *testing.T) {
 			{RuleID: "allow-only", Effect: EffectAllow, MatchType: MatchDomainWildcard, Pattern: "only.example.com"},
 		},
 	}
-	if err := env.gw.SyncPolicy(policy); err != nil {
+	if err := env.syncPolicy(policy); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 
@@ -127,7 +128,7 @@ func TestProxyBlocksDNSRebindingToPrivateIP(t *testing.T) {
 			{RuleID: "allow-localhost", Effect: EffectAllow, MatchType: MatchDomainWildcard, Pattern: "localhost"},
 		},
 	}
-	if err := env.gw.SyncPolicy(policy); err != nil {
+	if err := env.syncPolicy(policy); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 
@@ -155,7 +156,7 @@ func TestProxyHTTPSMITMForwardsAndTraces(t *testing.T) {
 		_, _ = w.Write([]byte("secure-hello " + r.URL.Path))
 	}))
 	t.Cleanup(tlsBackend.Close)
-	if err := env.gw.SyncPolicy(allowLocalPolicy("eng-tls")); err != nil {
+	if err := env.syncPolicy(allowLocalPolicy("eng-tls")); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 
@@ -214,7 +215,7 @@ func TestProxyReadOnlyModeBlocksWritesAndGraphQLMutations(t *testing.T) {
 	policy := allowLocalPolicy("eng-ro")
 	policy.OperationMode = ModeReadOnly
 	policy.SafetyPolicy.ReadOnlyAllowlistPaths = []string{"/login"}
-	if err := env.gw.SyncPolicy(policy); err != nil {
+	if err := env.syncPolicy(policy); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 
@@ -273,7 +274,7 @@ func TestProxyActiveVerifyBlocksDestructivePatterns(t *testing.T) {
 	})
 	policy := allowLocalPolicy("eng-active")
 	policy.OperationMode = ModeActiveVerify
-	if err := env.gw.SyncPolicy(policy); err != nil {
+	if err := env.syncPolicy(policy); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	resp, err := env.client.Post(backend.URL+"/query", "application/json",
@@ -298,7 +299,7 @@ func TestProxyCircuitBreakerOpensAndAlerts(t *testing.T) {
 	})
 	policy := allowLocalPolicy("eng-cb")
 	policy.SafetyPolicy.BreakerErrorRateThreshold = 0.3
-	if err := env.gw.SyncPolicy(policy); err != nil {
+	if err := env.syncPolicy(policy); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 
@@ -347,7 +348,7 @@ func TestProxyRateLimitsPerHost(t *testing.T) {
 	})
 	policy := allowLocalPolicy("eng-rl")
 	policy.SafetyPolicy.MaxQPS = 1
-	if err := env.gw.SyncPolicy(policy); err != nil {
+	if err := env.syncPolicy(policy); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	resp, err := env.client.Get(backend.URL + "/a")
@@ -376,7 +377,7 @@ func TestProxyWAFAwarenessRaisesAlert(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte("Attention Required! | Cloudflare"))
 	})
-	if err := env.gw.SyncPolicy(allowLocalPolicy("eng-waf")); err != nil {
+	if err := env.syncPolicy(allowLocalPolicy("eng-waf")); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
 	for i := 0; i < 2; i++ {
@@ -409,7 +410,7 @@ func TestProxyRoutesEngagementContextAndCheckpointFromHeaders(t *testing.T) {
 	backend, hits := newCountingBackend(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
-	if err := env.gw.SyncPolicy(allowLocalPolicy("eng-a")); err != nil {
+	if err := env.syncPolicy(allowLocalPolicy("eng-a")); err != nil {
 		t.Fatalf("sync a: %v", err)
 	}
 	strict := Policy{
@@ -419,7 +420,7 @@ func TestProxyRoutesEngagementContextAndCheckpointFromHeaders(t *testing.T) {
 			{RuleID: "allow-other", Effect: EffectAllow, MatchType: MatchDomainWildcard, Pattern: "other.example.com"},
 		},
 	}
-	if err := env.gw.SyncPolicy(strict); err != nil {
+	if err := env.syncPolicy(strict); err != nil {
 		t.Fatalf("sync b: %v", err)
 	}
 
@@ -456,5 +457,56 @@ func TestProxyRoutesEngagementContextAndCheckpointFromHeaders(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("telemetry should carry engagement/checkpoint context: %+v", env.sink.Traffic())
+	}
+}
+
+func TestPolicyStoreFailsClosedWithoutEngagementID(t *testing.T) {
+	store := NewPolicyStore()
+	if _, ok := store.Resolve(""); ok {
+		t.Fatal("empty engagement id must not resolve any policy")
+	}
+	if err := store.Sync(allowLocalPolicy("eng-only")); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if _, ok := store.Resolve(""); ok {
+		t.Fatal("empty engagement id must still fail closed after sync")
+	}
+	if _, ok := store.Resolve("other-eng"); ok {
+		t.Fatal("unknown engagement id must fail closed")
+	}
+	if _, ok := store.Resolve("eng-only"); !ok {
+		t.Fatal("explicit engagement id should resolve its own policy")
+	}
+}
+
+func TestProxyRejectsRequestWithoutEngagementContext(t *testing.T) {
+	env := newGatewayEnv(t)
+	backend, hits := newCountingBackend(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	})
+	if err := env.syncPolicy(allowLocalPolicy("eng-ctx")); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	raw := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(env.proxyURL)}}
+	resp, err := raw.Get(backend.URL + "/no-context")
+	if err != nil {
+		t.Fatalf("request through proxy: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-Nemesis-Block-Reason") != ReasonNoPolicy {
+		t.Fatalf("missing engagement context must fail closed, got %d %q", resp.StatusCode, resp.Header.Get("X-Nemesis-Block-Reason"))
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("backend hits = %d, want 0", hits.Load())
+	}
+}
+
+func TestProxyContextReadsEngagementFromProxyAuthorization(t *testing.T) {
+	req, _ := http.NewRequest(http.MethodGet, "http://target.example/", nil)
+	credentials := base64.StdEncoding.EncodeToString([]byte("eng-sandbox:cp-9"))
+	req.Header.Set("Proxy-Authorization", "Basic "+credentials)
+	engID, checkpointID := proxyContext(req)
+	if engID != "eng-sandbox" || checkpointID != "cp-9" {
+		t.Fatalf("proxyContext = (%q, %q), want (eng-sandbox, cp-9)", engID, checkpointID)
 	}
 }

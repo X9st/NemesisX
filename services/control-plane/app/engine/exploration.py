@@ -33,7 +33,7 @@ BRANCH_LIMIT_FEEDBACK = (
 )
 BRANCH_DUPLICATE_FEEDBACK = (
     "待派发的探索方向与已有分支语义重复（如重复的 WebSocket / 前端 JS / "
-    "/zcy-admin 方向），已拒绝重复派发，请聚焦已有分支目标。"
+    "后台接口方向），已拒绝重复派发，请聚焦已有分支目标。"
 )
 CHILD_ZERO_TOOL_FEEDBACK = (
     "[系统自检] 当前子探索分支尚未执行任何实质工具调用，禁止空交卷；请先执行本分支核心探测。"
@@ -81,12 +81,12 @@ _STOP_MODIFIERS = (
 _WS_RE = re.compile(r"websocket|wss?://|(^|[^a-z])ws([^a-z]|$)", re.IGNORECASE)
 _JS_RE = re.compile(
     r"\.js\b|js\s*bundle|bundle|chunk|主包|脚本|前端\s*js|路由提取|接口清单|请求封装|"
-    r"vlib|elmplus|硬编码密钥|密钥与内部",
+    r"硬编码密钥|密钥与内部",
     re.IGNORECASE,
 )
 _LOGIN_RE = re.compile(r"登录|login|sso|验证码|认证链路|账号|会话", re.IGNORECASE)
 _ADMIN_RE = re.compile(
-    r"/zcy-admin|后台接口|后台网关|/admin\b|后台鉴权|未授权接口|匿名可达|鉴权基线|鉴权排查",
+    r"后台接口|后台网关|后台管理|后台鉴权|管理后台|/admin\b|未授权接口|匿名可达|鉴权基线|鉴权排查",
     re.IGNORECASE,
 )
 _STATIC_RE = re.compile(r"sourcemap|source\s*map|敏感端点|静态资源|泄露|\.git|备份", re.IGNORECASE)

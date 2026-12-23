@@ -134,6 +134,11 @@ class OrchestratorGuardsMixin:
     _add_usage: Any
     _save_checkpoint: Any
     _gateway: Any
+    _other_active_run_checker: Any
+
+    def _has_other_active_run(self, engagement_id: uuid.UUID) -> bool:
+        checker = self._other_active_run_checker
+        return bool(checker(engagement_id)) if callable(checker) else False
 
     async def _run_intake(
         self,

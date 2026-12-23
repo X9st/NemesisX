@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select
@@ -72,6 +73,7 @@ class Orchestrator(
         embedder: Embedder | None = None,
         config: OrchestratorConfig | None = None,
         events: EventBus | None = None,
+        other_active_run_checker: Callable[[uuid.UUID], bool] | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._router = router
@@ -80,6 +82,7 @@ class Orchestrator(
         self._embedder: Embedder = embedder or HashEmbedder()
         self._config = config or OrchestratorConfig()
         self._events = events
+        self._other_active_run_checker = other_active_run_checker
         self._strategist = StrategistRole(router)
         self._operator = OperatorRole(router)
         self._verifier = VerifierRole(router)
@@ -103,7 +106,9 @@ class Orchestrator(
             if engagement is None:
                 raise NotFoundError("Engagement not found")
 
-            extensions = await load_engagement_extensions(session, engagement, self._tools)
+            extensions = await load_engagement_extensions(
+                session, engagement, self._tools, embedder=self._embedder
+            )
             tool_registry = extensions.registry
             extensions_meta = {
                 "skills": extensions.skills_meta,

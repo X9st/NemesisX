@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/X9st/NemesisX/services/execution-node/internal/gateway"
 )
 
 const maxResponseBodyBytes = 10 << 20
@@ -57,6 +59,9 @@ func NewExecutor(opts Options) (*Executor, error) {
 		MaxIdleConns:        8,
 		IdleConnTimeout:     30 * time.Second,
 		TLSHandshakeTimeout: 10 * time.Second,
+		GetProxyConnectHeader: func(ctx context.Context, _ *url.URL, _ string) (http.Header, error) {
+			return gateway.ProxyConnectHeader(ctx), nil
+		},
 	}
 	return &Executor{
 		client:  &http.Client{Transport: transport, Timeout: timeout},
@@ -154,6 +159,7 @@ func (e *Executor) Execute(ctx context.Context, playbook *Playbook, input Input)
 
 func (e *Executor) runStep(ctx context.Context, step *Step, vars map[string]string, input Input) StepResult {
 	result := StepResult{StepID: step.ID, Extracted: map[string]string{}}
+	ctx = gateway.WithEngagementID(ctx, input.EngagementID)
 
 	method := strings.ToUpper(strings.TrimSpace(step.Request.Method))
 	if method == "" {

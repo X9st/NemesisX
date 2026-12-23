@@ -582,8 +582,8 @@ async def test_hidden_write_tool_is_rejected_in_read_only_engagement(
     router.push(
         "OPERATOR",
         {
-            "tool": "replay_http",
-            "arguments": {"method": "POST", "url": "http://127.0.0.1:8000/api/v1/orders"},
+            "tool": "execute_tool",
+            "arguments": {"tool_name": "curl", "arguments_json": '["-sS", "http://127.0.0.1:8000/"]'},
             "rationale": "write attempt",
         },
     )
@@ -592,7 +592,7 @@ async def test_hidden_write_tool_is_rejected_in_read_only_engagement(
     summary = await orchestrator.run_engagement(engagement_id)
     assert summary.status == "COMPLETED"
     # The hidden tool was rejected before reaching the runner gateway.
-    assert gateway.replay_calls == []
+    assert gateway.replay_calls == [] and gateway.tool_calls == []
     nodes = await _all(CheckpointNode)
     tool_nodes = [node for node in nodes if node.node_type is CheckpointNodeType.TOOL_CALL]
     assert tool_nodes

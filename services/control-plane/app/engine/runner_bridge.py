@@ -273,6 +273,30 @@ class HubRunnerGateway:
                 continue
         return pushed
 
+    async def _selector_for_engagement(self, engagement_id: str) -> dict[str, str] | None:
+        if self._session_factory is None:
+            return None
+        try:
+            engagement_uuid = uuid.UUID(engagement_id)
+        except ValueError:
+            return None
+        async with self._session_factory() as session:
+            selector = await session.scalar(
+                select(Engagement.runner_selector).where(Engagement.id == engagement_uuid)
+            )
+        if not isinstance(selector, dict) or not selector:
+            return None
+        cleaned = {
+            str(key).strip(): str(value).strip()
+            for key, value in selector.items()
+            if str(key).strip() and str(value).strip()
+        }
+        return cleaned or None
+
+    async def _pick_runner_for_engagement(self, engagement_id: str) -> str:
+        selector = await self._selector_for_engagement(engagement_id)
+        return await self._pick_runner(selector)
+
     async def _pick_runner(self, runner_selector: dict[str, str] | None) -> str:
         online = self._hub.online_runners()
         if not online:
@@ -349,7 +373,7 @@ class HubRunnerGateway:
         body: str | None = None,
         timeout_seconds: float = 30.0,
     ) -> ReplayOutcome:
-        runner_id = await self._pick_runner(None)
+        runner_id = await self._pick_runner_for_engagement(engagement_id)
         await self.sync_engagement_policy(engagement_id=engagement_id, runner_id=runner_id)
         raw_request, _path, full_url = self._build_raw_request(method, url, headers, body)
         task_id = str(uuid7())
@@ -410,7 +434,7 @@ class HubRunnerGateway:
         variables: dict[str, str] | None = None,
         timeout_seconds: float = 120.0,
     ) -> PlaybookOutcome:
-        runner_id = await self._pick_runner(None)
+        runner_id = await self._pick_runner_for_engagement(engagement_id)
         await self.sync_engagement_policy(engagement_id=engagement_id, runner_id=runner_id)
         task_id = str(uuid7())
         self._hub.bind_task(task_id, engagement_id)
@@ -459,7 +483,7 @@ class HubRunnerGateway:
         arguments_json: str = "",
         timeout_seconds: float = 120.0,
     ) -> ToolOutcome:
-        runner_id = await self._pick_runner(None)
+        runner_id = await self._pick_runner_for_engagement(engagement_id)
         await self.sync_engagement_policy(engagement_id=engagement_id, runner_id=runner_id)
         task_id = str(uuid7())
         self._hub.bind_task(task_id, engagement_id)

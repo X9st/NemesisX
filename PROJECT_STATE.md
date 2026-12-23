@@ -208,3 +208,11 @@
 - 实战能力升级：对齐当前执行链路工具协议（`replay_http`、`execute_tool` argv 数组 JSON、MCP `mcp.<server>.<tool>`、去重/安全网关约束）；吸收 ARTEX api-recon 技法（JS chunk/harvest、SourceMap、Swagger/Actuator/Druid 敏感端点、参数逆向与隐式参数、鉴权三道门、角色矩阵与权限树）；各 Skill 输出简体中文五段式报告并附可复制 Burp Repeater/curl/脚本与铁证标准。
 - 同步与平滑升级：`ensure_builtin_skills` 改为按内置定义匹配（名称 / key 标签）后原地更新 `description/content/tags`，保留原 `id` 与 `is_enabled` 启停状态；仅创建缺失项，绝不触碰用户 `manual`/`import_*` 的自定义 Skill（如 `src-hunt`）。新增启动同步 `sync_builtin_skills_for_all_workspaces` 并在 `main.lifespan` 调用，旧环境重启即平滑更新全部 workspace 内置 Skill；同步结束后释放启动循环连接池避免跨事件循环复用。
 - 测试：`tests/test_m6_builtin_skills.py` 新增 3 项（四阶段 SOP 内容与工具适配校验、既有内置行原地升级并保留启停状态且不覆盖自定义 `src-hunt`、启动同步跨 workspace 升级）；`bash scripts/selfcheck.sh` 全绿（411 backend / 48 文件 253 frontend），`control-plane` 容器重建 healthy，数据库既有内置 Skill 已更新为实战 SOP 且 `src-hunt` 保持原样。
+
+## P0 Harness 核心缺陷修复
+
+- **READ_ONLY 与内部工具**：`replay_http` 权限调整为 `READ_ONLY`（可见且可调用，非只读方法/GraphQL 变更继续由 SafetyGateway 确定性拦截）；新增 `app/engine/internal_tools.py`，在 `load_engagement_extensions` 为 `search_assets`（工作空间隔离资产 DSL 查询）与 `memory_search`（经验记忆检索）绑定真实 handler。
+- **状态机竞态与互斥**：`EngineRuntime` 新增 `has_active_run` / `ActiveRunExistsError`，`start_engagement` 与 `control_engagement` 的 `start/resume` 拒绝同任务并发编排器；`pause` 先提交 `PAUSED` 再取消任务，`_finalize_cancel` 排除 `PAUSED` 不再覆写为 `CANCELLED`；`aclose()` 优雅关闭将活跃任务置 `PAUSED`（`SERVER_SHUTDOWN`）可恢复；Fork/人工干预子分支收尾通过活跃运行检查避免主任务运行期间误结单。
+- **网关策略隔离与节点路由**：`PolicyStore` 移除全局 `defaultID` 回退，缺少明确 `engagement_id` 一律 fail-closed；回放 HTTP/复测通过 `GetProxyConnectHeader` 透传任务头，`execute_tool` 沙箱通过代理 URL Basic 凭据与环境变量透传 `engagement_id`；`HubRunnerGateway` 的 `replay_http/execute_tool/execute_playbook` 统一按任务 `runner_selector` 选择节点。
+- **硬编码清理**：清理 `exploration.py`、`http_evidence.py` 与 `strategist.v2-v5` 中 `/zcy-admin`、`zcy`、`vlib/elmplus` 等特定目标规则，恢复通用启发式策略。
+- **验证**：新增 `tests/test_harness_p0_fixes.py`（READ_ONLY 实际调用三项工具、重复 start 拒绝、pause 不变 CANCELLED、aclose 保持 PAUSED、Fork 子分支不误结单、runner_selector 路由）及 Go 网关 fail-closed / 沙箱任务标识透传测试；`bash scripts/selfcheck.sh` 全绿（417 backend / 48 文件 253 frontend），`control-plane`、`web`、`runner` 容器重建并启动。

@@ -90,6 +90,9 @@ func NewLocalHandler(cfg LocalHandlerConfig) (*LocalHandler, error) {
 			ForceAttemptHTTP2: false,
 			MaxIdleConns:      8,
 			IdleConnTimeout:   30 * time.Second,
+			GetProxyConnectHeader: func(ctx context.Context, _ *url.URL, _ string) (http.Header, error) {
+				return gateway.ProxyConnectHeader(ctx), nil
+			},
 		},
 	}
 	logger := cfg.Logger
@@ -227,7 +230,7 @@ func (h *LocalHandler) HandleCommand(ctx context.Context, session *Session, cmd 
 		}
 	case *runnerv1.ControlCommand_ExecuteTool:
 		if payload.ExecuteTool != nil {
-			go h.runTool(ctx, payload.ExecuteTool)
+			go h.runTool(ctx, cmd.GetEngagementId(), payload.ExecuteTool)
 		}
 	case *runnerv1.ControlCommand_ReplayHttp:
 		if payload.ReplayHttp != nil {
@@ -348,7 +351,7 @@ func (h *LocalHandler) runPlaybook(ctx context.Context, engagementID string, cmd
 	h.sendTaskCompleted(taskID, runnerv1.TaskStatus_TASK_STATUS_SUCCEEDED, 0, string(encoded), "", time.Since(start))
 }
 
-func (h *LocalHandler) runTool(ctx context.Context, cmd *runnerv1.ExecuteToolCommand) {
+func (h *LocalHandler) runTool(ctx context.Context, engagementID string, cmd *runnerv1.ExecuteToolCommand) {
 	start := time.Now()
 	taskID := cmd.GetTaskId()
 	if taskID == "" {
@@ -367,13 +370,18 @@ func (h *LocalHandler) runTool(ctx context.Context, cmd *runnerv1.ExecuteToolCom
 		return
 	}
 	command := append([]string{cmd.GetToolName()}, args...)
+	extraEnv := map[string]string{}
+	if trimmed := strings.TrimSpace(engagementID); trimmed != "" {
+		extraEnv["NEMESIS_ENGAGEMENT_ID"] = trimmed
+	}
 	spec := sandbox.SandboxSpec{
 		TaskID:          taskID,
 		Image:           h.sandboxImage,
 		Command:         command,
-		GatewayProxyURL: h.sandboxProxyURL,
+		GatewayProxyURL: proxyURLWithEngagement(h.sandboxProxyURL, engagementID),
 		CACertHostPath:  h.sandboxCAPath,
 		CACertPEM:       h.gatewayCAPEM,
+		ExtraEnv:        extraEnv,
 		TTL:             secondsOrDefault(cmd.GetTimeoutSeconds(), defaultToolTimeout),
 	}
 	result, runErr := h.sandbox.Run(taskCtx, spec, func(stream string, text string) {
@@ -456,6 +464,7 @@ func (h *LocalHandler) runReplayHTTP(ctx context.Context, engagementID string, c
 		}
 	}
 
+	taskCtx = gateway.WithEngagementID(taskCtx, engagementID)
 	req, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(cmd.GetRawRequest())))
 	if err != nil {
 		h.logger.Warn("parse replay http request failed", "error", err)

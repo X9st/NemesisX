@@ -95,7 +95,7 @@ async def test_list_builtin_tools_catalog_and_call_count_aggregation(
     assert replay["display_name"] == "HTTP 流量重放"
     assert replay["category"] == "漏洞验证"
     assert replay["bound_roles"] == ["执行引擎"]
-    assert replay["requires_active_mode"] is True
+    assert replay["requires_active_mode"] is False
     assert replay["parameters_schema"]["required"] == ["method", "url"]
     assert replay["call_count"] == 2
     assert replay["is_enabled"] is True

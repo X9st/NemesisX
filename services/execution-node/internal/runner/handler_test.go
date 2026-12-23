@@ -175,7 +175,7 @@ func TestExecuteToolDispatchStreamsOutputAndCompletes(t *testing.T) {
 	session := newTestSession()
 	handler.OnSessionChanged(session)
 
-	handler.runTool(context.Background(), &runnerv1.ExecuteToolCommand{
+	handler.runTool(context.Background(), "eng-42", &runnerv1.ExecuteToolCommand{
 		TaskId:           "task-tool-1",
 		ToolName:         "echo",
 		ArgumentsJson:    `["hello"]`,
@@ -229,8 +229,11 @@ func TestExecuteToolDispatchStreamsOutputAndCompletes(t *testing.T) {
 	if strings.Join(spec.Command, " ") != "echo hello" {
 		t.Errorf("sandbox command = %v", spec.Command)
 	}
-	if spec.Image != "alpine:3.20" || spec.GatewayProxyURL != "http://host.docker.internal:8080" || spec.CACertHostPath != "/state/gateway-ca.crt" {
+	if spec.Image != "alpine:3.20" || spec.GatewayProxyURL != "http://eng-42@host.docker.internal:8080" || spec.CACertHostPath != "/state/gateway-ca.crt" {
 		t.Errorf("sandbox spec not forwarded: %+v", spec)
+	}
+	if spec.ExtraEnv["NEMESIS_ENGAGEMENT_ID"] != "eng-42" {
+		t.Errorf("sandbox engagement env missing: %+v", spec.ExtraEnv)
 	}
 }
 
@@ -245,7 +248,7 @@ func TestExecuteToolFailureAndCancellation(t *testing.T) {
 	}
 	session := newTestSession()
 	handler.OnSessionChanged(session)
-	handler.runTool(context.Background(), &runnerv1.ExecuteToolCommand{TaskId: "t", ToolName: "sleep"})
+	handler.runTool(context.Background(), "", &runnerv1.ExecuteToolCommand{TaskId: "t", ToolName: "sleep"})
 	events := drainEvents(session)
 	var completed *runnerv1.TaskCompletedEvent
 	for _, event := range events {
@@ -306,7 +309,7 @@ func TestExecuteToolRejectsShellCommandObject(t *testing.T) {
 	}
 	session := newTestSession()
 	handler.OnSessionChanged(session)
-	handler.runTool(context.Background(), &runnerv1.ExecuteToolCommand{
+	handler.runTool(context.Background(), "", &runnerv1.ExecuteToolCommand{
 		TaskId:        "task-bad-args",
 		ToolName:      "bash",
 		ArgumentsJson: `{"command":"curl -sS https://example.com"}`,

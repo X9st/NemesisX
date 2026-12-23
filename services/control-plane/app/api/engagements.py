@@ -44,6 +44,7 @@ from app.domain.services.scope_service import ensure_engagement_scope_rules
 from app.engine.checkpoint_events import checkpoint_event_data
 from app.engine.exploration import cancel_pending_branches
 from app.engine.fork_service import create_fork_checkpoint, create_side_question
+from app.engine.runtime import ActiveRunExistsError
 from app.events import EVENT_CHECKPOINT_CREATED, EVENT_ENGAGEMENT_STATUS
 
 workspace_router = APIRouter(
@@ -260,6 +261,8 @@ async def control_engagement(
     engine = get_engine(request)
     action = payload.action
     if action in {"start", "resume"}:
+        if engine.has_active_run(engagement.id):
+            raise ConflictError("任务已有运行中的编排器，请等待当前运行结束")
         budget_exhausted = engagement.terminal_reason in _BUDGET_EXHAUSTED_REASONS
         if engagement.status in {EngagementStatus.COMPLETED, EngagementStatus.ARCHIVED} and not (
             budget_exhausted and engagement.status is EngagementStatus.COMPLETED
@@ -282,15 +285,18 @@ async def control_engagement(
         # updated status/budget and the request session cannot overwrite the
         # terminal state written by a very fast run.
         await ctx.session.commit()
-        engine.start_engagement(engagement.id)
+        try:
+            engine.start_engagement(engagement.id)
+        except ActiveRunExistsError as exc:
+            raise ConflictError("任务已有运行中的编排器，请等待当前运行结束") from exc
     elif action in {"archive", "unarchive"}:
         apply_archive_action(engagement, action)
         await ctx.session.flush()
     elif action == "pause":
         engagement.status = EngagementStatus.PAUSED
         engagement.terminal_reason = "USER_PAUSED"
+        await ctx.session.commit()
         await engine.cancel_engagement(engagement.id)
-        await ctx.session.flush()
     elif action == "cancel":
         engagement.status = EngagementStatus.CANCELLED
         engagement.terminal_reason = "USER_CANCELLED"

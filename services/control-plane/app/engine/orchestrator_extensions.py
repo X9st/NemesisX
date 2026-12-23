@@ -19,10 +19,12 @@ from app.domain.models.extensions import (
     Skill,
 )
 from app.engine.custom_tools import build_custom_tool_spec
+from app.engine.internal_tools import bind_internal_tool_handlers
 from app.engine.mcp_service import (
     register_cached_mcp_tools,
     resolve_secret_token,
 )
+from app.engine.memory import Embedder
 from app.engine.tools import ToolRegistry
 
 MAX_SKILL_PROMPT_CHARS = 16_000
@@ -341,10 +343,18 @@ async def load_engagement_extensions(
     session: AsyncSession,
     engagement: Engagement,
     base_tools: ToolRegistry,
+    *,
+    embedder: Embedder | None = None,
 ) -> EngagementExtensions:
     """Clone base tools and register bound skills / MCP / custom tools."""
     registry = clone_tool_registry(base_tools)
     await _apply_builtin_overrides(session, engagement.workspace_id, registry)
+    bind_internal_tool_handlers(
+        registry,
+        session=session,
+        workspace_id=engagement.workspace_id,
+        embedder=embedder,
+    )
     skills, skills_meta = await _load_skills(session, engagement)
     custom_meta = await _load_custom_tools(session, engagement, registry)
     mcp_meta = await _load_mcp_servers(session, engagement, registry)

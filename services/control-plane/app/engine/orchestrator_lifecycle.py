@@ -527,6 +527,10 @@ class OrchestratorLifecycleMixin:
             pass
         async with self._session_factory() as session:
             engagement = await session.get(Engagement, engagement_id)
+            if engagement is not None and engagement.status is EngagementStatus.PAUSED:
+                summary.status = "PAUSED"
+                summary.terminal_reason = engagement.terminal_reason or "PAUSED"
+                return
             if engagement is not None and engagement.status not in {
                 EngagementStatus.COMPLETED,
                 EngagementStatus.FAILED,
@@ -562,9 +566,7 @@ class OrchestratorLifecycleMixin:
                     summary="任务已取消，分支执行被中断",
                 )
                 await cancel_pending_branches(
-                    session,
-                    engagement_id,
-                    reason="任务已取消，待执行分支已清理",
+                    session, engagement_id, reason="任务已取消，待执行分支已清理"
                 )
                 await session.commit()
                 await self._emit_checkpoint(engagement, cancel_node)

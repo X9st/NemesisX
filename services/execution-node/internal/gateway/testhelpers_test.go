@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -126,12 +127,45 @@ func allowLocalPolicy(engagementID string) Policy {
 }
 
 type gatewayEnv struct {
-	gw          *Gateway
-	ca          *CertificateAuthority
-	proxyServer *httptest.Server
-	proxyURL    *url.URL
-	sink        *recordingSink
-	client      *http.Client
+	gw           *Gateway
+	ca           *CertificateAuthority
+	proxyServer  *httptest.Server
+	proxyURL     *url.URL
+	sink         *recordingSink
+	client       *http.Client
+	mu           sync.Mutex
+	engagementID string
+}
+
+func (e *gatewayEnv) syncPolicy(policy Policy) error {
+	if err := e.gw.SyncPolicy(policy); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	e.engagementID = policy.EngagementID
+	e.mu.Unlock()
+	return nil
+}
+
+func (e *gatewayEnv) currentEngagement() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.engagementID
+}
+
+type engagementHeaderTransport struct {
+	base http.RoundTripper
+	env  *gatewayEnv
+}
+
+func (t *engagementHeaderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	if clone.Header.Get("X-Nemesis-Engagement-Id") == "" {
+		if id := t.env.currentEngagement(); id != "" {
+			clone.Header.Set("X-Nemesis-Engagement-Id", id)
+		}
+	}
+	return t.base.RoundTrip(clone)
 }
 
 func newGatewayEnv(t *testing.T, opts ...Option) *gatewayEnv {
@@ -156,17 +190,25 @@ func newGatewayEnv(t *testing.T, opts ...Option) *gatewayEnv {
 	if !pool.AppendCertsFromPEM(ca.CertPEM) {
 		t.Fatal("failed to add gateway CA to pool")
 	}
-	client := &http.Client{
-		Timeout: 5 * time.Second,
-		Transport: &http.Transport{
-			Proxy:             http.ProxyURL(proxyURL),
-			TLSClientConfig:   &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-			DisableKeepAlives: true,
+	env := &gatewayEnv{
+		gw: gw, ca: ca, proxyServer: proxyServer, proxyURL: proxyURL, sink: sink,
+	}
+	base := &http.Transport{
+		Proxy:             http.ProxyURL(proxyURL),
+		TLSClientConfig:   &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		DisableKeepAlives: true,
+		GetProxyConnectHeader: func(_ context.Context, _ *url.URL, _ string) (http.Header, error) {
+			if id := env.currentEngagement(); id != "" {
+				return http.Header{"X-Nemesis-Engagement-Id": []string{id}}, nil
+			}
+			return nil, nil
 		},
 	}
-	return &gatewayEnv{
-		gw: gw, ca: ca, proxyServer: proxyServer, proxyURL: proxyURL, sink: sink, client: client,
+	env.client = &http.Client{
+		Timeout:   5 * time.Second,
+		Transport: &engagementHeaderTransport{base: base, env: env},
 	}
+	return env
 }
 
 func newCountingBackend(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *atomic.Int64) {

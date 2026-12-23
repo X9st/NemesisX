@@ -4,21 +4,29 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
+from app.domain.enums import EngagementStatus
+from app.domain.models.engagement import Engagement
 from app.engine.llm_router import ModelRouter
 from app.engine.memory import Embedder, HashEmbedder
 from app.engine.orchestrator import Orchestrator, OrchestratorConfig, RunSummary
 from app.engine.roles import SideQuestionRole
 from app.engine.runner_bridge import HubRunnerGateway, RunnerGateway
 from app.engine.tools import ToolRegistry, build_default_tool_registry
-from app.events import EventBus, new_memory_bus
+from app.events import EVENT_ENGAGEMENT_STATUS, EventBus, new_memory_bus
 from app.infra.db import get_sessionmaker
 from app.infra.runner_hub import RunnerSessionHub
+
+
+class ActiveRunExistsError(RuntimeError):
+    """Raised when an engagement already has an active orchestrator task."""
 
 
 @dataclass
@@ -41,7 +49,21 @@ class EngineRuntime:
     def side_role(self) -> SideQuestionRole:
         return SideQuestionRole(self.router)
 
-    def make_orchestrator(self) -> Orchestrator:
+    def has_active_run(
+        self, engagement_id: uuid.UUID, *, exclude_key: str | None = None
+    ) -> bool:
+        prefix = f"{engagement_id}:"
+        return any(
+            key.startswith(prefix) and key != exclude_key and not task.done()
+            for key, task in list(self._tasks.items())
+        )
+
+    def make_orchestrator(self, *, run_key: str | None = None) -> Orchestrator:
+        checker: Callable[[uuid.UUID], bool] | None = None
+        if run_key is not None:
+            checker = lambda engagement_id: self.has_active_run(  # noqa: E731
+                engagement_id, exclude_key=run_key
+            )
         return Orchestrator(
             session_factory=self.session_factory(),
             router=self.router,
@@ -50,6 +72,7 @@ class EngineRuntime:
             embedder=self.embedder,
             config=self.config,
             events=self.events,
+            other_active_run_checker=checker,
         )
 
     def _spawn(self, key: str, coroutine: Any) -> asyncio.Task[RunSummary]:
@@ -64,13 +87,17 @@ class EngineRuntime:
         return task
 
     def start_engagement(self, engagement_id: uuid.UUID) -> asyncio.Task[RunSummary]:
-        orchestrator = self.make_orchestrator()
+        if self.has_active_run(engagement_id):
+            raise ActiveRunExistsError(
+                f"engagement {engagement_id} already has an active orchestrator"
+            )
         key = f"{engagement_id}:main:{uuid.uuid4().hex[:6]}"
+        orchestrator = self.make_orchestrator(run_key=key)
         return self._spawn(key, orchestrator.run_branch(engagement_id, branch_name="main"))
 
     def start_wave_review(self, engagement_id: uuid.UUID) -> asyncio.Task[RunSummary]:
-        orchestrator = self.make_orchestrator()
         key = f"{engagement_id}:main:review:{uuid.uuid4().hex[:6]}"
+        orchestrator = self.make_orchestrator(run_key=key)
         return self._spawn(key, orchestrator.run_wave_review(engagement_id))
 
     def start_branch(
@@ -81,8 +108,8 @@ class EngineRuntime:
         branch_name: str,
         instruction_override: str | None = None,
     ) -> asyncio.Task[RunSummary]:
-        orchestrator = self.make_orchestrator()
         key = f"{engagement_id}:{branch_name}:{uuid.uuid4().hex[:6]}"
+        orchestrator = self.make_orchestrator(run_key=key)
         return self._spawn(
             key,
             orchestrator.run_branch(
@@ -101,12 +128,66 @@ class EngineRuntime:
                 cancelled = True
         return cancelled
 
+    async def _mark_active_engagements_paused(self, engagement_ids: set[uuid.UUID]) -> None:
+        if not engagement_ids:
+            return
+        try:
+            async with self.session_factory()() as session:
+                rows = list(
+                    (
+                        await session.execute(
+                            select(Engagement).where(Engagement.id.in_(engagement_ids))
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                changed: list[Engagement] = []
+                for row in rows:
+                    if row.status in {
+                        EngagementStatus.COMPLETED,
+                        EngagementStatus.FAILED,
+                        EngagementStatus.CANCELLED,
+                        EngagementStatus.ARCHIVED,
+                        EngagementStatus.PAUSED,
+                    }:
+                        continue
+                    row.status = EngagementStatus.PAUSED
+                    row.terminal_reason = "SERVER_SHUTDOWN"
+                    changed.append(row)
+                await session.commit()
+                for row in changed:
+                    await self.events.publish(
+                        str(row.id),
+                        EVENT_ENGAGEMENT_STATUS,
+                        {
+                            "status": row.status.value,
+                            "terminal_reason": row.terminal_reason,
+                            "branch": "main",
+                            "operation_mode": row.operation_mode.value,
+                            "token_usage": dict(row.token_usage or {}),
+                        },
+                        workspace_id=str(row.workspace_id),
+                    )
+        except Exception:  # pragma: no cover - shutdown best effort
+            return
+
     async def aclose(self) -> None:
-        pending = [task for task in self._tasks.values() if not task.done()]
-        for task in pending:
+        pending = [
+            (key, task) for key, task in self._tasks.items() if not task.done()
+        ]
+        engagement_ids: set[uuid.UUID] = set()
+        for key, _task in pending:
+            raw = key.split(":", 1)[0]
+            try:
+                engagement_ids.add(uuid.UUID(raw))
+            except ValueError:
+                continue
+        await self._mark_active_engagements_paused(engagement_ids)
+        for _key, task in pending:
             task.cancel()
         if pending:
-            await asyncio.gather(*pending, return_exceptions=True)
+            await asyncio.gather(*(task for _key, task in pending), return_exceptions=True)
         self._tasks.clear()
         await self.router.aclose()
         await self.events.close_quietly()

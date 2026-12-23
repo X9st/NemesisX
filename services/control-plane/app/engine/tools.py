@@ -83,7 +83,7 @@ def build_default_tool_registry() -> ToolRegistry:
                 },
                 "required": ["method", "url"],
             },
-            permission=PERMISSION_ACTIVE_VERIFY,
+            permission=PERMISSION_READ_ONLY,
             executor="runner_replay_http",
             metadata={
                 "display_name": "HTTP 流量重放",

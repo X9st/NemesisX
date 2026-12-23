@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,9 +18,8 @@ type compiledPolicy struct {
 
 // PolicyStore holds compiled policies keyed by engagement id.
 type PolicyStore struct {
-	mu        sync.RWMutex
-	policies  map[string]*compiledPolicy
-	defaultID string
+	mu       sync.RWMutex
+	policies map[string]*compiledPolicy
 }
 
 // NewPolicyStore returns an empty policy store (fail-closed until synced).
@@ -27,9 +27,9 @@ func NewPolicyStore() *PolicyStore {
 	return &PolicyStore{policies: make(map[string]*compiledPolicy)}
 }
 
-// Sync compiles and installs a policy snapshot for an engagement. The most
-// recently synced policy also becomes the default for requests that do not
-// carry an engagement id header.
+// Sync compiles and installs a policy snapshot for one engagement. Requests
+// without an explicit engagement id never fall back to another engagement's
+// policy; they fail closed instead.
 func (s *PolicyStore) Sync(policy Policy) error {
 	normalized := policy.Normalized()
 	if normalized.EngagementID == "" {
@@ -53,7 +53,6 @@ func (s *PolicyStore) Sync(policy Policy) error {
 	s.mu.Lock()
 	old := s.policies[normalized.EngagementID]
 	s.policies[normalized.EngagementID] = compiled
-	s.defaultID = normalized.EngagementID
 	s.mu.Unlock()
 
 	if old != nil {
@@ -67,19 +66,15 @@ type PolicyError struct{ Message string }
 
 func (e *PolicyError) Error() string { return "invalid policy: " + e.Message }
 
-// Resolve returns the compiled policy for engagementID, or the default policy
-// when engagementID is empty.
+// Resolve returns the compiled policy for an explicit engagement id. Missing
+// ids fail closed so concurrent engagements can never share a policy.
 func (s *PolicyStore) Resolve(engagementID string) (*compiledPolicy, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if engagementID != "" {
-		p, ok := s.policies[engagementID]
-		return p, ok
-	}
-	if s.defaultID == "" {
+	if strings.TrimSpace(engagementID) == "" {
 		return nil, false
 	}
-	p, ok := s.policies[s.defaultID]
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	p, ok := s.policies[strings.TrimSpace(engagementID)]
 	return p, ok
 }
 

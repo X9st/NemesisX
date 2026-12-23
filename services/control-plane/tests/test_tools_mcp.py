@@ -21,16 +21,16 @@ def test_default_registry_hides_write_tools_in_read_only() -> None:
     read_only_names = {tool.name for tool in registry.list_tools("READ_ONLY")}
     active_names = {tool.name for tool in registry.list_tools("ACTIVE_VERIFY")}
 
-    assert "replay_http" not in read_only_names
+    assert "replay_http" in read_only_names
     assert "execute_tool" not in read_only_names
     assert "execute_playbook" not in read_only_names
     assert {"search_assets", "memory_search"} <= read_only_names
     assert {"replay_http", "execute_tool", "execute_playbook"} <= active_names
     assert registry.is_visible("replay_http", "ACTIVE_VERIFY") is True
-    assert registry.is_visible("replay_http", "READ_ONLY") is False
+    assert registry.is_visible("replay_http", "READ_ONLY") is True
     spec = registry.get("replay_http")
     assert spec is not None
-    assert spec.permission == PERMISSION_ACTIVE_VERIFY
+    assert spec.permission == PERMISSION_READ_ONLY
     assert spec.timeout_seconds == 120.0
     assert spec.input_schema["required"] == ["method", "url"]
 

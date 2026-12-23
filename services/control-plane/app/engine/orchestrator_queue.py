@@ -55,6 +55,8 @@ class OrchestratorQueueMixin:
     _effective_limits: Any
     _run_branch_once: Any
     _planning_context: Any
+    _embedder: Any
+    _has_other_active_run: Any
 
     async def run_engagement(self, engagement_id: uuid.UUID) -> RunSummary:
         return await self.run_branch(engagement_id, branch_name="main")
@@ -205,7 +207,8 @@ class OrchestratorQueueMixin:
             return await self._run_wave_loop(engagement_id, summary)
         drained = await self._drain_exploration_branches(engagement_id, summary)
         if drained.status == "COMPLETED" and drained.terminal_reason is None:
-            await self._finalize_drained_queue(engagement_id)
+            if not self._has_other_active_run(engagement_id):
+                await self._finalize_drained_queue(engagement_id)
         return drained
 
     async def _latest_wave(self, engagement_id: uuid.UUID) -> int:
@@ -320,7 +323,9 @@ class OrchestratorQueueMixin:
             )
             parent_id = latest_main.id if latest_main is not None else None
             mode = engagement.operation_mode.value
-            extensions = await load_engagement_extensions(session, engagement, self._tools)
+            extensions = await load_engagement_extensions(
+                session, engagement, self._tools, embedder=self._embedder
+            )
             tools = extensions.registry.list_tools(mode)
             raw_note = ""
             if isinstance(engagement.safety_policy, dict):

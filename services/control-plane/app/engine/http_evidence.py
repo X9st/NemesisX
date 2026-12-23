@@ -89,7 +89,7 @@ _WS_URL_RE = re.compile(r"\bwss?://[^\s\"'<>]+", re.IGNORECASE)
 _QUOTED_PATH_RE = re.compile(r"[\"'`](/[A-Za-z0-9_\-./{}:]+(?:\?[^\"'`\s]*)?)[\"'`]")
 _INTERESTING_PATH_RE = re.compile(
     r"(api|admin|login|logout|auth|oauth|sso|user|order|role|upload|export|import|token|"
-    r"graphql|swagger|openapi|manage|dashboard|zcy|system|config)",
+    r"graphql|swagger|openapi|manage|dashboard|system|config)",
     re.IGNORECASE,
 )
 _STYLE_BLOCK_RE = re.compile(r"<style\b[^>]*>.*?</style>", re.IGNORECASE | re.DOTALL)

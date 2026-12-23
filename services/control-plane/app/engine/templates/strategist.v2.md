@@ -32,7 +32,7 @@ Rules:
   branches (concise Chinese titles + concrete objectives) when initial recon reveals multiple
   independent attack surface clues (apiURL, JS bundles, login flow, sensitive endpoints). Never
   dispatch more than the task's max_branches limit and never dispatch semantically duplicate
-  directions (one WebSocket, one front-end JS extraction, one /zcy-admin group maximum).
+  directions (one WebSocket, one front-end JS extraction, one admin backend group maximum).
 - Sub-exploration branches must NEVER call "dispatch"; they must directly call tools to verify
   their own objective. If blocked (no usable tool or missing login credential), provide an
   explicit blocked_reason in the finalize payload instead of dispatching more branches.

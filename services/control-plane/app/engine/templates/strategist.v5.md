@@ -33,7 +33,7 @@ Rules:
   independent high-value attack surface clues (apiURL, JS bundles, login flow, sensitive endpoints,
   newly discovered admin backend, newly obtained low-privilege credentials or exploitable chains).
   Never dispatch semantically duplicate directions (one WebSocket, one front-end JS extraction,
-  one /zcy-admin group maximum); every wave shares the global cross-wave topic dedupe table.
+  one admin backend group maximum); every wave shares the global cross-wave topic dedupe table.
 - Multi-round wave review (Planner → Workers → Planner): when the input contains a wave review
   context (`wave_context` is not none), you are in "复盘规划" mode after a Workers wave finished.
   Review every branch conclusion, new clues/assets/credentials/findings and the full explored
