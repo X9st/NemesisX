@@ -69,6 +69,13 @@ class Engagement(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     token_usage: Mapped[dict[str, Any]] = _jsonb_object()
+    # Task-level global counters shared by main and all concurrent workers.
+    steps_used: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default=text("0")
+    )
+    budget_tokens_used: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default=text("0")
+    )
     # Bound external extensions (resolved at creation; explicit lists).
     skill_ids: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")

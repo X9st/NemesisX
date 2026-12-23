@@ -10,6 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.engine.session_state import SessionState
+
 SCHEMA_VERSION = "1.0"
 MAX_WORKING_MEMORY_CHARS = 12_000
 
@@ -48,6 +50,9 @@ class CheckpointStateSnapshot(BaseModel):
     branch_input_tokens: int = 0
     branch_cached_tokens: int = 0
     branch_output_tokens: int = 0
+    # Origin-scoped cookies / auth headers automatically maintained from tool
+    # responses and replayed on subsequent same-origin requests.
+    session_state: SessionState = Field(default_factory=SessionState)
 
 
 def action_hash(tool_name: str, arguments: Mapping[str, Any]) -> str:

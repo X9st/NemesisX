@@ -401,6 +401,7 @@ async def test_active_branch_fork_includes_attachment_memory(
     assert len(data["payload"]["attachments"]) == 1
     assert data["payload"]["attachments"][0]["filename"] == "cookie.txt"
     memory = data["state_snapshot"]["working_memory_summary"]
-    assert "Cookie: sid=abc123" in memory
+    assert "Cookie: [REDACTED]" in memory
+    assert "sid=abc123" not in response.text
     assert "cookie.txt" in memory
     await _wait_completed(attachment_engine.engine.events, eid)

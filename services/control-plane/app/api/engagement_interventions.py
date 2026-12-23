@@ -27,7 +27,7 @@ from app.domain.schemas import (
     Envelope,
 )
 from app.domain.services.audit_service import record_audit
-from app.engine.checkpoint_events import checkpoint_event_data
+from app.engine.checkpoint_events import checkpoint_event_data, checkpoint_out_dict
 from app.engine.exploration import cancel_pending_branches, register_human_branch
 from app.engine.fork_service import (
     create_fork_checkpoint,
@@ -215,6 +215,6 @@ async def submit_intervention(
     )
     await ctx.session.flush()
     return envelope(
-        CheckpointOut.model_validate(node).model_dump(mode="json"),
+        checkpoint_out_dict(node),
         get_request_id(request),
     )

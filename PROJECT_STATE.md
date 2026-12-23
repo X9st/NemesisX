@@ -216,3 +216,11 @@
 - **网关策略隔离与节点路由**：`PolicyStore` 移除全局 `defaultID` 回退，缺少明确 `engagement_id` 一律 fail-closed；回放 HTTP/复测通过 `GetProxyConnectHeader` 透传任务头，`execute_tool` 沙箱通过代理 URL Basic 凭据与环境变量透传 `engagement_id`；`HubRunnerGateway` 的 `replay_http/execute_tool/execute_playbook` 统一按任务 `runner_selector` 选择节点。
 - **硬编码清理**：清理 `exploration.py`、`http_evidence.py` 与 `strategist.v2-v5` 中 `/zcy-admin`、`zcy`、`vlib/elmplus` 等特定目标规则，恢复通用启发式策略。
 - **验证**：新增 `tests/test_harness_p0_fixes.py`（READ_ONLY 实际调用三项工具、重复 start 拒绝、pause 不变 CANCELLED、aclose 保持 PAUSED、Fork 子分支不误结单、runner_selector 路由）及 Go 网关 fail-closed / 沙箱任务标识透传测试；`bash scripts/selfcheck.sh` 全绿（417 backend / 48 文件 253 frontend），`control-plane`、`web`、`runner` 容器重建并启动。
+
+## P1 Harness 核心加固
+
+- **结构化输出校验与修复**：新增 `app/engine/role_outputs.py` 定义 Strategist / Operator / Verifier 的 Pydantic 输出契约（action 枚举、必填字段、Verifier 确认态必填项、severity/confidence 取值）；`roles.py` 通用 `_call_json` 最多执行 2 次 Repair Turn（携带校验错误与输出契约反馈），重试耗尽才抛 `RoleOutputError`；修复调用 Token 会计入合并响应用量；`llm_router` 审计摘要持久化 `prompt_role` / `prompt_version`（成功与失败记录）。
+- **鉴权上下文与会话态**：新增 `app/engine/session_state.py`，在 `CheckpointStateSnapshot` 增加 `session_state`（按 origin 保存 Cookie 与认证头）；`replay_http` 出站自动合并 `auth_context`（显式同名头优先），并从 `Set-Cookie` / Token JSON / 响应认证头自动吸收会话态供后续同源请求透传；分支快照继承会话态；检查点 SSE/API 输出与审计日志对 `auth_context`、`session_state` 及 Cookie/Bearer/JSON 凭据脱敏。
+- **全局预算治理**：`engagements` 新增 `steps_used` / `budget_tokens_used`（迁移 `0011_global_budget_counters`，历史 token_usage 回填）；新增 `global_budget.py` / `orchestrator_budget.py`，以独立短事务原子累加全局 Token/步数并刷新内存对象；主分支与并发 Worker 共享全局限额，超限时 pause 当前分支/停止派发新波次并平滑收敛（`TOKEN_BUDGET_EXCEEDED` / `MAX_STEPS_EXCEEDED`），波次复盘同样受预算约束。
+- **证据胶囊对象闭环**：`ReplayOutcome` 与 `HubRunnerGateway` 透传/查询 Runner 已上传证据的真实 `s3_object_key`；`verification_service` 持久化真实 MinIO 对象键，缺失时回退确定性对象键，不再写入 `runner://` 占位符；`.nmx` 归档正确打包真实证据 blob，复测链路保持不变。
+- **重构与测试**：拆分 `orchestrator_branch.py`、`orchestrator_wave_review.py`、`verification_service.py`、`orchestrator_status.py` 等保持模块规模；新增 `tests/test_harness_p1_roles_session.py` 与 `tests/test_harness_p1_budget_evidence.py`（脏 JSON 修复成功/耗尽失败、Prompt 版本审计落库、auth_context 与 Set-Cookie/Token 透传、并发 Worker 全局 Token/步数止损、真实 MinIO 证据键与 `.nmx` 打包）；`bash scripts/selfcheck.sh` 全绿（428 backend / 48 文件 253 frontend），`control-plane`、`runner`、`web` 容器重建 healthy，迁移至 `0011_global_budget_counters`，节点会话正常。

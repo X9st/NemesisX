@@ -100,6 +100,7 @@ class FakeGateway:
         self.sync_policy_calls: list[str] = []
         self.playbook_verdict = "STILL_VULNERABLE"
         self.replay_default_body = '{"data":{"owner_phone":"13800000000"}}'
+        self.evidence_object_keys: dict[tuple[str, str], str] = {}
         self.replay_responder: Callable[..., Any] | None = None
         self.playbook_responder: Callable[..., Any] | None = None
 
@@ -198,6 +199,11 @@ class FakeGateway:
     async def cancel_engagement(self, engagement_id: str, reason: str = "cancelled") -> int:
         self.cancel_engagement_calls.append((engagement_id, reason))
         return 1
+
+    async def evidence_object_key(
+        self, *, engagement_id: str, sha256: str
+    ) -> str | None:
+        return self.evidence_object_keys.get((str(engagement_id), sha256))
 
     async def sync_policy_to_all_runners(self, *, engagement_id: str) -> int:
         self.sync_policy_calls.append(engagement_id)

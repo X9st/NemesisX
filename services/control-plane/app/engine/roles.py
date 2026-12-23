@@ -7,9 +7,20 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel, ValidationError
+
 from app.domain.enums import LlmInvocationRole, LlmTier
-from app.engine.llm_router import ChatMessage, LLMRequest, LLMResponse, ModelRouter
+from app.engine.llm_router import ChatMessage, LLMRequest, LLMResponse, LLMUsage, ModelRouter
 from app.engine.prompt_templates import get_prompt
+from app.engine.role_outputs import (
+    OPERATOR_CONTRACT,
+    STRATEGIST_CONTRACT,
+    VERIFIER_CONTRACT,
+    OperatorChoice,
+    StrategistDecision,
+    VerifierVerdict,
+    format_validation_errors,
+)
 from app.engine.state import CheckpointStateSnapshot
 from app.engine.tools import ToolSpec
 
@@ -81,6 +92,90 @@ class _BaseRole:
         )
         return await self._router.complete(request)
 
+    async def _call_json(
+        self,
+        *,
+        values: dict[str, Any],
+        workspace_id: uuid.UUID | None,
+        engagement_id: uuid.UUID | None,
+        output_model: type[BaseModel],
+        contract: str,
+        max_tokens: int = 1024,
+        temperature: float = 0.0,
+        max_repairs: int = 2,
+    ) -> RoleCallResult:
+        template = get_prompt(self.role_name)
+        system_prompt = template.render(values)
+        messages = [ChatMessage(role="system", content=system_prompt)]
+        responses: list[LLMResponse] = []
+        errors: list[str] = []
+        for attempt in range(max_repairs + 1):
+            request = LLMRequest(
+                tier=self.tier,
+                role=self.invocation_role,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                workspace_id=workspace_id,
+                engagement_id=engagement_id,
+                metadata={
+                    "prompt_role": self.role_name,
+                    "prompt_version": template.version,
+                    "repair_attempt": attempt,
+                },
+            )
+            response = await self._router.complete(request)
+            responses.append(response)
+            try:
+                raw = parse_json_reply(response.content)
+                validated = output_model.model_validate(raw)
+                normalized = getattr(validated, "normalized_payload", None)
+                payload = normalized() if callable(normalized) else validated.model_dump(
+                    exclude_none=True
+                )
+                return RoleCallResult(payload=payload, response=_merge_responses(responses))
+            except ValidationError as exc:
+                errors = format_validation_errors(exc)
+            except RoleOutputError as exc:
+                errors = [str(exc)]
+            if attempt >= max_repairs:
+                break
+            feedback = (
+                "上一次响应未通过结构化输出校验。请修正后只输出一个合法 JSON 对象，"
+                "不要输出 Markdown 代码块或额外解释。\n"
+                f"校验错误：{'; '.join(errors)[:1600]}\n"
+                f"必须满足的输出契约：{contract}"
+            )
+            messages = [
+                ChatMessage(role="system", content=system_prompt),
+                ChatMessage(role="assistant", content=response.content),
+                ChatMessage(role="user", content=feedback),
+            ]
+        raise RoleOutputError(
+            f"{self.role_name} output failed schema validation after "
+            f"{max_repairs + 1} attempts: {'; '.join(errors)}"[:1000]
+        )
+
+
+def _merge_responses(responses: list[LLMResponse]) -> LLMResponse:
+    last = responses[-1]
+    return LLMResponse(
+        content=last.content,
+        endpoint_id=last.endpoint_id,
+        provider=last.provider,
+        model=last.model,
+        usage=LLMUsage(
+            prompt_tokens=sum(item.usage.prompt_tokens for item in responses),
+            completion_tokens=sum(item.usage.completion_tokens for item in responses),
+            cached_tokens=sum(item.usage.cached_tokens for item in responses),
+        ),
+        latency_ms=sum(item.latency_ms for item in responses),
+        invocation_log_ids=[
+            log_id for item in responses for log_id in item.invocation_log_ids
+        ],
+        retry_delays=[delay for item in responses for delay in item.retry_delays],
+    )
+
 
 class StrategistRole(_BaseRole):
     role_name = "strategist"
@@ -122,16 +217,17 @@ class StrategistRole(_BaseRole):
             "structured_goals": json.dumps(goals or [], ensure_ascii=False),
             "structured_constraints": json.dumps(constraints or [], ensure_ascii=False),
         }
-        response = await self._call(
+        result = await self._call_json(
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
+            output_model=StrategistDecision,
+            contract=STRATEGIST_CONTRACT,
             max_tokens=4096,
         )
-        payload = parse_json_reply(response.content)
         if extra_note:
-            payload.setdefault("note", extra_note)
-        return RoleCallResult(payload=payload, response=response)
+            result.payload.setdefault("note", extra_note)
+        return result
 
     async def decompose(
         self,
@@ -204,13 +300,14 @@ class OperatorRole(_BaseRole):
             "structured_goals": json.dumps(goals or [], ensure_ascii=False),
             "structured_constraints": json.dumps(constraints or [], ensure_ascii=False),
         }
-        response = await self._call(
+        return await self._call_json(
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
+            output_model=OperatorChoice,
+            contract=OPERATOR_CONTRACT,
             max_tokens=2048,
         )
-        return RoleCallResult(payload=parse_json_reply(response.content), response=response)
 
 
 class VerifierRole(_BaseRole):
@@ -240,13 +337,14 @@ class VerifierRole(_BaseRole):
             "response_excerpt": str(observations.get("body_excerpt") or "")[:1200],
             "notes": str(observations.get("notes") or "none"),
         }
-        response = await self._call(
+        return await self._call_json(
             values=values,
             workspace_id=workspace_id,
             engagement_id=engagement_id,
+            output_model=VerifierVerdict,
+            contract=VERIFIER_CONTRACT,
             max_tokens=4096,
         )
-        return RoleCallResult(payload=parse_json_reply(response.content), response=response)
 
 
 class CompactorRole(_BaseRole):

@@ -131,7 +131,7 @@ def duplicate_message_for_claim(claim: FingerprintClaim, branch_name: str) -> st
 class OrchestratorGuardsMixin:
     _emit_status: Any
     _strategist: Any
-    _add_usage: Any
+    _accrue_usage: Any
     _save_checkpoint: Any
     _gateway: Any
     _other_active_run_checker: Any
@@ -168,7 +168,7 @@ class OrchestratorGuardsMixin:
                 workspace_id=engagement.workspace_id,
                 engagement_id=engagement.id,
             )
-            self._add_usage(snapshot, engagement, result.response)
+            await self._accrue_usage(session, engagement, snapshot, result.response)
             usage = result.response.usage
             snapshot.branch_token_usage -= usage.total_tokens
             snapshot.branch_input_tokens -= usage.prompt_tokens

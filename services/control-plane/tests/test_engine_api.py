@@ -121,8 +121,8 @@ async def test_create_engagement_and_fork_endpoint_with_rbac(
     assert checkpoint["node_type"] == "HUMAN_INTERVENTION"
     assert checkpoint["parent_id"] == str(root.id)
     assert checkpoint["state_snapshot"]["auth_context"] == {
-        "Authorization": "Bearer jwt-123",
-        "X-User-Id": "10086",
+        "Authorization": "[REDACTED]",
+        "X-User-Id": "[REDACTED]",
     }
     assert "Inject stolen JWT" in checkpoint["state_snapshot"]["working_memory_summary"]
     assert (

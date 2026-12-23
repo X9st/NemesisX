@@ -524,7 +524,14 @@ async def test_deterministic_error_and_auto_fallback_after_error(
     assert det_data["token_cost"] == 0
     assert "playbook execution failed" in det_data["reason"]
 
-    api.router.push("VERIFIER", {"confirmed": True, "confidence": 0.9, "title": "still bad"})
+    api.router.push(
+        "VERIFIER",
+        {
+            "confirmed": True, "confidence": 0.9, "title": "still bad",
+            "vuln_class": "IDOR", "severity": "HIGH",
+            "description_md": "still reproducible", "remediation_md": "fix ownership check",
+        },
+    )
     auto = await client.post(
         f"/api/v1/findings/{finding_id}/retests",
         json={"mode": "auto"},

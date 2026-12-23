@@ -39,6 +39,7 @@ from app.engine.orchestrator_guards import (
     has_explicit_blocker,
     needs_finalize_self_check,
 )
+from app.engine.orchestrator_status import finalize_branch_status
 from app.engine.orchestrator_types import OrchestratorConfig, RunSummary
 from app.engine.runner_bridge import RunnerGateway
 from app.engine.state import (
@@ -448,22 +449,11 @@ class OrchestratorLifecycleMixin:
         summary.final_summary = final_summary
         summary.steps_executed = snapshot.step_count
         summary.final_checkpoint_id = str(parent_id)
-        if branch_name != "main":
-            # Worker branches never finalize the engagement; the Planner wave
-            # review decides whether to dispatch another wave or converge.
-            engagement.status = EngagementStatus.RUNNING
-            engagement.terminal_reason = None
-            await session.commit()
-            return summary
-        if has_pending:
-            engagement.status = EngagementStatus.RUNNING
-            engagement.terminal_reason = None
-            await session.commit()
-            return summary
-        engagement.status = EngagementStatus.COMPLETED
-        engagement.terminal_reason = None
-        await session.commit()
-        await self._emit_status(engagement, branch_name)
+        await finalize_branch_status(
+            session, engagement, branch_name=branch_name, has_pending=has_pending
+        )
+        if branch_name == "main" and not has_pending:
+            await self._emit_status(engagement, branch_name)
         return summary
 
     # -- tools & observations ---------------------------------------------

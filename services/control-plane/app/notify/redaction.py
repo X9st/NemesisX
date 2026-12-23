@@ -24,6 +24,14 @@ _QUERY_SECRET_RE = re.compile(
     r"|api_key|apikey|sign|key)=([^&\s\"'#]+)"
 )
 _BEARER_RE = re.compile(r"(?i)\b(bearer)\s+([A-Za-z0-9\-._~+/]+=*)")
+_JSON_SECRET_RE = re.compile(
+    r'(?i)("(?:access_token|refresh_token|id_token|token|password|passwd|secret'
+    r'|api_key|apikey|authorization|cookie|session)"\s*:\s*")([^"]*)(")'
+)
+_SENSITIVE_HEADER_RE = re.compile(
+    r"(?i)\b(set-cookie|cookie|x-auth-token|x-access-token|x-session-token|x-token)"
+    r"\s*:\s*[^\n|]+"
+)
 _BASIC_RE = re.compile(r"(?i)\b(basic)\s+([A-Za-z0-9+/]+=*)")
 _TOKEN_SHAPE_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
@@ -101,6 +109,8 @@ def redact_text(text: str, secrets: Sequence[str] = ()) -> str:
         result = result.replace(literal, REDACTED)
     result = _URL_USERINFO_RE.sub(lambda m: f"{m.group(1)}{REDACTED}@", result)
     result = _QUERY_SECRET_RE.sub(lambda m: f"{m.group(1)}={REDACTED}", result)
+    result = _JSON_SECRET_RE.sub(lambda m: f"{m.group(1)}{REDACTED}{m.group(3)}", result)
+    result = _SENSITIVE_HEADER_RE.sub(lambda m: f"{m.group(1)}: {REDACTED}", result)
     result = _BEARER_RE.sub(lambda m: f"{m.group(1)} {REDACTED}", result)
     result = _BASIC_RE.sub(lambda m: f"{m.group(1)} {REDACTED}", result)
     for pattern in _TOKEN_SHAPE_RES:

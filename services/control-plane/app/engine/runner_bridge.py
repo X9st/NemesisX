@@ -38,6 +38,7 @@ class ReplayOutcome:
     block_reason: str = ""
     duration_ms: int = 0
     evidence_sha256: str | None = None
+    evidence_object_key: str | None = None
     url: str = ""
     method: str = "GET"
 
@@ -50,6 +51,7 @@ class ReplayOutcome:
             "block_reason": self.block_reason,
             "duration_ms": self.duration_ms,
             "evidence_sha256": self.evidence_sha256,
+            "evidence_object_key": self.evidence_object_key,
             "url": self.url,
             "method": self.method,
         }
@@ -115,6 +117,10 @@ class RunnerGateway(Protocol):
     ) -> None: ...
 
     async def cancel_engagement(self, engagement_id: str, reason: str = "cancelled") -> int: ...
+
+    async def evidence_object_key(
+        self, *, engagement_id: str, sha256: str
+    ) -> str | None: ...
 
 
 _MATCH_TYPE_TO_PROTO = {
@@ -413,6 +419,11 @@ class HubRunnerGateway:
             ):
                 evidence_sha = record.evidence_sha256
                 break
+        evidence_key = (
+            await self.evidence_object_key(engagement_id=engagement_id, sha256=evidence_sha)
+            if evidence_sha
+            else None
+        )
         return ReplayOutcome(
             status_code=int(event.status_code),
             headers=dict(event.headers),
@@ -421,6 +432,7 @@ class HubRunnerGateway:
             block_reason=str(event.block_reason),
             duration_ms=int(event.duration_ms),
             evidence_sha256=evidence_sha,
+            evidence_object_key=evidence_key,
             url=full_url,
             method=method.upper(),
         )
@@ -530,6 +542,20 @@ class HubRunnerGateway:
             await self.cancel_task(runner_id, task_id, reason)
             self._untrack(engagement_id, runner_id, task_id)
         return len(tasks)
+
+    async def evidence_object_key(
+        self, *, engagement_id: str, sha256: str
+    ) -> str | None:
+        if not sha256:
+            return None
+        for upload in reversed(list(self._hub.evidence_uploads.values())):
+            if (
+                str(upload.get("engagement_id") or "") == engagement_id
+                and str(upload.get("sha256") or "") == sha256
+            ):
+                key = str(upload.get("object_key") or "").strip()
+                return key or None
+        return None
 
 
 def body_digest(text: str) -> str:

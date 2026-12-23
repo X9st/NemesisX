@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from typing import Any, cast
@@ -14,33 +13,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.enums import (
     AssetSource,
     AssetType,
-    CheckpointNodeType,
-    EvidenceCapsuleType,
-    FindingStatus,
-    Severity,
 )
 from app.domain.models.asset import Asset
-from app.domain.models.engagement import CheckpointNode, Engagement
-from app.domain.models.finding import EvidenceCapsule, Finding
-from app.domain.services.finding_report import (
-    build_report_bundle_from_verifier,
-    extract_request_payload,
-)
-from app.domain.services.finding_service import upsert_asset, upsert_finding
+from app.domain.models.engagement import Engagement
+from app.domain.services.finding_service import upsert_asset
 from app.engine.custom_tools import render_command_template
 from app.engine.http_evidence import extract_http_evidence
 from app.engine.memory import Embedder, MemoryService, format_experiences
 from app.engine.orchestrator_types import OrchestratorConfig
-from app.engine.runner_bridge import RunnerGateway, body_digest
+from app.engine.runner_bridge import RunnerGateway
+from app.engine.session_state import merge_outbound_headers
 from app.engine.state import MAX_WORKING_MEMORY_CHARS, CheckpointStateSnapshot
 from app.engine.tool_args import validate_tool_arguments_json
 from app.engine.tools import ToolRegistry, ToolSpec
+from app.engine.verification_service import apply_verification
 from app.events import (
-    EVENT_FINDING_CONFIRMED,
-    EVENT_FINDING_DISCOVERED,
     EventBus,
 )
-from app.playbook.compiler import compile_and_verify_playbook
 
 
 class OrchestratorToolsMixin:
@@ -56,6 +45,8 @@ class OrchestratorToolsMixin:
         checkpoint_id: uuid.UUID | None,
         spec: ToolSpec,
         arguments: dict[str, Any],
+        *,
+        snapshot: CheckpointStateSnapshot | None = None,
     ) -> dict[str, Any]:
         timeout = min(spec.timeout_seconds, self._config.step_timeout_seconds)
         outcome: Any
@@ -68,6 +59,16 @@ class OrchestratorToolsMixin:
                 if isinstance(headers_raw, dict)
                 else None
             )
+            if snapshot is not None:
+                merged = merge_outbound_headers(
+                    url,
+                    headers,
+                    auth_context=snapshot.auth_context,
+                    session_state=snapshot.session_state,
+                )
+                if merged:
+                    headers = merged
+                    arguments["headers"] = merged
             body_value = arguments.get("body")
             body = (
                 None
@@ -368,198 +369,22 @@ class OrchestratorToolsMixin:
         asset_id: uuid.UUID | None,
         human_note: str,
     ) -> tuple[bool, uuid.UUID | None]:
-        confirmed = bool(verifier.get("confirmed"))
-        raw_confidence = verifier.get("confidence")
-        try:
-            confidence = float(raw_confidence) if raw_confidence is not None else 1.0
-        except (TypeError, ValueError):
-            confidence = 0.0
-        if not confirmed or confidence < self._config.confidence_threshold:
-            return False, None
-
-        vuln_class = str(verifier.get("vuln_class") or "UNCLASSIFIED")[:80]
-        try:
-            severity = Severity(str(verifier.get("severity") or "MEDIUM").upper())
-        except ValueError:
-            severity = Severity.MEDIUM
-        raw_cvss = verifier.get("cvss_score")
-        try:
-            cvss = float(raw_cvss) if raw_cvss is not None else None
-        except (TypeError, ValueError):
-            cvss = None
-        request_payload = extract_request_payload(result, arguments)
-        url, bundle = build_report_bundle_from_verifier(
-            verifier,
-            vuln_class=vuln_class,
-            severity=severity.value,
-            result=result,
-            arguments=arguments,
-        )
-        title = bundle.title
-        description_md = bundle.report_md
-        remediation_md = bundle.remediation_md
-        fingerprint = hashlib.sha256(f"{vuln_class}|{url}|{title}".encode()).hexdigest()
-
-        target_asset_id = asset_id
-        if target_asset_id is None:
-            parsed = urlsplit(url)
-            host = parsed.hostname or "unknown"
-            target_asset_id = await upsert_asset(
-                session,
-                workspace_id=engagement.workspace_id,
-                asset_type=AssetType.WEB_APP,
-                identifier=f"{parsed.scheme or 'http'}://{host}",
-                normalized_host=host,
-                source=AssetSource.DISCOVERED,
-                tags=["discovered", "orchestrator"],
-            )
-
-        existing = await session.scalar(
-            select(Finding).where(
-                Finding.workspace_id == engagement.workspace_id,
-                Finding.fingerprint == fingerprint,
-            )
-        )
-        already_confirmed = existing is not None and existing.status is FindingStatus.CONFIRMED
-        new_status = FindingStatus.CONFIRMED if confidence >= 0.8 else FindingStatus.TRIAGING
-        finding_id = await upsert_finding(
+        return await apply_verification(
             session,
-            workspace_id=engagement.workspace_id,
-            engagement_id=engagement.id,
-            asset_id=target_asset_id,
-            fingerprint=fingerprint,
-            title=title,
-            vuln_class=vuln_class,
-            severity=severity,
-            cvss_score=cvss,
-            status=new_status,
-            description_md=description_md,
-            remediation_md=remediation_md,
-            checkpoint_node_id=tool_checkpoint_id,
+            engagement,
+            snapshot,
+            tool_checkpoint_id,
+            branch_name,
+            result,
+            arguments,
+            verifier,
+            asset_id,
+            human_note,
+            config=self._config,
+            gateway=self._gateway,
+            embedder=self._embedder,
+            events=self._events,
         )
-        finding = await session.get(Finding, finding_id)
-        if finding is None:
-            return False, None
-
-        evidence_sha = str(
-            result.get("evidence_sha256") or body_digest(str(result.get("body") or ""))
-        )
-        capsule = await session.scalar(
-            select(EvidenceCapsule).where(
-                EvidenceCapsule.finding_id == finding.id,
-                EvidenceCapsule.sha256_checksum == evidence_sha,
-            )
-        )
-        if capsule is None:
-            assertions: dict[str, Any] = {
-                "status_code": int(result.get("status_code") or 200),
-                "body_not_contains": "Access Denied",
-            }
-            verifier_assertions = verifier.get("assertions")
-            if isinstance(verifier_assertions, dict):
-                assertions.update(verifier_assertions)
-            raw_headers = arguments.get("headers")
-            header_map: dict[str, Any] = (
-                raw_headers if isinstance(raw_headers, dict) else {}
-            )
-            stored_request = request_payload or {
-                "method": str(arguments.get("method") or "GET").upper(),
-                "url": url,
-                "headers": {str(k): str(v) for k, v in header_map.items()},
-                "body": arguments.get("body") or "",
-            }
-            capsule = EvidenceCapsule(
-                finding_id=finding.id,
-                capsule_type=EvidenceCapsuleType.HTTP_TRAFFIC,
-                s3_object_key=f"runner://{evidence_sha}",
-                sha256_checksum=evidence_sha,
-                summary_meta={
-                    "request": {
-                        "method": stored_request["method"],
-                        "url": stored_request["url"],
-                        "headers": stored_request["headers"],
-                        "body": stored_request["body"],
-                    },
-                    "status_code": int(result.get("status_code") or 0),
-                    "evidence_sha256": evidence_sha,
-                    "assertions": assertions,
-                    "target_base_url": f"{urlsplit(url).scheme}://{urlsplit(url).netloc}"
-                    if url
-                    else "",
-                    "branch": branch_name,
-                },
-            )
-            session.add(capsule)
-            await session.flush()
-
-        finding_node = CheckpointNode(
-            engagement_id=engagement.id,
-            parent_id=tool_checkpoint_id,
-            branch_name=branch_name,
-            node_type=CheckpointNodeType.FINDING_DISCOVERY,
-            state_snapshot=snapshot.model_dump(mode="json"),
-            payload={
-                "finding_id": str(finding.id),
-                "title": finding.title,
-                "vuln_class": finding.vuln_class,
-                "severity": finding.severity.value,
-                "status": finding.status.value,
-                "fingerprint": fingerprint,
-                "evidence_sha256": evidence_sha,
-            },
-        )
-        session.add(finding_node)
-        await session.flush()
-
-        events = self._events
-        newly_confirmed = finding.status is FindingStatus.CONFIRMED and not already_confirmed
-        if newly_confirmed:
-            tech: list[str] = []
-            if target_asset_id is not None:
-                asset = await session.get(Asset, target_asset_id)
-                if asset is not None:
-                    tech = list(asset.tech_stack or [])
-            memory_service = MemoryService(session, self._embedder)
-            await memory_service.store_finding_memory(
-                finding=finding,
-                workspace_id=engagement.workspace_id,
-                tech_fingerprints=tech,
-                extra_notes=human_note or None,
-            )
-            await compile_and_verify_playbook(
-                session,
-                finding=finding,
-                gateway=self._gateway,
-                checkpoint_node_id=str(tool_checkpoint_id),
-            )
-            await session.flush()
-
-        if events is not None:
-            base_payload: dict[str, Any] = {
-                "finding_id": str(finding.id),
-                "title": finding.title,
-                "vuln_class": finding.vuln_class,
-                "severity": finding.severity.value,
-                "status": finding.status.value,
-                "engagement_id": str(engagement.id),
-                "asset_id": str(target_asset_id),
-                "checkpoint_node_id": str(finding_node.id),
-                "branch": branch_name,
-            }
-            await events.publish(
-                str(engagement.id),
-                EVENT_FINDING_DISCOVERED,
-                base_payload,
-                workspace_id=str(engagement.workspace_id),
-            )
-            if newly_confirmed:
-                await events.publish(
-                    str(engagement.id),
-                    EVENT_FINDING_CONFIRMED,
-                    {**base_payload, "confirmed_by_user_id": None},
-                    workspace_id=str(engagement.workspace_id),
-                )
-        return True, finding_node.id
 
     async def _retrieve_experiences(
         self,

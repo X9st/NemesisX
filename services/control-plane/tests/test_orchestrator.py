@@ -420,8 +420,8 @@ async def test_token_budget_wrapup(client: AsyncClient, db_session: AsyncSession
 
     assert summary.status == "COMPLETED", summary.final_summary
     assert summary.terminal_reason == "TOKEN_BUDGET_EXCEEDED"
-    # strategist (10) + operator (10) >= 15: graceful wrap-up before tool execution.
-    assert [request.role for request in router.requests] == ["STRATEGIST", "OPERATOR"]
+    # Global budget counts intake (10) + strategist (10) >= 15 before operator.
+    assert [request.role for request in router.requests] == ["STRATEGIST"]
     assert len(gateway.replay_calls) == 0
 
     engagement = await db_session.get(Engagement, engagement_id)

@@ -11,11 +11,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.enums import (
-    CheckpointNodeType,
-    ExplorationBranchSource,
-    ExplorationBranchStatus,
-)
+from app.domain.enums import CheckpointNodeType, ExplorationBranchSource, ExplorationBranchStatus
 from app.domain.models.engagement import CheckpointNode, Engagement
 from app.domain.models.exploration import ExplorationBranch
 from app.engine.state import CheckpointStateSnapshot
@@ -319,6 +315,7 @@ def build_child_snapshot(
         attempted_action_hashes=list(source.attempted_action_hashes[-60:]),
         attempted_request_keys=list(source.attempted_request_keys[-60:]),
         discovered_clues=clues,
+        session_state=source.session_state.model_copy(deep=True),
         step_count=0,
         branch_token_usage=source.branch_token_usage,
         branch_input_tokens=source.branch_input_tokens,

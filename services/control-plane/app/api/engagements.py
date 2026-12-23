@@ -41,7 +41,7 @@ from app.domain.services.audit_service import record_audit
 from app.domain.services.engagement_archive import apply_archive_action
 from app.domain.services.extension_service import resolve_extension_bindings
 from app.domain.services.scope_service import ensure_engagement_scope_rules
-from app.engine.checkpoint_events import checkpoint_event_data
+from app.engine.checkpoint_events import checkpoint_event_data, checkpoint_out_dict
 from app.engine.exploration import cancel_pending_branches
 from app.engine.fork_service import create_fork_checkpoint, create_side_question
 from app.engine.runtime import ActiveRunExistsError
@@ -474,7 +474,7 @@ async def list_checkpoints(
             stmt.order_by(CheckpointNode.created_at.asc(), CheckpointNode.id.asc())
         )
     ).scalars().all()
-    items = [CheckpointOut.model_validate(row).model_dump(mode="json") for row in rows]
+    items = [checkpoint_out_dict(row) for row in rows]
     return envelope(items, get_request_id(request))
 
 
@@ -534,7 +534,7 @@ async def fork_checkpoint_endpoint(
     response = ForkResponse(
         branch_name=node.branch_name,
         parent_checkpoint_id=node.parent_id or checkpoint_id,
-        checkpoint=CheckpointOut.model_validate(node),
+        checkpoint=checkpoint_out_dict(node),
     )
     return envelope(response.model_dump(mode="json"), get_request_id(request))
 

@@ -470,4 +470,8 @@ def convergence_summary_text(
         return "已达到任务级探索分支上限，无新增可用方向，任务收敛。"
     if reason == "EMPTY_DISPATCH":
         return "本轮复盘规划未产出有效新方向，任务收敛。"
+    if reason == "TOKEN_BUDGET_EXCEEDED":
+        return "任务已达全局 Token 预算上限，已停止派发新波次并优雅收敛。"
+    if reason == "MAX_STEPS_EXCEEDED":
+        return "任务已达全局步数上限，已停止派发新波次并优雅收敛。"
     return "规划引擎判定目标攻击面已充分覆盖、无新增高价值方向，任务收敛。"

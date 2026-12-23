@@ -308,6 +308,8 @@ class ModelRouter:
                             "model": endpoint.model_name,
                             "tier": request.tier,
                             "attempt": attempt + 1,
+                            "prompt_role": request.metadata.get("prompt_role"),
+                            "prompt_version": request.metadata.get("prompt_version"),
                         },
                     )
                 )
@@ -421,6 +423,8 @@ class ModelRouter:
                     "tier": request.tier,
                     "messages": len(request.messages),
                     "provider": endpoint.provider,
+                    "prompt_role": request.metadata.get("prompt_role"),
+                    "prompt_version": request.metadata.get("prompt_version"),
                 },
             )
         )

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.models.audit import AuditLog
+from app.notify.redaction import redact_text
 
 _SENSITIVE_KEY_PARTS = (
     "password",
@@ -39,6 +40,8 @@ def redact_snapshot(value: Any) -> Any:
         }
     if isinstance(value, (list, tuple)):
         return [redact_snapshot(item) for item in value]
+    if isinstance(value, str):
+        return redact_text(value)
     return value
 
 
